@@ -1,18 +1,19 @@
-# Releases dev to Google Play internal testing (and open testing once PLAY_OPEN_TESTING is
-# true), at noon and 6 p.m. Central or when dispatched from dev with a bump (docs/releasing.md).
+# Releases the Android app (android/) from dev to Google Play internal testing (and open testing
+# once PLAY_OPEN_TESTING is true), at noon and 6 p.m. Central when android/ changed, or when
+# dispatched from dev with a bump (android/docs/releasing.md). Tags are android/vX.Y.Z.
 #
 # - plan and build run repo code with read-only contents and no secrets, environment or OIDC
 #   token. build makes the unsigned bundle and APK and reports their SHA256SUMS digest.
-# - publish holds the release secrets. It checks out only .github/release/, verifies the bundle
+# - publish holds the release secrets. It checks out only .github/release/android/, verifies the bundle
 #   and APK against build's digest and treats them as data: it signs and uploads them, never
 #   runs them. AWS credentials are step outputs passed to the one step that reads a secret
-#   (.github/release/with-secrets.sh); nothing goes to $GITHUB_ENV.
+#   (.github/release/android/with-secrets.sh); nothing goes to $GITHUB_ENV.
 # - The tag and GitHub release, which carries the signed APK, are made last, after Play took the
 #   build.
 #
-# This file and .github/release/ are the security boundary for releases. The release
-# environment only allows dev, and the AWS role trusts only this file at refs/heads/dev.
-name: Release
+# This file and .github/release/android/ are the security boundary for Android releases. The
+# release environment only allows dev, and the AWS role must trust this file at refs/heads/dev.
+name: Android release
 
 on:
   schedule:
@@ -31,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release
+  group: android-release
   cancel-in-progress: false
 
 jobs:
@@ -50,11 +51,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
-          sparse-checkout: /.github/release/
+          sparse-checkout: /.github/release/android/
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - id: plan
-        run: bash .github/release/plan.sh
+        run: bash .github/release/android/plan.sh
         env:
           EVENT: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
@@ -99,6 +100,7 @@ jobs:
         run: install -Dm644 .github/gradle/maven-mirror.init.gradle.kts "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-mirror.init.gradle.kts"
 
       - name: Build the unsigned release bundle and APK
+        working-directory: android
         run: |
           ./gradlew :app:bundleRelease :app:assembleRelease
           mkdir -p "$RUNNER_TEMP/out"
@@ -108,7 +110,7 @@ jobs:
           cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/out/mapping.txt"
 
       - id: upload
-        uses: ./.github/release/upload
+        uses: ./.github/release/android/upload
         with:
           name: bundle
           path: ${{ runner.temp }}/out
@@ -129,11 +131,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
-          sparse-checkout: /.github/release/
+          sparse-checkout: /.github/release/android/
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - uses: ./.github/release/download
+      - uses: ./.github/release/android/download
         with:
           pattern: bundle
           digests: bundle=${{ needs.build.outputs.digest }}
@@ -148,7 +150,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: arn:aws:iam::604439173067:role/github/opencode-android-release
-          role-session-name: opencode-android-${{ github.run_id }}
+          role-session-name: opencode-mobile-android-${{ github.run_id }}
           role-duration-seconds: 900
           aws-region: us-east-1
           output-env-credentials: false
@@ -161,10 +163,10 @@ jobs:
           AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
           OC_UPLOAD_KEY_ALIAS: ${{ vars.ANDROID_UPLOAD_KEY_ALIAS }}
         run: |
-          bash .github/release/with-secrets.sh \
+          bash .github/release/android/with-secrets.sh \
             ANDROID_UPLOAD_KEYSTORE_BASE64=opencode-android/release/ANDROID_UPLOAD_KEYSTORE_BASE64 \
             ANDROID_UPLOAD_KEYSTORE_PASSWORD=opencode-android/release/ANDROID_UPLOAD_KEYSTORE_PASSWORD \
-            -- bash .github/release/sign-bundle.sh \
+            -- bash .github/release/android/sign-bundle.sh \
             "$RUNNER_TEMP/in/bundle/opencode-android.aab" "$RUNNER_TEMP/opencode-android-$OC_VERSION.aab"
 
       - name: Sign the APK with the sideload key
@@ -174,10 +176,10 @@ jobs:
           AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
         run: |
           mkdir "$RUNNER_TEMP/release"
-          bash .github/release/with-secrets.sh \
+          bash .github/release/android/with-secrets.sh \
             ANDROID_SIDELOAD_KEYSTORE_BASE64=opencode-android/release/ANDROID_SIDELOAD_KEYSTORE_BASE64 \
             ANDROID_SIDELOAD_KEYSTORE_PASSWORD=opencode-android/release/ANDROID_SIDELOAD_KEYSTORE_PASSWORD \
-            -- bash .github/release/sign-apk.sh \
+            -- bash .github/release/android/sign-apk.sh \
             "$RUNNER_TEMP/in/bundle/opencode-android.apk" "$RUNNER_TEMP/release/opencode-android.apk"
 
       - name: Upload to Google Play
@@ -187,13 +189,13 @@ jobs:
           AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
           PLAY_OPEN_TESTING: ${{ vars.PLAY_OPEN_TESTING }}
         run: |
-          bash .github/release/with-secrets.sh \
+          bash .github/release/android/with-secrets.sh \
             PLAY_SERVICE_ACCOUNT_JSON=opencode-android/release/PLAY_SERVICE_ACCOUNT_JSON \
-            -- bash .github/release/ship-play.sh \
+            -- bash .github/release/android/ship-play.sh \
             "$RUNNER_TEMP/opencode-android-$OC_VERSION.aab" "$RUNNER_TEMP/in/bundle/mapping.txt"
 
       - name: Tag and create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           OC_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-        run: bash .github/release/publish-github-release.sh "$RUNNER_TEMP/release/opencode-android.apk"
+        run: bash .github/release/android/publish-github-release.sh "$RUNNER_TEMP/release/opencode-android.apk"

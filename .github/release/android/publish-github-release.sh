@@ -9,7 +9,7 @@
 
 [ $# -eq 1 ] || die "Usage: publish-github-release.sh <apk>"
 tag=$OC_RELEASE_TAG
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Unexpected tag $tag."
+[[ "$tag" =~ ^android/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Unexpected tag $tag."
 
 existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
   --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object.sha")
@@ -21,7 +21,7 @@ fi
 
 # The README links to the latest release's APK, so the release stays a draft until the APK is on it.
 if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-  gh release create "$tag" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "$tag" --generate-notes
+  gh release create "$tag" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "Android ${tag#android/}" --generate-notes
 fi
 gh release upload "$tag" "$1" -R "$GITHUB_REPOSITORY" --clobber
 gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --latest

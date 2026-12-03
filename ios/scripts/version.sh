@@ -11,8 +11,8 @@
 # Commits before the baseline keep BASE_VERSION.
 set -eu
 
-BASE_COMMIT=ec7d822
-BASE_VERSION=0.2.0
+BASE_COMMIT=6b2a21d
+BASE_VERSION=0.528.0
 MINOR_LINES=400
 
 target=${1:-HEAD}
@@ -31,7 +31,7 @@ fi
 # keeps commits whose whole diff is excluded; log.showRoot=false counts a parentless
 # commit as zero lines. Capturing the output first makes a git failure fail the
 # script instead of printing a baseline version.
-history=$(git -c log.showRoot=false log --reverse --first-parent --full-history --sparse \
+history=$(git -c log.showRoot=false log --reverse --first-parent --full-history \
     --diff-merges=first-parent --numstat --format='@@C@@ %H%n%B%n@@E@@ %H' \
     "$BASE_COMMIT..$target" -- . \
     ':(exclude)*.pbxproj' ':(exclude)*.resolved' ':(exclude)*.lock' ':(exclude)*.lockb' ':(exclude)**/bun.lock')

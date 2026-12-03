@@ -11,7 +11,7 @@ defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
 # temporarily override them, restoring the original values before archiving.
 # Keep Package.resolved as the starting point; do not run a package update or
 # delete the lockfile. A resolution failure must stop the build here.
-repository=${CI_PRIMARY_REPOSITORY_PATH:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}
+repository=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)  # ios/ inside opencode-mobile
 # The "App Store" workflow archives the App Store variant (docs/releasing.md#app-store-build):
 # Project.swift reads APP_STORE when the project is generated below.
 case "${CI_WORKFLOW:-}" in

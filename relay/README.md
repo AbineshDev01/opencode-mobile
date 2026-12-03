@@ -1,7 +1,7 @@
 # opencode-notify-relay
 
 A stateless Cloudflare Worker that turns OpenCode "session finished" callbacks
-(from `packages/notify-plugin` in `anomalyco/opencode-ios`) into APNs alerts for
+(sent natively by OpenCode, `packages/core/src/push` in `anomalyco/opencode`) into APNs alerts for
 the iOS app and FCM data messages for the Android app.
 
 1. The app calls `POST /v2/register` with `{ token, environment, ref }` (`ref`

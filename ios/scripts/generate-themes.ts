@@ -53,8 +53,8 @@
 
 import fs from "node:fs"
 import path from "node:path"
-import { resolveThemeVariant } from "../../opencode/packages/ui/src/theme/resolve.ts"
-import { resolveThemeVariantV2 } from "../../opencode/packages/ui/src/theme/v2/resolve.ts"
+import { resolveThemeVariant } from "../../../opencode/packages/ui/src/theme/resolve.ts"
+import { resolveThemeVariantV2 } from "../../../opencode/packages/ui/src/theme/v2/resolve.ts"
 
 const repoRoot = path.resolve(import.meta.dir, "..")
 const argIndex = process.argv.indexOf("--opencode")

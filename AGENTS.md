@@ -9,5 +9,5 @@ work in before changing it; each keeps its own rules, specs and verification.
 - Packages: `packages/*`
 
 - Default branch is `dev`. Releases are per project tags (`ios/v*`, `android/v*`, `relay/v*`).
-- A change to the notification wire format touches `packages/notify-plugin`, `relay`, and both apps
-  in the same PR.
+- Push notifications are native in OpenCode (`packages/core/src/push` in anomalyco/opencode). A change
+  to the wire format touches that, `relay`, and both apps together.
