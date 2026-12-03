@@ -1,0 +1,55 @@
+name: Scheduled release
+
+# Cuts a GitHub Release of main at noon and 6 p.m. Central. Its v* tag starts
+# the Xcode Cloud Default workflow, which ships to TestFlight External
+# (docs/releasing.md). Skips when main has nothing new since the last release.
+on:
+  schedule:
+    # GitHub cron is UTC. These cover noon and 6 p.m. in both CST and CDT;
+    # the hour check below drops the two that don't match.
+    - cron: "0 0,17,18,23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scheduled-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check the time
+        id: time
+        run: |
+          hour=$(TZ=America/Chicago date +%H)
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$hour" != 12 ] && [ "$hour" != 18 ]; then
+            echo "Not a release hour in Chicago ($hour); skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.time.outputs.skip != 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Cut the release
+        if: steps.time.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          if git tag --points-at "$sha" | grep -q '^v'; then
+            echo "main ($sha) is already released as $(git tag --points-at "$sha" | grep '^v' | head -1); skipping."
+            exit 0
+          fi
+          tag="v$(scripts/version.sh "$sha")"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists; skipping."
+            exit 0
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$sha" --title "$tag" --generate-notes
+          echo "Released $tag at $sha" >> "$GITHUB_STEP_SUMMARY"
