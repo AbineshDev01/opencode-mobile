@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IOS_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$IOS_DIR/.." && pwd)"
 DEFAULT_CLIENT_CORE_DIR="$(cd "$REPO_ROOT/.." && pwd)/client-core-rs"
-PINNED_COMMIT="b8e5b51737353648ff2bbac7c62dece0d627c147"
+PINNED_COMMIT="781c143143e43714813e0b729e58c7aac32ffbc4"
 CLIENT_CORE_REPO_URL="${CLIENT_CORE_RS_URL:-git@github.com:anomalyco/client-core-rs.git}"
 
 BUILD_ARGS=()
@@ -47,7 +47,7 @@ if [[ ! -x "$BUILD_HELPER" ]]; then
 fi
 
 echo "==> Building opencode_core.xcframework from $CLIENT_CORE_DIR"
-"$BUILD_HELPER" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
+(cd "$CLIENT_CORE_DIR" && "$BUILD_HELPER" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"})
 
 SRC_XCFRAMEWORK="$CLIENT_CORE_DIR/target/ios/opencode_core.xcframework"
 DST_DIR="$IOS_DIR/Vendor/OpenCodeCore"
