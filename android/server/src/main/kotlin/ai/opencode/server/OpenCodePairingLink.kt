@@ -88,6 +88,16 @@ data class OpenCodePairingLink(
 
     companion object {
         fun decode(text: String): OpenCodePairingLink? {
+            ClientCoreBridge.parsePairingLink(text)?.let { parsed ->
+                val first = parsed.urls.firstOrNull() ?: return null
+                return OpenCodePairingLink(
+                    origin = first,
+                    code = parsed.code,
+                    alternateOrigins = parsed.urls.drop(1),
+                    name = parsed.name?.trimmedWhitespace()?.ifEmpty { null },
+                )
+            }
+            if (ClientCoreBridge.isNativeAvailable) return null
             val trimmed = text.trimmedWhitespace()
             if (trimmed.startsWith("{")) return decodePayload(trimmed)?.let(::validatedLink)
             return decodeDeepLink(trimmed)?.let(::validatedLink)

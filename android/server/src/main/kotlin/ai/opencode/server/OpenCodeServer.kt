@@ -328,7 +328,8 @@ enum class ConnectionRoute(val rawValue: String) {
     val isDirect: Boolean get() = this == Tailscale || this == LocalNetwork
 
     companion object {
-        fun of(url: String): ConnectionRoute = HostAddress.ofUrl(url)?.route ?: Internet
+        fun of(url: String): ConnectionRoute =
+            ClientCoreBridge.classifyRoute(url) ?: HostAddress.ofUrl(url)?.route ?: Internet
     }
 }
 
