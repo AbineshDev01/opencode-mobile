@@ -1,45 +1,76 @@
 package ai.opencode.server
 
 import ai.opencode.core.native.Native
+import ai.opencode.core.native.OpenCodeCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClientCoreBridgeTest {
     @Test
-    fun nativeTryLoadFallsBackCleanlyOnHostJvm() {
-        assertFalse(Native.tryLoad())
-        assertFalse(Native.isAvailable)
-        assertFalse(ClientCoreBridge.isNativeAvailable)
+    fun nativeTryLoadReportsAvailabilityAndAbiCleanly() {
+        val loaded = Native.tryLoad()
+        assertEquals(loaded, Native.isAvailable)
+        assertEquals(loaded, ClientCoreBridge.isNativeAvailable)
+        if (loaded) {
+            assertEquals(Native.ABI, Native.abiVersion())
+            assertEquals(Native.ABI, OpenCodeCore.abiVersion())
+        } else {
+            assertFalse(Native.isAvailable)
+            assertFalse(ClientCoreBridge.isNativeAvailable)
+        }
     }
 
     @Test
-    fun bridgeMethodsReturnNullWithoutNativeLibrary() {
-        assertNull(ClientCoreBridge.normalizeOrigin("http://127.0.0.1:4096"))
-        assertNull(ClientCoreBridge.classifyRoute("http://127.0.0.1:4096"))
-        assertNull(ClientCoreBridge.allowsInsecureHttp("http://127.0.0.1:4096"))
-        assertNull(ClientCoreBridge.parsePairingLink("opencode://pair?code=abc123&url=http://127.0.0.1:4096"))
-        assertNull(ClientCoreBridge.serverPersistenceId(CoreServerProfile(url = "http://127.0.0.1:4096")))
-        assertNull(
-            ClientCoreBridge.evaluateRetry(
-                CoreEvaluateRetryRequest(
-                    policy = "request",
-                    idempotency = "idempotent",
-                    attempt = 1,
-                    elapsedMs = 0L,
-                    outcome = CoreRetryOutcome.HttpStatus(status = 503),
-                ),
-            ),
+    fun bridgeMethodsUseNativeWhenAvailableAndFallBackToNullOtherwise() {
+        val retryRequest = CoreEvaluateRetryRequest(
+            policy = "request",
+            idempotency = "idempotent",
+            attempt = 1,
+            elapsedMs = 0L,
+            outcome = CoreRetryOutcome.HttpStatus(status = 503),
         )
-        assertNull(ClientCoreBridge.parseMarkdown("# Hello"))
-        assertNull(ClientCoreBridge.healMarkdownTail("**unclosed"))
-        assertNull(ClientCoreBridge.highlightCode("val x = 1", "kotlin"))
-        assertNull(ClientCoreBridge.parseUnifiedDiff("@@ -1,1 +1,1 @@\n-a\n+b\n"))
-        assertNull(ClientCoreBridge.diffPreviewLines("@@ -1,1 +1,1 @@\n-a\n+b\n", 5))
-        assertNull(ClientCoreBridge.rankModels(CoreRankModelsRequest(query = "claude", models = emptyList())))
-        assertNull(ClientCoreBridge.detectAutocomplete(CoreDetectAutocompleteRequest(text = "/help", cursorByte = 5)))
+        val diffPatch = "@@ -1,1 +1,1 @@\n-a\n+b\n"
+
+        if (Native.isAvailable) {
+            val origin = ClientCoreBridge.normalizeOrigin("http://127.0.0.1:4096")
+            assertNotNull(origin)
+            assertEquals("http://127.0.0.1:4096", origin?.canonical)
+            assertEquals(ConnectionRoute.Loopback, ClientCoreBridge.classifyRoute("http://127.0.0.1:4096"))
+            assertEquals(true, ClientCoreBridge.allowsInsecureHttp("http://127.0.0.1:4096"))
+            val parsed = ClientCoreBridge.parsePairingLink("opencode://pair?code=abc123&url=http://127.0.0.1:4096")
+            assertNotNull(parsed)
+            assertEquals("abc123", parsed?.code)
+            assertEquals(
+                "opencode|http://127.0.0.1:4096",
+                ClientCoreBridge.serverPersistenceId(CoreServerProfile(url = "http://127.0.0.1:4096")),
+            )
+            assertTrue(ClientCoreBridge.evaluateRetry(retryRequest) is CoreRetryDecision.Retry)
+            assertNotNull(ClientCoreBridge.parseMarkdown("# Hello"))
+            assertEquals("**unclosed**", ClientCoreBridge.healMarkdownTail("**unclosed"))
+            assertNotNull(ClientCoreBridge.highlightCode("val x = 1", "kotlin"))
+            assertNotNull(ClientCoreBridge.parseUnifiedDiff(diffPatch))
+            assertNotNull(ClientCoreBridge.diffPreviewLines(diffPatch, 5))
+            assertNotNull(ClientCoreBridge.rankModels(CoreRankModelsRequest(query = "claude", models = emptyList())))
+            assertNotNull(ClientCoreBridge.detectAutocomplete(CoreDetectAutocompleteRequest(text = "/help", cursorByte = 5)))
+        } else {
+            assertNull(ClientCoreBridge.normalizeOrigin("http://127.0.0.1:4096"))
+            assertNull(ClientCoreBridge.classifyRoute("http://127.0.0.1:4096"))
+            assertNull(ClientCoreBridge.allowsInsecureHttp("http://127.0.0.1:4096"))
+            assertNull(ClientCoreBridge.parsePairingLink("opencode://pair?code=abc123&url=http://127.0.0.1:4096"))
+            assertNull(ClientCoreBridge.serverPersistenceId(CoreServerProfile(url = "http://127.0.0.1:4096")))
+            assertNull(ClientCoreBridge.evaluateRetry(retryRequest))
+            assertNull(ClientCoreBridge.parseMarkdown("# Hello"))
+            assertNull(ClientCoreBridge.healMarkdownTail("**unclosed"))
+            assertNull(ClientCoreBridge.highlightCode("val x = 1", "kotlin"))
+            assertNull(ClientCoreBridge.parseUnifiedDiff(diffPatch))
+            assertNull(ClientCoreBridge.diffPreviewLines(diffPatch, 5))
+            assertNull(ClientCoreBridge.rankModels(CoreRankModelsRequest(query = "claude", models = emptyList())))
+            assertNull(ClientCoreBridge.detectAutocomplete(CoreDetectAutocompleteRequest(text = "/help", cursorByte = 5)))
+        }
     }
 
     @Test

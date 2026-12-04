@@ -103,6 +103,29 @@ androidComponents {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    val nativeLibDir = providers.gradleProperty("opencode.nativeLibDir")
+        .orElse(providers.systemProperty("opencode.nativeLibDir"))
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+    val explicitLibraryPath = providers.systemProperty("java.library.path")
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+    if (nativeLibDir != null) {
+        systemProperty(
+            "java.library.path",
+            if (explicitLibraryPath != null) "$nativeLibDir:$explicitLibraryPath" else nativeLibDir,
+        )
+    } else if (explicitLibraryPath != null) {
+        systemProperty("java.library.path", explicitLibraryPath)
+    }
+    providers.gradleProperty("opencode.requireNativeCore")
+        .orElse(providers.systemProperty("opencode.requireNativeCore"))
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+        ?.let { systemProperty("opencode.requireNativeCore", it) }
+}
+
 dependencies {
     api(project(":core"))
     api(libs.okhttp)

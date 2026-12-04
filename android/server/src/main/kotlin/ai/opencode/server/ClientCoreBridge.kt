@@ -182,8 +182,11 @@ data class CoreEvaluateRetryRequest(
     val policy: String,
     val idempotency: String,
     val attempt: Int,
+    @SerialName("slow_attempt")
+    val slowAttempt: Int? = null,
     @SerialName("elapsed_ms")
     val elapsedMs: Long,
+    val offline: Boolean = false,
     val outcome: CoreRetryOutcome,
     @SerialName("jitter_unit")
     val jitterUnit: Double = 0.5,
