@@ -21,3 +21,5 @@ node_modules/
 /OpenCode.xcodeproj/
 # Registries generated at build time by scripts/registries.py.
 *.generated.swift
+# Built locally by scripts/build-client-core.sh from anomalyco/client-core-rs.
+Vendor/OpenCodeCore/opencode_core.xcframework

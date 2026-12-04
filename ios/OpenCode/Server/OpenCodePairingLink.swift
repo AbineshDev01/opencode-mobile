@@ -95,6 +95,16 @@ nonisolated struct OpenCodePairingLink: Equatable, Sendable {
   }
 
   static func decode(_ text: String) -> Self? {
+    if let parsed = OpenCodeCoreBridge.parsePairingLink(text),
+       let first = parsed.urls.first
+    {
+      return Self(
+        origin: first,
+        code: parsed.code,
+        alternateOrigins: Array(parsed.urls.dropFirst()),
+        name: parsed.name
+      )
+    }
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if text.hasPrefix("{") { return decodePayload(text) }
     return decodeDeepLink(text) ?? decodePairPage(text) ?? decodeLink(text)

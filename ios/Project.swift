@@ -8,6 +8,9 @@ let hotReload = Env.flag("HOT_RELOAD")
 /// configuration, so Debug runs and tests see the same app), and no ScrawlKit. Unset on
 /// `main` and in the TestFlight workflow, where nothing changes.
 let appStore = Env.flag("APP_STORE")
+/// `USE_CLIENT_CORE_RS=1` links the local `Vendor/OpenCodeCore` Rust XCFramework
+/// package (built via `scripts/build-client-core.sh`) into the `OpenCode` app target.
+let useClientCoreRS = Env.flag("USE_CLIENT_CORE_RS")
 let appStoreConditions: Settings = appStore ? .compilationConditions(["APP_STORE"]) : Settings([])
 
 let platform = Platform.iOS("26.0")
@@ -38,6 +41,7 @@ let tca = PackageRef(
 let webRTC = PackageRef("WebRTC", url: "https://github.com/stasel/WebRTC", .exact("154.0.0"))
 let swiftMath = PackageRef("SwiftMath", url: "https://github.com/mgriebling/SwiftMath", .exact("1.7.3"))
 let scrawlKit = PackageRef("ScrawlKit", path: "Vendor/ScrawlKit")
+let openCodeCore = PackageRef("OpenCodeCore", path: "Vendor/OpenCodeCore")
 let hotReloadKit = PackageRef(
     "HotReloadKit",
     path: Env.string("HOT_RELOAD_KIT_PATH", default: "../hot-reload-kit")
@@ -54,6 +58,7 @@ let openCodeShare = ExtensionTarget(
         "OpenCode/Core/AppGroup.swift",
         "OpenCode/Core/KeychainStorage.swift",
         "OpenCode/Core/ServerID.swift",
+        "OpenCode/Core/ClientCore/OpenCodeCoreBridge.swift",
         "OpenCode/System/Share/ShareHandoff.swift",
         "OpenCode/System/Share/SharedImageEncoder.swift",
         "OpenCode/System/Share/ComposerFileStaging.swift",
@@ -142,7 +147,7 @@ var openCode = AppTarget(
         tca.product(),
         webRTC.product(),
         swiftMath.product(),
-    ] + (appStore ? [] : [scrawlKit.product()]),
+    ] + (appStore ? [] : [scrawlKit.product()]) + (useClientCoreRS ? [openCodeCore.product()] : []),
     embed: [openCodeShare, openCodeWidgets, openCodeNotifications],
     entitlements: .file(
         "OpenCode/OpenCode.entitlements",

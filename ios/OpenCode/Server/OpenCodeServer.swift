@@ -310,6 +310,15 @@ nonisolated enum ConnectionRoute: String, Equatable, Sendable {
   case internet = "Internet"
 
   init(url: String) {
+    if let route = OpenCodeCoreBridge.classifyRoute(url) {
+      self = switch route {
+      case .loopback: .loopback
+      case .tailscale: .tailscale
+      case .localNetwork: .localNetwork
+      case .internet: .internet
+      }
+      return
+    }
     self = HostAddress(url: url)?.route ?? .internet
   }
 }
