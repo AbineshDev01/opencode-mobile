@@ -4,6 +4,9 @@ extension TranscriptListViewController {
   struct Configuration: Equatable {
     var server: OpenCodeServer = .init(url: "http://localhost:4096", username: "", password: "")
     var sessionID: String?
+    /// Identifies the transcript visit so draft-to-draft switches reset in
+    /// place while a draft becoming its session continues seamlessly.
+    var transcriptIdentity: TranscriptIdentity? = nil
     var directory: String? = nil
     var historyGeneration: Int
     var entries: [TranscriptEntry]
@@ -16,7 +19,6 @@ extension TranscriptListViewController {
     var hasPendingRequests: Bool
     /// The Working line's orb, while the line shows.
     var working: WorkingActivity? = nil
-    var showsMoveToBackground: Bool = false
     var actionableRunErrorID: String? = nil
     var actionableRunErrorActions: [OpenCodeRunError.Action] = []
     var subagents: [String: TranscriptSubagent] = [:]
@@ -52,6 +54,7 @@ extension TranscriptListViewController {
       guard lhs.entries.count == rhs.entries.count,
             lhs.entries.last == rhs.entries.last,
             lhs.sessionID == rhs.sessionID,
+            lhs.transcriptIdentity == rhs.transcriptIdentity,
             lhs.historyGeneration == rhs.historyGeneration,
             lhs.hasEarlierItems == rhs.hasEarlierItems,
             lhs.isLoadingEarlier == rhs.isLoadingEarlier,
@@ -61,7 +64,6 @@ extension TranscriptListViewController {
             lhs.isRunning == rhs.isRunning,
             lhs.hasPendingRequests == rhs.hasPendingRequests,
             lhs.working == rhs.working,
-            lhs.showsMoveToBackground == rhs.showsMoveToBackground,
             lhs.actionableRunErrorID == rhs.actionableRunErrorID,
             lhs.actionableRunErrorActions == rhs.actionableRunErrorActions,
             lhs.subagents == rhs.subagents,

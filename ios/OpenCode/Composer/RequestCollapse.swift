@@ -99,8 +99,9 @@ nonisolated final class RequestPanelGesture {
   func takeFollows() -> Bool {
     if isTracking { return true }
     guard let current = settle else { return false }
-    if current.reached || current.until < Date() { settle = nil }
-    return current.until >= Date()
+    let now = Date()
+    if current.reached || current.until < now { settle = nil }
+    return !(current.until < now)
   }
 }
 

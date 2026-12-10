@@ -316,7 +316,7 @@ nonisolated extension DrawerTunables {
     store.register(pinLiftShadow)
     store.register(pinLiftShadowY, pinLiftShadowRadius)
     store.register(projectIconSize, projectIconCornerRadius, projectIconGap)
-    store.register(projectIconHighlight, projectIconEdgeOpacity, projectIconShadow)
+    store.register(projectIconHighlight, projectIconImageHighlight, projectIconEdgeOpacity, projectIconShadow)
     store.register(titleFade, statusGap, revealFadeRamp)
     if store.isEnabled { for presets in layoutCardPresets + edgeCardPresets { store.register(presets) } }
     registerEdges(in: store)

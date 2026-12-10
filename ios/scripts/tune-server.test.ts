@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createTuneServer, formatJumpReportMarkdown, type MotionCapture, type MotionJump, type Phone } from './tune-server'
@@ -490,6 +490,72 @@ test('scenarios, captures, click annotations, and frame-synced compare work end-
   ).json()
   expect(traversalRes.ok).toBe(true)
   expect(traversalRes.capture.id).toBe('.._traversal_attempt')
+
+  phone.ws.close()
+})
+
+test('broadcast state caches scenario and capture summaries until a write invalidates them', async () => {
+  const scenariosDir = mkdtempSync(join(tmpdir(), 'tune-scenarios-'))
+  const capturesDir = mkdtempSync(join(tmpdir(), 'tune-captures-cache-'))
+  tempDirs.push(scenariosDir, capturesDir)
+  writeFileSync(join(scenariosDir, 'a.json'), JSON.stringify({ id: 'scen-a', playground: 'transcript', title: 'A' }))
+
+  const srv = createTuneServer({ port: 0, code: 'CACH99', noTailnet: true, noLan: true, scenariosDir, capturesDir, boardConfig: null })
+  servers.push(srv)
+  const port = srv.loopback.port
+  const baseUrl = `http://127.0.0.1:${port}`
+  const phone = await connectMockPhone(port, 'CACH99')
+
+  await fetch(`${baseUrl}/api/captures`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      id: 'cap_cached',
+      scenarioID: 'scen-a',
+      title: 'Cached Capture',
+      playground: 'transcript',
+      values: {},
+      frames: [{ f: 1, w: 0, o: 0, r: [] }],
+      jumps: [],
+    }),
+  })
+
+  const firstState = await (await fetch(`${baseUrl}/api/state`)).json()
+  expect(firstState.scenarios.map((s: any) => s.id)).toEqual(['scen-a'])
+  expect(firstState.captures.map((c: any) => [c.id, c.annotationCount])).toEqual([['cap_cached', 0]])
+
+  // Corrupting the on-disk capture JSON without going through a server write proves
+  // slider broadcasts serve the cached summary instead of re-parsing capture.json.
+  writeFileSync(join(capturesDir, 'cap_cached', 'capture.json'), '{not-valid-json')
+  phone.ws.send(JSON.stringify({ type: 'value', key: 'transcript.follow.arrivalOmega', value: 25 }))
+  await Bun.sleep(30)
+  const cachedState = await (await fetch(`${baseUrl}/api/state`)).json()
+  expect(cachedState.captures.map((c: any) => c.id)).toEqual(['cap_cached'])
+
+  // Restore valid JSON and post an annotation: write endpoint invalidates the cache.
+  writeFileSync(
+    join(capturesDir, 'cap_cached', 'capture.json'),
+    JSON.stringify({
+      id: 'cap_cached',
+      scenarioID: 'scen-a',
+      title: 'Cached Capture',
+      playground: 'transcript',
+      values: {},
+      frames: [{ f: 1, w: 0, o: 0, r: [] }],
+      jumps: [],
+    }),
+  )
+  await fetch(`${baseUrl}/api/captures/cap_cached/annotations`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ frame: 1, note: 'updated' }),
+  })
+  const refreshedState = await (await fetch(`${baseUrl}/api/state`)).json()
+  expect(refreshedState.captures.map((c: any) => [c.id, c.annotationCount])).toEqual([['cap_cached', 1]])
+
+  writeFileSync(join(scenariosDir, 'b.json'), JSON.stringify({ id: 'scen-b', playground: 'transcript', title: 'B' }))
+  const refreshedScenarios = await (await fetch(`${baseUrl}/api/scenarios`)).json()
+  expect(refreshedScenarios.scenarios.map((s: any) => s.id)).toEqual(['scen-a', 'scen-b'])
 
   phone.ws.close()
 })

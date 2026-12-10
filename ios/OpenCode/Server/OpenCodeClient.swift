@@ -34,6 +34,11 @@ nonisolated struct OpenCodeClient: Sendable {
     OpenCodeSessionPage(sessions: [], next: nil)
   }
   var transcript: @Sendable (_ server: OpenCodeServer, _ sessionID: String, _ limit: Int) async throws(OpenCodeClientError) -> [OpenCodeTranscriptItem]
+  /// Starts a foreground transcript read immediately on a background task so
+  /// the HTTP request leaves before TCA's `Effect.run` waits behind the
+  /// current frame's main-actor commit. `testValue` returns `nil` so tests
+  /// run through `transcript` inside the effect.
+  var beginTranscript: @Sendable (_ server: OpenCodeServer, _ sessionID: String, _ limit: Int, _ includeSession: Bool) -> PreflightTranscript? = { _, _, _, _ in nil }
   /// One authoritative message projection. Durable stream boundaries use
   /// this instead of downloading the complete working transcript window.
   var message: @Sendable (_ server: OpenCodeServer, _ sessionID: String, _ messageID: String) async throws(OpenCodeClientError) -> [OpenCodeTranscriptItem]
@@ -156,6 +161,9 @@ nonisolated struct OpenCodeClient: Sendable {
   var commands: @Sendable (_ server: OpenCodeServer, _ directory: String?) async throws(OpenCodeClientError) -> [OpenCodeAutocompleteCommand] = { _, _ in [] }
   /// Files matching `query` in `directory` (`GET /api/fs/find`).
   var findFiles: @Sendable (_ server: OpenCodeServer, _ directory: String, _ query: String, _ limit: Int) async throws(OpenCodeClientError) -> [OpenCodeAutocompleteFile] = { _, _, _, _ in [] }
+  /// The entries of a folder on a paired machine, folders first; `path` is
+  /// a machine path (`GET /api/experimental/machine/file/list`).
+  var listMachineFiles: @Sendable (_ server: OpenCodeServer, _ path: String) async throws(OpenCodeClientError) -> [OpenCodeMachineFile] = { _, _ in [] }
   /// Root, unarchived sessions to @-mention, newest first (`GET /api/session`).
   var mentionSessions: @Sendable (_ server: OpenCodeServer, _ search: String, _ limit: Int) async throws(OpenCodeClientError) -> [OpenCodeSession] = { _, _, _ in [] }
   /// Runs a slash command in `sessionID` (`POST /api/session/{id}/command`).
@@ -184,15 +192,22 @@ nonisolated extension OpenCodeClient: DependencyKey, TestDependencyKey {
     homeSnapshot: requestHomeSnapshotSharingWindows,
     activeSessionParents: requestActiveSessionParents,
     homeAttention: requestHomeAttentionSharingWindows,
-    searchSessions: requestSearchSessions,
+    searchSessions: { server, search, limit throws(OpenCodeClientError) in
+      try await requestRootSessions(server, search: search, includeEmptySearch: true, limit: limit)
+    },
     sessionPage: requestSessionPage,
     archivedSessionPage: requestArchivedSessionPage,
     transcript: requestTranscript,
+    beginTranscript: startPreflightTranscript,
     message: requestMessage,
     sendPrompt: requestSendPrompt,
     sendDeliveredPrompt: requestSendDeliveredPrompt,
-    assistantReply: requestAssistantReply,
-    runReply: requestRunReply,
+    assistantReply: { server, sessionID, afterMessageID throws(OpenCodeClientError) in
+      try await requestAssistantReply(server, sessionID: sessionID, afterMessageID: afterMessageID)
+    },
+    runReply: { server, sessionID, afterMessageID throws(OpenCodeClientError) in
+      try await requestAssistantReply(server, sessionID: sessionID, afterMessageID: afterMessageID, acrossSteers: true)
+    },
     uploadFile: uploadFile,
     waitForIdle: { server, sessionID throws(OpenCodeClientError) in
       @Dependency(\.continuousClock) var clock
@@ -249,7 +264,10 @@ nonisolated extension OpenCodeClient: DependencyKey, TestDependencyKey {
     switchAgent: requestSwitchAgent,
     commands: requestCommands,
     findFiles: requestFindFiles,
-    mentionSessions: requestMentionSessions,
+    listMachineFiles: requestListMachineFiles,
+    mentionSessions: { server, search, limit throws(OpenCodeClientError) in
+      try await requestRootSessions(server, search: search, includeEmptySearch: false, limit: limit)
+    },
     sendCommand: requestSendCommand,
     cachedMarkdownImage: {
       @Dependency(\.transcriptImageCache) var cache
@@ -266,6 +284,7 @@ nonisolated extension OpenCodeClient: DependencyKey, TestDependencyKey {
   static var testValue: Self {
     let testImages = DecodedImageCache()
     var client = liveValue
+    client.beginTranscript = { _, _, _, _ in nil }
     client.activeSessionParents = { _, _, _ in [:] }
     client.contextUsage = { _, _ in .inconclusive }
     client.moveToBackground = { _, _ in }
@@ -285,6 +304,7 @@ nonisolated extension OpenCodeClient: DependencyKey, TestDependencyKey {
     client.switchAgent = { _, _, _ in }
     client.commands = { _, _ in [] }
     client.findFiles = { _, _, _, _ in [] }
+    client.listMachineFiles = { _, _ in [] }
     client.mentionSessions = { _, _, _ in [] }
     client.sendCommand = { _, _, _, _, _, _ in }
     client.cachedMarkdownImage = { testImages.image(forKey: "markdown:" + $0) }

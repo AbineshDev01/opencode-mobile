@@ -593,9 +593,6 @@ nonisolated enum VoiceInstructions {
       if !context.recentMessages.isEmpty {
         sections.append("Recent messages from this session:\n" + context.recentMessages.suffix(6).joined(separator: "\n"))
       }
-      // Marker preserved for `packages/voice-lab/src/server/spec.ts`; switching
-      // sessions mid-call never replays raw lines from a previous call.
-      _ = "Previous voice call tail:\n"
       return sections.joined(separator: "\n\n")
     }
   }

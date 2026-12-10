@@ -5,7 +5,7 @@ Specs: [docs/system-integrations.md](../docs/system-integrations.md), [docs/voic
 ## What lives here
 
 - `OpenCodeWidgetsBundle.swift` (`@main` `WidgetBundle` registering Live Activities and Control Center controls).
-- `OpenCodeControls.swift` (Control Center controls for starting a voice call, dictating, or opening a session).
+- `OpenCodeControls.swift` (Control Center controls for starting a voice call, opening a session, or starting a new session).
 - `VoiceCallLiveActivity.swift` (Dynamic Island & Lock Screen presentation for active voice calls).
 - `DictationLiveActivity.swift` (Dynamic Island & Lock Screen presentation for active dictation).
 - `SessionRunLiveActivity.swift` (Dynamic Island & Lock Screen presentation for a run a send started; Experimental).
@@ -20,7 +20,7 @@ Specs: [docs/system-integrations.md](../docs/system-integrations.md), [docs/voic
 
 ## Invariants & traps
 
-- **No App Group in `OpenCodeWidgets`:** The widget extension does not carry the App Group entitlement. Control Center entity queries (`SessionDirectory.forQueries`) read the session directory from the shared Keychain access group (`$(AppIdentifierPrefix)ai.opencode.mobilecode.shared`), gated under `#if OPENCODE_WIDGETS`.
+- **No App Group in `OpenCodeWidgets`:** The widget extension does not carry the App Group entitlement. Control Center entity queries (`SessionDirectory.forQueries`) read the session directory from the controls Keychain access group (`$(AppIdentifierPrefix)ai.opencode.mobilecode.controls`), gated under `#if OPENCODE_WIDGETS`.
 - **No TCA imports in shared widget files:** Files compiled into `OpenCodeWidgets` must not import `ComposableArchitecture` or `Sharing`.
 
 ## Verification

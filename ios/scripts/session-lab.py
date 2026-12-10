@@ -58,7 +58,7 @@ COUNT_SHELLS = [
     ("sh_lab_11", "python3 scripts/session-lab.py serve"),
     ("sh_lab_12", "git status --short"),
     ("sh_lab_13", "bun run format --check"),
-    ("sh_lab_14", "xcodegen generate"),
+    ("sh_lab_14", "scripts/ensure-project.sh"),
     ("sh_lab_15", "xcrun simctl list devices"),
     ("sh_lab_16", "hivemind status"),
 ]

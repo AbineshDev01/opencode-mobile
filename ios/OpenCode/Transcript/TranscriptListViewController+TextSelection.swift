@@ -71,8 +71,8 @@ extension TranscriptListViewController {
 
   /// What leaf presentation depends on, as the rows were given it.
   private var selectionContext: TranscriptSelectionContext {
-    let props = rowPropsByStableID
-    let stableIDs = entryStableIDs
+    let props = visit.rowPropsByStableID
+    let stableIDs = visit.entryStableIDs
     return TranscriptSelectionContext(
       sessionTargets: configuration.sessionLinks,
       linkStyle: layoutTuning.linkStyle,
@@ -139,7 +139,7 @@ extension TranscriptListViewController {
   /// reader isn't returned to the end: a send, a session change or the list
   /// leaving places them itself.
   func clearReplySelection(byReader: Bool = false) {
-    if !byReader { selectionHoldsFollowing = false }
+    if !byReader { visit.selectionHoldsFollowing = false }
     stopSelectionAutoscroll()
     replySelection.clearSelection()
   }
@@ -148,8 +148,8 @@ extension TranscriptListViewController {
   /// text never moves the selection from under its menu: they browse, and
   /// follow again once it lets go (`selectionHoldsFollowing`).
   func holdFollowingForSelection() {
-    guard replySelection.hasSelection, behavior.mode == .following else { return }
-    selectionHoldsFollowing = true
+    guard replySelection.hasSelection, visit.behavior.mode == .following else { return }
+    visit.selectionHoldsFollowing = true
     handleBehavior(.userLeftBottom)
   }
 
@@ -169,7 +169,7 @@ extension TranscriptListViewController {
     }
     if let indexPath = collectionView.indexPathForItem(at: touch.location(in: collectionView)),
        case let .message(stableID)? = dataSource.itemIdentifier(for: indexPath),
-       case let .entry(.single(.assistantMarkdown(itemID, _, _)), _, _)? = messageRowsByStableID[stableID],
+       case let .entry(.single(.assistantMarkdown(itemID, _, _)), _, _)? = visit.messageRowsByStableID[stableID],
        !touchedSelectionTurn.contains(itemID) {
       armReplySelection(containing: itemID)
     }
@@ -179,7 +179,7 @@ extension TranscriptListViewController {
   /// The list moves on its own (a fling's coast, a jump, a reveal's slide):
   /// a touch now catches it rather than acting on the text.
   var isListCoasting: Bool {
-    collectionView.isDecelerating || isJumpGliding || borrowedDrag.isActive || revealGlide != nil
+    collectionView.isDecelerating || isJumpGliding || borrowedDrag.isActive || visit.revealGlide != nil
   }
 
   private func selectionGestureBegins(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -214,7 +214,7 @@ extension TranscriptListViewController {
   private func replySelectionHit(at point: CGPoint) -> TranscriptReplySelectionView.Hit? {
     guard let indexPath = collectionView.indexPathForItem(at: point),
           case let .message(stableID)? = dataSource.itemIdentifier(for: indexPath),
-          case let .entry(.single(.assistantMarkdown(itemID, _, _)), _, _)? = messageRowsByStableID[stableID]
+          case let .entry(.single(.assistantMarkdown(itemID, _, _)), _, _)? = visit.messageRowsByStableID[stableID]
     else { return nil }
     if !replySelection.itemIDs.contains(itemID) || !replySelection.hasSelection {
       replySelection.clearSelection()
@@ -256,7 +256,7 @@ extension TranscriptListViewController {
     if let listView = collectionView as? TranscriptCollectionView {
       listView.selectionRegistry.onChange = active ? { [weak self] in self?.replySelection.setNeedsSelectionUpdate() } : nil
     }
-    lastSelectionContentHeight = nil
+    visit.lastSelectionContentHeight = nil
     // The touched turn stays armed (a hold in another reply lets this
     // selection go just before it selects); a scroll disarms it.
     syncSelectionArming()
@@ -266,8 +266,8 @@ extension TranscriptListViewController {
     } else {
       stopSelectionAutoscroll()
       resumeIdleRepaint()
-      if selectionHoldsFollowing {
-        selectionHoldsFollowing = false
+      if visit.selectionHoldsFollowing {
+        visit.selectionHoldsFollowing = false
         jumpToLatest(.jumpToLatestTapped, fromBrowsing: true)
       }
     }
@@ -286,8 +286,8 @@ extension TranscriptListViewController {
       CATransaction.commit()
     }
     orderReplySelection()
-    if lastSelectionContentHeight != collectionView.contentSize.height {
-      lastSelectionContentHeight = collectionView.contentSize.height
+    if visit.lastSelectionContentHeight != collectionView.contentSize.height {
+      visit.lastSelectionContentHeight = collectionView.contentSize.height
       replySelection.setNeedsSelectionUpdate()
     }
   }
@@ -338,9 +338,9 @@ extension TranscriptListViewController {
     stopBottomSpring()
     stopReveal()
     isHandlingExplicitJump = false
-    isUserGestureActive = true
-    prependLayoutAnchor = nil
-    contentArrivedDuringDrag = false
+    visit.isUserGestureActive = true
+    visit.prependLayoutAnchor = nil
+    visit.contentArrivedDuringDrag = false
     keyboardMove?.follows = false
     handleBehavior(.dragBegan(viewport))
   }
@@ -358,7 +358,7 @@ extension TranscriptListViewController {
     let current = collectionView.contentOffset.y
     let next = TranscriptSelectionAutoscroller.step(offset: current, velocity: velocity, dt: dt, bounds: selectionScrollBounds(current: current))
     guard abs(next - current) > 0.01 else { return }
-    selectionHoldsFollowing = false
+    visit.selectionHoldsFollowing = false
     collectionView.contentOffset.y = next
     collectionView.layoutIfNeeded()
     replySelection.updateDrag()
@@ -370,7 +370,7 @@ extension TranscriptListViewController {
     let list = contentOffsetBounds
     var lower = CGFloat.infinity, upper = -CGFloat.infinity
     for itemID in replySelection.itemIDs {
-      guard let indexPath = dataSource.indexPath(for: .message(entryStableIDs[itemID] ?? itemID)),
+      guard let indexPath = dataSource.indexPath(for: .message(visit.entryStableIDs[itemID] ?? itemID)),
             let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { continue }
       lower = min(lower, frame.minY)
       upper = max(upper, frame.maxY)
@@ -386,7 +386,7 @@ extension TranscriptListViewController {
   private func selectionDragEnded() {
     let scrolled = selectionAutoscroller.hasScrolled
     stopSelectionAutoscroll(dragEnded: true)
-    if scrolled { settleUserScroll(contentArrived: contentArrivedDuringDrag) }
+    if scrolled { settleUserScroll(contentArrived: visit.contentArrivedDuringDrag) }
   }
 
   /// The selection's drag holds the list in place of the list's own pan, so
@@ -397,8 +397,8 @@ extension TranscriptListViewController {
     let scrolled = selectionAutoscroller.hasScrolled
     selectionAutoscroller.stop()
     selectionAutoscroller.hasScrolled = false
-    guard scrolled, isUserGestureActive, !collectionView.isDragging, !collectionView.isDecelerating else { return }
-    isUserGestureActive = false
+    guard scrolled, visit.isUserGestureActive, !collectionView.isDragging, !collectionView.isDecelerating else { return }
+    visit.isUserGestureActive = false
     if !dragEnded, collectionView.isTracking {
       AppLog.app.notice("transcript_gesture_released owner=reply_selection reason=cleared_mid_drag")
     }

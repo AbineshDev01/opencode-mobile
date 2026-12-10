@@ -41,16 +41,17 @@ struct RunErrorRow: View {
   }
 
   private var line: some View {
-    HStack(alignment: .firstTextBaseline, spacing: spacing) {
+    let shown = error.displayLine()
+    return HStack(alignment: .firstTextBaseline, spacing: spacing) {
       glyph
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHeight / 2 }
         .accessibilityHidden(true)
-      Text(error.line)
+      Text(shown)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(error.line)
+    .accessibilityLabel(shown)
     .accessibilityActions {
       ForEach(actions.dropFirst(), id: \.self) { action in Button(menuTitle(action)) { perform(action) } }
       Button("Copy Error") { copy(error.details) }

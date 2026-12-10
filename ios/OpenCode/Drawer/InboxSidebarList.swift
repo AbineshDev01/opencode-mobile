@@ -56,7 +56,7 @@ struct InboxSidebarList: View {
         }
         ForEach(rows) { row in
           Button { select(row.id) } label: {
-            InboxSidebarRowView(row: row, now: context.date)
+            InboxSidebarRowView(row: row, now: context.date, server: store.server)
           }
           .tag(row.id)
           .listRowBackground(row.id == selectedSessionID && !selecting ? Color.primary.opacity(0.08) : Color.clear)
@@ -151,6 +151,7 @@ struct InboxSidebarClock: TimelineSchedule, Equatable {
 struct InboxSidebarRowView: View {
   let row: InboxSidebarRow
   let now: Date
+  var server: OpenCodeServer? = nil
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -171,10 +172,15 @@ struct InboxSidebarRowView: View {
             .foregroundStyle(.secondary)
         }
         if let project = row.project {
-          Text(project)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
+          HStack(spacing: 6) {
+            if let server, let resolved = row.resolvedProject {
+              ProjectIconTile(project: resolved, server: server, side: 16)
+            }
+            Text(project)
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+          }
         }
         lastLine
       }

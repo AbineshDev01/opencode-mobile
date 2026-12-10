@@ -93,8 +93,9 @@ final class DrawerTypographyCompareTests: SessionLabUITestCase {
   func testProjectIconsAtRest() async throws {
     let environment = launchEnvironment
     try await start(
-      mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"), environment: environment
+      mode: "intro",
+      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"),
+      environment: environment
     )
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 7])
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 3])
@@ -111,7 +112,7 @@ final class DrawerTypographyCompareTests: SessionLabUITestCase {
   /// The drawer with unread, read and pinned rows: headers, row weights and
   /// tones, and Catch Up's count, at rest and after a pin.
   func testSessionListTypography() async throws {
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 7])
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 3])
     try await beat(1.0)
@@ -140,8 +141,9 @@ final class DrawerTypographyCompareTests: SessionLabUITestCase {
   func testLongTitleFade() async throws {
     let environment = launchEnvironment
     try await start(
-      mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"), environment: environment
+      mode: "intro",
+      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"),
+      environment: environment
     )
     _ = try await fixture(path: "/lab/other-session", body: ["action": "long-titles"])
     try await openDrawer()
@@ -175,8 +177,9 @@ final class DrawerTypographyCompareTests: SessionLabUITestCase {
   func testTimeRevealWithProjectIcons() async throws {
     let environment = launchEnvironment
     try await start(
-      mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"), environment: environment
+      mode: "intro",
+      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"),
+      environment: environment
     )
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 3])
     try await openDrawer()

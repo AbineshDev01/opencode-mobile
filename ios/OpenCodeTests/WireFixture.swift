@@ -114,7 +114,7 @@ nonisolated final class WireFixture: @unchecked Sendable {
   }
 }
 
-nonisolated private final class WireURLProtocol: URLProtocol, @unchecked Sendable {
+nonisolated final class WireURLProtocol: URLProtocol, @unchecked Sendable {
   private static let lock = NSLock()
   nonisolated(unsafe) private static var fixtures: [String: WireFixture] = [:]
   private static let registered = URLProtocol.registerClass(WireURLProtocol.self)

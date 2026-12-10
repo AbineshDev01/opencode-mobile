@@ -121,6 +121,7 @@ extension HomeFeature {
     case .task:
       guard let detail = state.sessionDetail,
             !detail.initialTranscriptRequestIsExternal,
+            !detail.initialTranscriptIsFresh,
             let sessionID = detail.session?.id else { return .none }
       return cancelBackgroundTranscriptReads(&state, including: [sessionID])
 
@@ -133,16 +134,33 @@ extension HomeFeature {
     case .visibilityChanged(false) where state.sessionDetail.map { $0.isSceneActive || $0.isBackgrounded } ?? true,
          .sceneEnteredBackground:
       guard state.selectedTranscriptFetch != nil else { return .none }
-      state.selectedTranscriptFetch = nil
+      state.cancelSelectedTranscriptFetch()
       state.sessionDetail?.initialTranscriptRequestIsExternal = false
       state.sessionDetail?.isLoading = false
       return .cancel(id: CancelID.selectedTranscript)
+
+    case .firstContentFrameRendered:
+      guard let detail = state.sessionDetail,
+            detail.hasRenderedFirstContentFrame,
+            let sessionID = detail.session?.id else { return .none }
+      let receipt = acknowledgeInitialViewIfReady(&state)
+      let shouldPrefetch = detail.initialTranscriptIsFresh
+        && sessionID != detail.draftBecameSessionID
+        && detail.loadError == nil
+      return .merge(receipt, shouldPrefetch ? prefetchTranscripts(state) : .none)
 
     case let .acceptedTranscriptUpdated(sessionID, items):
       state.publishTranscript(sessionID: sessionID, items: items)
       state.persistTranscriptCache(including: sessionID)
       state.syncSeenItemsFromOpenDetail(sessionID: sessionID)
-      return prefetchTranscripts(state)
+      let receipt = acknowledgeInitialViewIfReady(&state)
+      // Defer speculative prefetch until Frame 1 commits whenever the open
+      // session is visible on screen (or awaiting its uncached view receipt),
+      // while allowing headless reducer refreshes (`!detail.isVisible`) to warm neighbors.
+      guard let detail = state.sessionDetail,
+            !detail.awaitsInitialViewReceipt,
+            detail.hasRenderedFirstContentFrame || !detail.isVisible else { return receipt }
+      return .merge(receipt, prefetchTranscripts(state))
 
     case .newMessagesPassed, .newMessagesFit:
       if let sessionID = state.sessionDetail?.session?.id {
@@ -195,6 +213,7 @@ extension HomeFeature {
         state.isSettingsShown = false
         state.whatsNew.isPresented = false
         state.pendingDeletion = nil
+        state.pendingRename = nil
         state.clearSessionCovers(session.id)
         if let index = state.sessions.firstIndex(where: { $0.id == session.id }) {
           // The event stream may have listed it before its model was set.

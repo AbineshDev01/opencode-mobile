@@ -101,7 +101,7 @@ final class DrawerKeyboardStuckLabTests: SessionLabUITestCase {
     var environment = launchEnvironment
     if let experiments { environment["OPENCODE_LAB_EXPERIMENTS"] = experiments }
     try await start(
-      mode: "long", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "long",
       launchArguments: interfaceStyleArguments("dark") + ["-lab-drawer-controls-trace", "-lab-drawer-keyboard-trace"],
       environment: environment
     )
@@ -207,8 +207,9 @@ final class DrawerKeyboardStuckLabTests: SessionLabUITestCase {
     var environment = launchEnvironment
     if let experiments { environment["OPENCODE_LAB_EXPERIMENTS"] = experiments }
     try await start(
-      mode: "long", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark") + ["-lab-drawer-keyboard-trace"], environment: environment
+      mode: "long",
+      launchArguments: interfaceStyleArguments("dark") + ["-lab-drawer-keyboard-trace"],
+      environment: environment
     )
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 6])

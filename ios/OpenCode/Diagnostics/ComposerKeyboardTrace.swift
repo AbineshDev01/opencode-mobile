@@ -16,27 +16,23 @@ enum ComposerKeyboardTrace {
   }
 
   private static let observers: Void = {
-    for command in ["start", "stop", "reverse"] {
-      CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, name, _, _ in
-        guard let name else { return }
-        let command = (name.rawValue as String).components(separatedBy: ".").last
+    LabDarwinNotifications.observe(["start", "stop", "reverse"].map { "ai.opencode.lab.keyboard-morph." + $0 }) { raw in
+      switch raw.components(separatedBy: ".").last {
+      case "start":
+        MotionXRay.shared.start(title: "Composer Keyboard", action: "keyboard", showsSyncFlash: false)
+      case "stop":
+        MotionXRay.shared.stop(emitToServer: false)
+      case "reverse":
         Task { @MainActor in
-          switch command {
-          case "start":
-            MotionXRay.shared.start(title: "Composer Keyboard", action: "keyboard", showsSyncFlash: false)
-          case "stop":
-            MotionXRay.shared.stop(emitToServer: false)
-          case "reverse":
-            guard let input = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-              .flatMap(\.windows).compactMap({ findInput(in: $0) }).first else { return }
-            for index in 0..<8 {
-              if index.isMultiple(of: 2) { input.becomeFirstResponder() } else { input.resignFirstResponder() }
-              try? await Task.sleep(for: .milliseconds(120))
-            }
-          default: break
+          guard let input = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap(\.windows).compactMap({ findInput(in: $0) }).first else { return }
+          for index in 0..<8 {
+            if index.isMultiple(of: 2) { input.becomeFirstResponder() } else { input.resignFirstResponder() }
+            try? await Task.sleep(for: .milliseconds(120))
           }
         }
-      }, "ai.opencode.lab.keyboard-morph.\(command)" as CFString, nil, .deliverImmediately)
+      default: break
+      }
     }
   }()
 

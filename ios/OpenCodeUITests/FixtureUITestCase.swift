@@ -45,8 +45,8 @@ class FixtureUITestCase: XCTestCase {
 
   func start(
     mode: String,
-    expectsReview: Bool = true,
-    sessionTitle: String = "Approval playground",
+    expectsReview: Bool = false,
+    sessionTitle: String = "Session rendering lab",
     launchArguments: [String] = [],
     environment: [String: String]? = nil
   ) async throws {

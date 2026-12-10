@@ -16,7 +16,7 @@ final class VoicePickerTests: SessionLabUITestCase {
 
   func testPickingAVoiceChecksItUpdatesTheRowAndReachesTheCallLog() async throws {
     try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "markdown",
       // Voice on for this launch only (the argument domain), so the row shows.
       launchArguments: interfaceStyleArguments("dark") + ["-voice-mode-enabled", "<true/>"]
     )

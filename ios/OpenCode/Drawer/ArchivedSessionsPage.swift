@@ -88,7 +88,7 @@ struct ArchivedSessionsPage: View {
             store.send(.inboxSidebar(.archived(.rowTapped(sessionID: row.id))))
             select(row.id)
           } label: {
-            InboxSidebarRowView(row: row, now: context.date)
+            InboxSidebarRowView(row: row, now: context.date, server: store.server)
           }
           .listRowBackground(row.id == selectedSessionID ? Color.primary.opacity(0.08) : Color.clear)
           .swipeActions(edge: .trailing) {

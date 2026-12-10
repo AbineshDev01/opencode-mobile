@@ -1,9 +1,8 @@
+#if !APP_STORE
 import ComposableArchitecture
 import Dependencies
 import Sharing
-#if !APP_STORE
 import ScrawlKit
-#endif
 import SwiftUI
 import UIKit
 
@@ -134,10 +133,8 @@ struct PlaygroundHostView: View {
     .id(playground == .sessionList ? "drawer-\(drawerConfig.preset.rawValue)" : "session")
     .environment(\.isTuningPlayground, true)
     // The real screens inside stay quiet (`screenName`); the playground names itself.
-#if !APP_STORE
     .scrawlScreen("Playground › \(playground.title)")
     .scrawlContext("playground", playground.rawValue)
-#endif
     .environment(\.composerPlaygroundBridge, host.bridge)
     .environment(\.playgroundPhotoLibrary, host.dependencies.photoLibrary)
     .preferredColorScheme(appearance.colorScheme)
@@ -871,3 +868,4 @@ struct TuningPlaygroundView: View {
     }
   }
 }
+#endif

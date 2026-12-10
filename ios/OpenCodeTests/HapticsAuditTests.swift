@@ -31,7 +31,7 @@ struct HapticsAuditTests {
       $0.uuid = .incrementing
       $0.haptics = .recording(log)
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in self.session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
@@ -473,7 +473,7 @@ struct HapticsAuditTests {
     let copiedURLs = LockIsolated<[URL]>([])
     let opened = LockIsolated<[URL]>([])
     var state = SessionFeature.State(server: server, session: session, cachedItems: [])
-    state.locationError = LocationClientError.denied.localizedDescription
+    state.locationError = .denied
     let store = sessionStore(state, log) {
       $0.pasteboard.setString = { text in copied.withValue { $0.append(text) } }
       $0.pasteboard.setURL = { url in copiedURLs.withValue { $0.append(url) } }
@@ -532,6 +532,45 @@ struct HapticsAuditTests {
     await shellStore.finish()
     #expect(copied.value.last == "README.md\n")
     #expect(log.value == ["tap", "tap", "tap", "tap", "tap", "tap"])
+  }
+
+  /// Expanding an inline transcript disclosure ticks once with `.selection` at
+  /// press time; closing stays quiet, as do programmatic playground toggles.
+  @Test func expandingADisclosurePlaysSelectionAndClosingStaysQuiet() {
+    let log = LockIsolated<[String]>([])
+    let disclosure = withDependencies {
+      $0.haptics = .recording(log)
+    } operation: {
+      TranscriptDisclosureState()
+    }
+    var observedHapticsInsideAnimate: [String] = []
+    disclosure.animateToggle = { _, _, _, toggle in
+      observedHapticsInsideAnimate = log.value
+      toggle()
+    }
+
+    disclosure.toggle(\.toolGroups, "group-1", in: "entry-1")
+    #expect(observedHapticsInsideAnimate == ["selection"], "Plays at press time before animation starts")
+    #expect(log.value == ["selection"])
+
+    disclosure.toggle(\.toolGroups, "group-1", in: "entry-1")
+    #expect(log.value == ["selection"], "Closing stays quiet")
+
+    disclosure.toggle(\.tools, "tool-1", in: "entry-1")
+    disclosure.toggle(\.compactions, "comp-1", in: "entry-2")
+    disclosure.toggle(\.userMessages, "msg-1", in: "entry-3")
+    disclosure.toggle(\.linkLists, "links-1", in: "entry-4")
+    #expect(log.value == ["selection", "selection", "selection", "selection", "selection"])
+
+    disclosure.toggle(\.tools, "tool-1", in: "entry-1")
+    disclosure.toggle(\.compactions, "comp-1", in: "entry-2")
+    disclosure.toggle(\.userMessages, "msg-1", in: "entry-3")
+    disclosure.toggle(\.linkLists, "links-1", in: "entry-4")
+    #expect(log.value.count == 5, "Closing any disclosure kind stays quiet")
+
+    disclosure.toggle(\.toolGroups, "group-2", in: "entry-5", playHaptic: false)
+    #expect(log.value.count == 5, "Programmatic playground toggle stays quiet")
+    #expect(disclosure.toolGroups.contains("group-2"))
   }
 
   @Test func quotingSelectedTextPlaysOneTap() async {
@@ -647,5 +686,201 @@ struct LiveHapticsTests {
       violations.isEmpty,
       "Use @Dependency(\\.haptics) or .haptic(_:trigger:condition:) (OpenCode/Core/HapticsClient.swift) instead of raw UIFeedbackGenerator or .sensoryFeedback: \(violations)"
     )
+  }
+}
+
+// MARK: - Resonance onboarding
+
+/// The first run's onboarding (docs/drawer-and-settings.md, First Run): each press answers once,
+/// a found code locks with `.confirm`, and the handshake plays when Connected appears.
+extension HapticsAuditTests {
+  private func resonanceStore(
+    _ log: LockIsolated<[String]>,
+    state: ResonanceFeature.State = ResonanceFeature.State(),
+    clock: TestClock<Duration>,
+    clipboard: String? = nil,
+    announcements: LockIsolated<[String]> = LockIsolated([])
+  ) -> TestStoreOf<ResonanceFeature> {
+    TestStore(initialState: state) { ResonanceFeature() } withDependencies: {
+      $0.haptics = .recording(log)
+      $0.continuousClock = clock
+      $0.pasteboard.string = { clipboard }
+      $0.accessibilityAnnouncer = AccessibilityAnnouncer { text, _ in announcements.withValue { $0.append(text) } }
+    }
+  }
+
+  /// Desktop and CLI are a choice: one selection per change, none for the one already shown.
+  @Test func resonanceModeChangeIsOneSelection() async {
+    let log = LockIsolated<[String]>([])
+    let store = resonanceStore(log, clock: TestClock())
+    await store.send(.modeTapped(.cli)) { $0.mode = .cli }
+    await store.send(.modeTapped(.cli))
+    await store.send(.modeTapped(.desktop)) { $0.mode = .desktop }
+    #expect(log.value == ["selection", "selection"])
+  }
+
+  /// The camera finding a code is one `.confirm` as the viewfinder locks; the repeats a QR in
+  /// frame reports are ignored, and pairing starts once the lock has held.
+  @Test func resonanceFoundCodeLocksWithOneConfirm() async {
+    let log = LockIsolated<[String]>([])
+    let clock = TestClock()
+    let store = resonanceStore(log, clock: clock)
+    await store.send(.codeFound("http://10.0.10.26:4196/auth/connect/abc")) { $0.lockedCode = "http://10.0.10.26:4196/auth/connect/abc" }
+    await store.send(.codeFound("http://10.0.10.26:4196/auth/connect/abc"))
+    await clock.advance(by: .seconds(ResonanceTunables.lockHold.value))
+    await store.receive(\.lockHeld) { $0.lockedCode = nil }
+    await store.receive(.delegate(.scanned("http://10.0.10.26:4196/auth/connect/abc")))
+    #expect(log.value == ["confirm"])
+  }
+
+  /// The sheet's Paste taps when it fills the link and says why when the clipboard is empty.
+  @Test func resonanceSheetPasteTapsOrSaysWhy() async {
+    let log = LockIsolated<[String]>([])
+    let clock = TestClock()
+    let empty = resonanceStore(log, clock: clock)
+    await empty.send(.manualPasteTapped) { $0.manualProblem = emptyClipboardMessage }
+    #expect(log.value == ["error"])
+    log.setValue([])
+    let store = resonanceStore(log, state: ResonanceFeature.State(manualProblem: emptyClipboardMessage), clock: clock, clipboard: " http://10.0.10.26:4196 ")
+    await store.send(.manualPasteTapped) {
+      $0.manualProblem = nil
+      $0.linkPasted = true
+    }
+    await store.receive(.delegate(.pasteLink("http://10.0.10.26:4196")))
+    await clock.advance(by: .seconds(ResonanceTunables.pastedHold.value))
+    await store.receive(\.pastedLabelExpired) { $0.linkPasted = false }
+    #expect(log.value == ["tap"])
+  }
+
+  /// Cancel while pairing backs out; Try Again acts; the failure's Cancel and the sheet's are navigation.
+  @Test func resonanceCancelBacksOutAndTryAgainTaps() async {
+    let log = LockIsolated<[String]>([])
+    let store = resonanceStore(log, state: ResonanceFeature.State(isManualOpen: true), clock: TestClock())
+    await store.send(.cancelPairingTapped)
+    await store.receive(.delegate(.cancelPairing))
+    await store.send(.tryAgainTapped)
+    await store.receive(.delegate(.tryAgain))
+    await store.send(.failureCancelTapped)
+    await store.receive(.delegate(.backToOnboarding))
+    await store.send(.manualCancelTapped) { $0.isManualOpen = false }
+    #expect(log.value == ["cancel", "tap"])
+  }
+
+  /// However fast the computer answers, Pairing holds its minimum; Connected then plays the
+  /// handshake (`.success` and the name for VoiceOver) and hands over after its own beat.
+  @Test func resonanceLandingHoldsPairingThenPlaysTheHandshake() async {
+    let log = LockIsolated<[String]>([])
+    let announcements = LockIsolated<[String]>([])
+    let clock = TestClock()
+    let store = resonanceStore(log, state: ResonanceFeature.State(isFirstRun: true, isShowing: true), clock: clock, announcements: announcements)
+    await store.send(.pairingBegan) { $0.landing = .pairing(minimumMet: false, homeReady: false) }
+    await store.send(.homeLanded(name: "My Mac")) {
+      $0.landing = .pairing(minimumMet: false, homeReady: true)
+      $0.landedName = "My Mac"
+    }
+    #expect(log.value.isEmpty, "Nothing plays until Connected shows")
+    await clock.advance(by: .seconds(ResonanceTunables.pairingMinimum.value))
+    await store.receive(\.pairingMinimumElapsed) { $0.landing = .connected }
+    #expect(log.value == ["success"])
+    #expect(announcements.value == ["Connected to My Mac"])
+    await clock.advance(by: .seconds(ResonanceTunables.connectedHold.value))
+    await store.receive(\.landingFinished) {
+      $0.landing = .none
+      $0.landedName = nil
+      $0.isFirstRun = false
+    }
+    #expect(log.value == ["success"])
+  }
+
+  /// A slow computer: the minimum has passed, so Connected follows the sessions at once; a
+  /// failure instead ends the landing with nothing played.
+  @Test func resonanceSlowComputerConnectsAtOnceAndAFailureEndsQuietly() async {
+    let log = LockIsolated<[String]>([])
+    let clock = TestClock()
+    let store = resonanceStore(log, state: ResonanceFeature.State(isFirstRun: true, isShowing: true), clock: clock)
+    await store.send(.pairingBegan) { $0.landing = .pairing(minimumMet: false, homeReady: false) }
+    await clock.advance(by: .seconds(ResonanceTunables.pairingMinimum.value))
+    await store.receive(\.pairingMinimumElapsed) { $0.landing = .pairing(minimumMet: true, homeReady: false) }
+    await store.send(.homeLanded(name: "My Mac")) {
+      $0.landing = .connected
+      $0.landedName = "My Mac"
+    }
+    #expect(log.value == ["success"])
+    await store.send(.pairingEnded) {
+      $0.landing = .none
+      $0.landedName = nil
+    }
+    await store.send(.pairingBegan) { $0.landing = .pairing(minimumMet: false, homeReady: false) }
+    await store.send(.pairingEnded) { $0.landing = .none }
+    #expect(log.value == ["success"])
+  }
+
+  /// Through the real pairing flow with the onboarding on screen: the camera's lock is the only
+  /// press-time haptic (no second tap as pairing starts), and the app's own landing handshake
+  /// gives way to the onboarding's, so `.success` and the announcement play once.
+  @Test func resonanceScannedPairingPlaysLockThenOneHandshake() async {
+    let log = LockIsolated<[String]>([])
+    let announcements = LockIsolated<[String]>([])
+    let clock = TestClock()
+    let link = "http://10.0.10.26:4196/auth/connect/abc"
+    let paired = OpenCodeServer(url: "http://10.0.10.26:4196", username: "opencode", password: "1790000000.sig")
+    var state = AppFeature.State()
+    state.resonance.isShowing = true
+    let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+      $0.continuousClock = clock
+      $0.openCodeClient.redeemPairing = { _ throws(OpenCodeClientError) in paired }
+      $0.openCodeClient.health = { _ in }
+      $0.openCodeClient.homeSnapshot = { _ throws(OpenCodeClientError) in .init(projects: [], sessions: [], activeSessionIDs: []) }
+      $0.openCodeClient.transcript = { _, _, _ throws(OpenCodeClientError) in throw OpenCodeClientError(message: "Not prefetched") }
+      $0.openCodeClient.viewSession = { _, _, _ in }
+      $0.date = .constant(Date(timeIntervalSince1970: 100))
+      $0.uuid = .incrementing
+      $0.haptics = .recording(log)
+      $0.accessibilityAnnouncer = AccessibilityAnnouncer { text, _ in announcements.withValue { $0.append(text) } }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+    await store.send(.resonance(.codeFound(link)))
+    await clock.advance(by: .seconds(ResonanceTunables.lockHold.value))
+    await store.receive(\.resonance.delegate)
+    await store.receive(\.resonance.pairingBegan)
+    await store.receive(\.homeResponse)
+    await store.receive(\.resonance.homeLanded)
+    #expect(store.state.home != nil)
+    #expect(store.state.showsResonance, "The onboarding stays over the app until Connected has shown")
+    #expect(log.value == ["confirm"])
+    await clock.advance(by: .seconds(ResonanceTunables.pairingMinimum.value))
+    await store.receive(\.resonance.pairingMinimumElapsed)
+    #expect(store.state.resonance.landing == .connected)
+    #expect(log.value == ["confirm", "success"])
+    #expect(announcements.value == ["Connected to \(paired.friendlyName)"])
+    await clock.advance(by: .seconds(ResonanceTunables.connectedHold.value))
+    await store.receive(\.resonance.landingFinished)
+    #expect(!store.state.showsResonance)
+    await store.skipInFlightEffects(strict: false)
+  }
+
+  /// Not on screen (every other test of the pairing flow): the onboarding mirrors nothing and the
+  /// app's landing keeps its own handshake.
+  @Test func resonanceOffScreenLeavesThePairingFlowAlone() async {
+    let log = LockIsolated<[String]>([])
+    let paired = OpenCodeServer(url: "http://10.0.10.26:4196", username: "opencode", password: "1790000000.sig")
+    let store = TestStore(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.openCodeClient.redeemPairing = { _ throws(OpenCodeClientError) in paired }
+      $0.openCodeClient.health = { _ in }
+      $0.openCodeClient.homeSnapshot = { _ throws(OpenCodeClientError) in .init(projects: [], sessions: [], activeSessionIDs: []) }
+      $0.openCodeClient.transcript = { _, _, _ throws(OpenCodeClientError) in throw OpenCodeClientError(message: "Not prefetched") }
+      $0.openCodeClient.viewSession = { _, _, _ in }
+      $0.date = .constant(Date(timeIntervalSince1970: 100))
+      $0.uuid = .incrementing
+      $0.haptics = .recording(log)
+      $0.accessibilityAnnouncer = AccessibilityAnnouncer { _, _ in }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+    await store.send(.pairingCodeScanned("http://10.0.10.26:4196/auth/connect/abc"))
+    await store.receive(\.homeResponse)
+    #expect(store.state.resonance.landing == .none)
+    #expect(log.value == ["tap", "success"])
+    await store.skipInFlightEffects(strict: false)
   }
 }

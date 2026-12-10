@@ -505,7 +505,7 @@ struct OnePickerTests {
       index: 0, wallMs: 4800, virtualMs: 4800, dtMs: 16.67, timeScale: 1.0,
       syncFlash: false, heartbeat: 0, captureCostMs: 0.1, visitedLayerCount: 4, emittedLayerCount: 4,
       activeAction: "round4-defect-open", events: [],
-      morphState: .init(morphs: [:], attachmentMenu: nil, composerHandoff: nil, flights: []),
+      morphState: .init(morphs: [:], composerHandoff: nil, flights: []),
       layers: [
         MotionXRay.LayerRecord(
           id: "S:level-popover-glass", label: "Level Menu · Glass", group: "Level Scrubber",
@@ -547,7 +547,7 @@ struct OnePickerTests {
       index: 1, wallMs: 8600, virtualMs: 8600, dtMs: 16.67, timeScale: 1.0,
       syncFlash: false, heartbeat: 1, captureCostMs: 0.1, visitedLayerCount: 1, emittedLayerCount: 1,
       activeAction: "round4-defect-close", events: [],
-      morphState: .init(morphs: [:], attachmentMenu: nil, composerHandoff: nil, flights: []),
+      morphState: .init(morphs: [:], composerHandoff: nil, flights: []),
       layers: [
         MotionXRay.LayerRecord(
           id: "S:level-popover-content", label: "Level Menu · Stops", group: "Level Scrubber",
@@ -597,7 +597,6 @@ struct OnePickerTests {
         events: [],
         morphState: .init(
           morphs: xray.morphTelemetry,
-          attachmentMenu: nil,
           composerHandoff: nil,
           flights: []
         ),
@@ -664,7 +663,7 @@ struct OnePickerTests {
       index: 0, wallMs: 24400, virtualMs: 24400, dtMs: 16.67, timeScale: 1.0,
       syncFlash: false, heartbeat: 0, captureCostMs: 0.1, visitedLayerCount: 3, emittedLayerCount: 3,
       activeAction: "round5-defect-close", events: [],
-      morphState: .init(morphs: [:], attachmentMenu: nil, composerHandoff: nil, flights: []),
+      morphState: .init(morphs: [:], composerHandoff: nil, flights: []),
       layers: [
         MotionXRay.LayerRecord(
           id: "S:model-sheet-glass", label: "Model Picker Sheet · Morph Glass", group: "Model Picker",
@@ -758,7 +757,7 @@ struct OnePickerTests {
           index: idx, wallMs: ms, virtualMs: ms, dtMs: 1000.0 / 120.0, timeScale: 1.0,
           syncFlash: false, heartbeat: idx, captureCostMs: 0.1, visitedLayerCount: layers.count,
           emittedLayerCount: layers.count, activeAction: "onePicker", events: [],
-          morphState: .init(morphs: xray.morphTelemetry, attachmentMenu: nil, composerHandoff: nil, flights: []),
+          morphState: .init(morphs: xray.morphTelemetry, composerHandoff: nil, flights: []),
           layers: layers
         ))
         idx += 1
@@ -948,6 +947,7 @@ struct OnePickerTests {
   /// morph reader, composer fade): `SessionView`, the composer, the panel
   /// content's body, the catalog and the list's `updateUIView` evaluate a
   /// handful of times per open or close, not per frame.
+#if !APP_STORE
   @MainActor
   @Test func openAndCloseRedrawOnlyLeavesNotSessionComposerOrCatalogPerFrame() async throws {
     defer {
@@ -1018,6 +1018,7 @@ struct OnePickerTests {
       #expect(counts.list <= 4, "List updateUIView calls per \(name): \(counts)")
     }
   }
+#endif
 
   @Test func rowGlyphsRenderOncePerParameterSet() {
     let scale = ModelLevelScale(variants: ["low", "medium", "high"])

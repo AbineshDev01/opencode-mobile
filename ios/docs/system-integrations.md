@@ -141,10 +141,51 @@ feature”). It names nothing compiled out of the App Store build or behind Expe
 - A composer: the shared content large at top, session chips above an app-style
   composer (New Session first, then Pinned, Recents, a search sheet), Send, and
   **Continue in OpenCode**. Opens on a suggestion's session, else last viewed.
-- It compiles only Foundation files from the app (`OpenCodeServer`, `ShareHandoff`,
-  `SharedImageEncoder`, `ComposerFileStaging`, `SharedItemLoader`, `ShareCredentials`,
-  `ShareSender`, `ShareConversation`, `ShareComposition`, `ShareSuggestion`, plus
-  `AppGroup` and `AttachmentFileType`); keep them free of Dependencies and TCA.
+- It compiles only Foundation / AVFAudio / Observation files from the app (`OpenCodeServer`,
+  `ShareHandoff`, `SharedImageEncoder`, `ComposerFileStaging`, `SharedItemLoader`,
+  `ShareCredentials`, `ShareSender`, `ShareConversation`, `ShareComposition`,
+  `ShareDictation`, `ShareSuggestion`, plus `AppGroup` and `AttachmentFileType`), and for
+  dictation the composer's own mic and scope (`MicPressGesture`, `DictationHoldTracker`,
+  `DictationLevels`, `DotScopeView` / `DotScopeSimulation` / `DotScopeBeamField` /
+  `DotScopeShaders.metal`, `ScreenVisibility`; `OPENCODE_SHARE` drops their lab hooks and
+  slow-motion clock); keep them free of Dependencies and TCA.
+- **Share Sheet Dictation** (experimental `shareSheetDictation`, off by default in
+  Settings › Experimental › Composer and compiled off in `APP_STORE`, mirrored to the
+  App Group `UserDefaults` via `ShareDictationSettings` / `ShareInboxClient.syncDictation`)
+  is the composer's dictation (docs/composer.md): the same `mic` beside Send, the same
+  press (`HoldToDictateButton`, recording from `touchesBegan`), and the same bar. Touch and
+  hold records and letting go sends; sliding up 56 pt locks hands-free, sliding left 96 pt
+  cancels; a tap (under 0.3 s, under 10 pt) locks; letting go while the mic is still
+  starting, or the system taking the touch, locks too. Holding grows the 68 pt circle under
+  the finger, swelling with the voice, with the lock target and `chevron.up` above the
+  glass and `chevron.left` beside the × (`ShareDictationHoldLayer`). The composer folds to
+  its one-row control row (the `TextField` hidden but mounted and focused, so the keyboard
+  never drops) and `ShareDictationScopeBar` takes it: × (red when cancel is armed), the
+  warm-pearl `DotScopeView` following `ShareDictationController.levels`, and once locked
+  Stop and Send scaling in where the mic and Send were, ignoring taps for 0.4 s after a
+  tap-lock. The words stay in `ShareDictationController` while recording: Cancel leaves the
+  draft untouched, Stop lands the finalized words after what was typed, Send (or letting
+  go of a hold) lands them and sends (once the shared items have loaded; never from
+  behind the host app, whose `NSExtensionHost` notifications lock a released hold and leave
+  the words in the draft). `ShareDictationBar.swift` mirrors the app's
+  `DictationScopeBar` / `DictationHoldLayer` / `DictationBarPresence` on `ShareMotion`
+  (they read `Motion` and `SessionFeature`); the tracker, geometry
+  (`DictationHoldGeometry`), level follower and scope are the app's own. The scope's
+  `MTKView` exists only while the bar shows, draws only while the host app is in the
+  foreground (the same notifications drive `isHostActive`, passed directly to `DotScopeView` and `ShareDictationHoldLayer` rather than system `\.scenePhase`), and its pipelines
+  prewarm once one has been shown on this install. `ShareDictationEngine` checks
+  `os_proc_available_memory()` headroom first (32 MB, the scope included), records mono
+  PCM through `AVAudioEngine` (`.playAndRecord` with
+  `[.mixWithOthers, .allowBluetoothA2DP, .defaultToSpeaker]`), holds what it hears before
+  `SpeechAnalyzer` is ready (`SharePendingAudio`, 6 MB, oldest kept) so the first word is
+  never lost, and automatically falls
+  back to a lazy hidden `2×2` `WKWebView` `navigator.mediaDevices.getUserMedia` capture
+  when the host app or iOS blocks extension `AVAudioSession` recording (or delivers zero
+  buffers within 750 ms), tearing the web view down as soon as dictation stops, cancels
+  or dismisses so non-voice shares pay 0 MB WebKit overhead. Audio streams on device into
+  iOS 26's `SpeechAnalyzer` (`SpeechTranscriber` with `[.volatileResults, .fastResults]`,
+  or `DictationTranscriber` for languages `SpeechTranscriber` lacks), with no network
+  calls and no `NSSpeechRecognitionUsageDescription` prompt.
 - It can't compile the app's motion roles (`Motion` reads `TuningStore`), so
   `ShareComposition.Roles` keeps a copy of their defaults and `ShareMotion` builds the
   same curves, poses and press from it; `ShareSendMotionTests` fails if a role's

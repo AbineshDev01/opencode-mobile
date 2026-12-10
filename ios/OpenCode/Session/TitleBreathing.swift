@@ -54,6 +54,7 @@ nonisolated enum TitleLoadingTunables {
   }
 }
 
+#if !APP_STORE
 /// The playground's Title Loading replay: titles load as if syncing while it runs.
 @MainActor @Observable
 final class TitleLoadingReplay {
@@ -74,6 +75,7 @@ final class TitleLoadingReplay {
     }
   }
 }
+#endif
 
 /// How a title looks while it loads (D-48 Breathing): its opacity breathes
 /// slowly down to 45% and back, starting from full, and eases back to full
@@ -244,11 +246,15 @@ private struct TitleLoadingLook: ViewModifier {
   let isActive: Bool
 
   func body(content: Content) -> some View {
+#if !APP_STORE
     if TitleLoadingTunables.usesShippedLook {
       content.modifier(ShippedTitleBreathing(isActive: isActive || TitleLoadingReplay.shared.isLoading))
     } else {
       content.modifier(TitleBreathing(isActive: isActive))
     }
+#else
+    content.modifier(ShippedTitleBreathing(isActive: isActive))
+#endif
   }
 }
 
@@ -289,6 +295,7 @@ private struct ShippedTitleBreathing: ViewModifier {
   }
 }
 
+#if !APP_STORE
 private struct TitleBreathing: ViewModifier {
   let ownActive: Bool
   init(isActive: Bool) { ownActive = isActive }
@@ -506,6 +513,7 @@ private struct BreathShape: Equatable {
   var period: Double
   var depth: Double
 }
+#endif
 
 /// Which title a header shows while titles change under a breath: a new
 /// title waits while the old one breathes, and until that breath has eased

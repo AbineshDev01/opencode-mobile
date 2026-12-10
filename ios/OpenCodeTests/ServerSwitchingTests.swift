@@ -50,6 +50,37 @@ struct ServerSwitchingTests {
     // Nothing better than the address in use: shortened like the Settings card always did.
     #expect(OpenCodeServer(url: "http://192.168.1.20:4096", username: "opencode", password: "").displayName == "192.168.1.20:4096")
     #expect(OpenCodeServer(url: "https://devbox.example.com", username: "opencode", password: "").displayName == "devbox")
+
+    // Ephemeral OpenTunnel hosts prefer readable alternates (.exe.xyz, custom domains)
+    // and fall back to "OpenCode Server" instead of exposing a random hex subdomain.
+    let tunnelOnly = OpenCodeServer(
+      url: "https://18272ed1b352d8aa.opentunnel.xyz", username: "opencode", password: ""
+    )
+    #expect(tunnelOnly.defaultName == "OpenCode Server")
+    #expect(tunnelOnly.friendlyName == "OpenCode Server")
+    #expect(OpenCodeServer.machineName("3383b70c52f321fe.r7anizd3zqwm.opentunnel.xyz:443") == "OpenCode Server")
+    #expect(OpenCodeServer.friendlyName(host: "https://18272ed1b352d8aa.opentunnel.xyz") == "OpenCode Server")
+
+    let tunnelWithIP = OpenCodeServer(
+      url: "https://18272ed1b352d8aa.opentunnel.xyz", username: "opencode", password: "",
+      alternateURLs: ["http://192.168.1.20:4096"]
+    )
+    #expect(tunnelWithIP.defaultName == "OpenCode Server")
+    #expect(tunnelWithIP.friendlyName == "OpenCode Server")
+
+    let tunnelWithExe = OpenCodeServer(
+      url: "https://18272ed1b352d8aa.opentunnel.xyz", username: "opencode", password: "",
+      alternateURLs: ["https://olive-box.exe.xyz"]
+    )
+    #expect(tunnelWithExe.defaultName == "olive-box")
+    #expect(tunnelWithExe.friendlyName == "Olive Box")
+
+    let tunnelWithCustom = OpenCodeServer(
+      url: "https://18272ed1b352d8aa.opentunnel.xyz", username: "opencode", password: "",
+      alternateURLs: ["https://devbox.example.com"]
+    )
+    #expect(tunnelWithCustom.defaultName == "devbox")
+    #expect(tunnelWithCustom.friendlyName == "Devbox")
   }
 
   @Test

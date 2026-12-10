@@ -96,7 +96,7 @@ enum PerfFrameSampler {
 }
 
 @MainActor
-private final class PerfFrameLink: NSObject {
+private final class PerfFrameLink {
   fileprivate static let shared = PerfFrameLink()
   private static let windowMs = 500.0
 
@@ -107,13 +107,14 @@ private final class PerfFrameLink: NSObject {
 
   func start() {
     guard link == nil else { return }
-    let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-    link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-    link.add(to: .main, forMode: .common)
-    self.link = link
+    link = DisplayLinkTarget.link(
+      preferredFrameRateRange: CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+    ) { [weak self] link in
+      self?.tick(link)
+    }
   }
 
-  @objc private func tick(_ link: CADisplayLink) {
+  private func tick(_ link: CADisplayLink) {
     let wall = Self.wallMs()
     guard let frame = clock.tick(timestamp: link.timestamp, target: link.targetTimestamp) else {
       windowStart = wall
@@ -168,7 +169,7 @@ enum PerfFrameLatency {
 }
 
 @MainActor
-private final class PerfLatencyLink: NSObject {
+private final class PerfLatencyLink {
   fileprivate static let shared = PerfLatencyLink()
 
   private var link: CADisplayLink?
@@ -183,14 +184,15 @@ private final class PerfLatencyLink: NSObject {
     if let link {
       link.isPaused = false
     } else {
-      let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-      link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-      link.add(to: .main, forMode: .common)
-      self.link = link
+      link = DisplayLinkTarget.link(
+        preferredFrameRateRange: CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+      ) { [weak self] link in
+        self?.tick(link)
+      }
     }
   }
 
-  @objc private func tick(_ link: CADisplayLink) {
+  private func tick(_ link: CADisplayLink) {
     link.isPaused = true
     guard let pending else { return }
     self.pending = nil

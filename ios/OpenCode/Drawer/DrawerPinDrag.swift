@@ -306,11 +306,19 @@ final class DrawerPinDrag: NSObject, UIDropInteractionDelegate {
 
   /// Cancels an active or landing drag without mutating pins or playing a
   /// commit haptic, springing shifted rows and any open empty-pin zone back to rest.
-  func cancelDrag(near view: UIView? = nil, deferLiftedClear: Bool = false) {
+  func cancelDrag(near view: UIView? = nil, deferLiftedClear: Bool = false, immediate: Bool = false) {
     landingFallback?.cancel()
     landingFallback = nil
 
-    let hadActiveDrag = activeSessionID != nil || isDisplayLinkRunning || !cellSprings.isEmpty
+    let hadActiveDrag = activeSessionID != nil
+      || isDisplayLinkRunning
+      || !cellSprings.isEmpty
+      || liftedRow != nil
+      || liftedOverlayView != nil
+    if !deferLiftedClear || immediate {
+      DrawerRowInteraction.Coordinator.cancelAllHeld()
+      holdsList = false
+    }
     guard hadActiveDrag else { return }
 
     let draggedID = activeSessionID
@@ -330,9 +338,11 @@ final class DrawerPinDrag: NSObject, UIDropInteractionDelegate {
     hasRevealedEmptyZone = false
 
     let collectionView = activeCollectionView ?? Self.collectionView(containing: view)
-    guard let collectionView, collectionView.window != nil else {
+    guard !immediate, let collectionView, ViewVisibilityObserver.isShown(collectionView) else {
+      if deferLiftedClear, !immediate {
+        DrawerRowInteraction.Coordinator.cancelAllHeld()
+      }
       clearLifted?(nil)
-      DrawerRowInteraction.Coordinator.releaseAllHeld()
       resetAllCellsAndCleanup()
       return
     }
@@ -361,7 +371,6 @@ final class DrawerPinDrag: NSObject, UIDropInteractionDelegate {
     if !deferLiftedClear {
       onSetLifted = nil
       clearLifted?(nil)
-      DrawerRowInteraction.Coordinator.releaseAllHeld()
     } else {
       scheduleLandingFallback()
     }
@@ -575,6 +584,7 @@ final class DrawerPinDrag: NSObject, UIDropInteractionDelegate {
     emptyZoneHostingController?.view.isHidden = true
     emptyZoneHostingController?.view.removeFromSuperview()
     cellSprings.removeAll()
+    holdsList = false
     if activeSessionID != nil || onSetLifted != nil {
       onSetLifted?(nil)
       DrawerRowInteraction.Coordinator.releaseAllHeld()

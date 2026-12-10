@@ -307,14 +307,19 @@ nonisolated final class DictationAudio: @unchecked Sendable {
 
   /// Sets the session up for a recording and activates it, then picks the
   /// mic. A held session is taken as it is: each step is skipped when it's
-  /// already in place, so nothing is reconfigured. Returns the recording's
-  /// token for `recordingStopped`. Never call it on the main thread.
-  func activate() throws -> Int {
-    guard let queue = environment.queue else { return try lock.withLock { try activateNow() } }
-    return try queue.sync { try lock.withLock { try activateNow() } }
+  /// already in place, so nothing is reconfigured. Passing
+  /// `reconfiguring: true` (on retry after a transient failure) reapplies the
+  /// category unconditionally and clears any pinned sample rate or I/O buffer.
+  /// Returns the recording's token for `recordingStopped`. Never call it on
+  /// the main thread.
+  func activate(reconfiguring: Bool = false) throws -> Int {
+    guard let queue = environment.queue else {
+      return try lock.withLock { try activateNow(reconfiguring: reconfiguring) }
+    }
+    return try queue.sync { try lock.withLock { try activateNow(reconfiguring: reconfiguring) } }
   }
 
-  private func activateNow() throws -> Int {
+  private func activateNow(reconfiguring: Bool) throws -> Int {
     let session = environment.session
     let claimed = environment.generation()
     if audioHolder == nil, let owner = environment.owner {
@@ -326,14 +331,17 @@ nonisolated final class DictationAudio: @unchecked Sendable {
     }
     // Asks for the sample rate and I/O buffer the hardware is already
     // running for what's playing, so activating changes neither (on AirPods
-    // a change restarts the Bluetooth stream). With nothing playing, `0`, so
-    // a stale call rate (16 or 24 kHz) is never pinned.
+    // a change restarts the Bluetooth stream). With nothing playing — or on a
+    // retry after a rejected hardware start — `0`, so a stale rate is never
+    // pinned.
     let otherAudio = session.isOtherAudioPlaying
-    let preferred = Preferred(rate: otherAudio ? session.sampleRate : 0, buffer: otherAudio ? session.ioBufferDuration : 0)
+    let preferred = !reconfiguring && otherAudio
+      ? Preferred(rate: session.sampleRate, buffer: session.ioBufferDuration)
+      : Preferred(rate: 0, buffer: 0)
     // Configured inside the holder's activation, so another holder's
     // release can't deactivate between the category and the activation.
     let configure = {
-      if session.category != .playAndRecord || session.mode != .default || session.categoryOptions != Self.categoryOptions {
+      if reconfiguring || session.category != .playAndRecord || session.mode != .default || session.categoryOptions != Self.categoryOptions {
         try session.setCategory(.playAndRecord, mode: .default, options: Self.categoryOptions)
       }
       if session.preferredSampleRate != preferred.rate { try? session.setPreferredSampleRate(preferred.rate) }
@@ -512,14 +520,67 @@ nonisolated final class DictationAudio: @unchecked Sendable {
       + " held=\(seconds(since: hold.startedAt)) other=\(environment.session.isOtherAudioPlaying ? 1 : 0)")
   }
 
-  /// Capture couldn't start: lets the session go at once.
-  func deactivate() {
-    perform { [self] in
-      let lease = recording?.generation ?? environment.generation()
-      recording = nil
-      _ = takeHold()
-      deactivateSession(lease: lease)
+  /// Runs `body` while `recording` still owns an active audio session,
+  /// serialized against `AudioSessionOwner` deactivation so `AVAudioEngine`
+  /// never starts into a tearing-down session. Throws
+  /// `DictationError.audioFormatUnavailable` (retryable) if media services
+  /// reset between `activate` and engine start, or `CancellationError` if a
+  /// newer recording or release already took over.
+  func withActive(recording id: Int, _ body: () throws -> Void) throws {
+    enum Lookup {
+      case ready(AudioSessionOwner.Holder?)
+      case reset
+      case stale
     }
+    let lookup: Lookup = lock.withLock {
+      guard let current = recording, current.id == id else { return .stale }
+      if environment.owner != nil {
+        if let audioHolder { return .ready(audioHolder) }
+        return current.pending.contains(.interrupted) ? .reset : .stale
+      }
+      return .ready(nil)
+    }
+    switch lookup {
+    case let .ready(.some(holder)):
+      do {
+        try holder.withActive(body)
+      } catch is CancellationError {
+        let wasReset = lock.withLock {
+          recording?.id == id && (recording?.pending.contains(.interrupted) ?? false)
+        }
+        if wasReset { throw DictationError.audioFormatUnavailable }
+        throw CancellationError()
+      }
+    case .ready(.none):
+      try body()
+    case .reset:
+      throw DictationError.audioFormatUnavailable
+    case .stale:
+      throw CancellationError()
+    }
+  }
+
+  /// Capture couldn't start: lets the session go at once. When `recording` is
+  /// supplied, leaves a newer recording's session alone.
+  func deactivate(recording id: Int? = nil) {
+    perform { [self] in deactivateNow(recording: id) }
+  }
+
+  /// Synchronous variant of `deactivate(recording:)` so a retry only
+  /// reactivates after the failed attempt has released the session.
+  func deactivateSync(recording id: Int) {
+    guard let queue = environment.queue else {
+      return lock.withLock { deactivateNow(recording: id) }
+    }
+    queue.sync { self.lock.withLock { self.deactivateNow(recording: id) } }
+  }
+
+  private func deactivateNow(recording id: Int?) {
+    if let id, recording?.id != id { return }
+    let lease = recording?.generation ?? environment.generation()
+    recording = nil
+    _ = takeHold()
+    deactivateSession(lease: lease)
   }
 
   private func expire(_ id: Int) {
@@ -678,39 +739,69 @@ nonisolated final class DictationAudio: @unchecked Sendable {
 /// The microphone: the shared session set up for dictation, an engine with a
 /// tap feeding `DictationInput`, and the observers that end it from outside.
 nonisolated enum LiveCapture {
+  /// `AVFAudio` reports some invalid hardware states (e.g. sample-rate drift
+  /// between reading `outputFormat` and `installTap`) as Objective-C
+  /// exceptions that Swift can't catch. Convert them to a retryable error.
+  private static func guardEngine<T>(_ operation: StaticString, _ body: () throws -> T) throws -> T {
+    var result: Result<T, any Error>?
+    if let exception = OCCatchException({ result = Result { try body() } }) {
+      let name = exception.name.rawValue
+      let reason = exception.reason ?? "unknown"
+      AppLog.voice.error("Dictation \(operation) raised \(name): \(reason)")
+      LabMarks.mark("dictation_engine_exception op=\(operation) name=\(name)")
+      throw DictationError.audioFormatUnavailable
+    }
+    guard let result else { throw DictationError.audioFormatUnavailable }
+    return try result.get()
+  }
+
   static func start(
     audio: DictationAudio,
     input: DictationInput,
+    reconfiguring: Bool = false,
     onEvent: @escaping @Sendable (DictationCaptureEvent) -> Void
   ) throws -> DictationCapture {
     let session = AVAudioSession.sharedInstance()
-    let recording = try audio.activate()
+    let recording = try audio.activate(reconfiguring: reconfiguring)
     DictationLatency.mark("session_active")
 
     let engine = AVAudioEngine()
-    let format = engine.inputNode.outputFormat(forBus: 0)
-    // No input at all (a simulator without a microphone, a route with
-    // none): installing a tap would raise.
-    guard format.sampleRate > 0, format.channelCount > 0 else {
-      audio.deactivate()
-      throw DictationError.audioFormatUnavailable
-    }
-    // Small buffers: the scope moves (and the first words are captured)
-    // as soon as the mic delivers, not after a 4096-frame (~85 ms) wait.
-    let firstAudio = LockIsolated(false)
-    engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-      DictationLevels.shared.update(buffer)
-      input.append(buffer)
-      if firstAudio.withValue({ seen in defer { seen = true }; return !seen }) {
-        DictationLatency.mark("first_audio")
-      }
-    }
-    engine.prepare()
+    var tapInstalled = false
+    let format: AVAudioFormat
     do {
-      try engine.start()
+      format = try guardEngine("read_input_format") {
+        engine.inputNode.outputFormat(forBus: 0)
+      }
+      // No input at all (a simulator without a microphone, a route with
+      // none): installing a tap would raise.
+      guard format.sampleRate > 0, format.sampleRate.isFinite, format.channelCount > 0 else {
+        throw DictationError.audioFormatUnavailable
+      }
+      // Small buffers: the scope moves (and the first words are captured)
+      // as soon as the mic delivers, not after a 4096-frame (~85 ms) wait.
+      let firstAudio = LockIsolated(false)
+      try guardEngine("install_tap") {
+        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+          DictationLevels.shared.update(buffer)
+          input.append(buffer)
+          if firstAudio.withValue({ seen in defer { seen = true }; return !seen }) {
+            DictationLatency.mark("first_audio")
+          }
+        }
+      }
+      tapInstalled = true
+      try audio.withActive(recording: recording) {
+        try guardEngine("start_engine") {
+          engine.prepare()
+          try engine.start()
+        }
+      }
     } catch {
-      engine.inputNode.removeTap(onBus: 0)
-      audio.deactivate()
+      _ = OCCatchException {
+        if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
+        engine.stop()
+      }
+      audio.deactivateSync(recording: recording)
       throw error
     }
     DictationAudioSession.isRecording = true
@@ -755,8 +846,10 @@ nonisolated enum LiveCapture {
         observers: observers,
         onStop: onStop,
         tearDown: {
-          engine.inputNode.removeTap(onBus: 0)
-          engine.stop()
+          _ = OCCatchException {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+          }
         }
       )
     }

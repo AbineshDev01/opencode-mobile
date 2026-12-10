@@ -28,8 +28,8 @@ struct TranscriptTailInsertTests {
     config.isRunning = true
     config.entries = TranscriptEntry.build(from: history + [text])
     controller.update(configuration: config, composerHeight: 80, top: .init(), reduceMotion: false, jumpRequest: 0)
-    controller.arrivalsGlideAfter = 0
-    controller.catchUpLandsUntil = 0
+    controller.visit.arrivalsGlideAfter = 0
+    controller.visit.catchUpLandsUntil = 0
     _ = MotionFrameSampler(controller, list, clock: clock).waitUntilSettledOnBottom()
     controller.view.layoutIfNeeded()
     #expect(abs(list.contentOffset.y - listBottom(list)) < 1, "Following at the end")
@@ -71,8 +71,8 @@ struct TranscriptTailInsertTests {
     config.isRunning = true
     config.entries = TranscriptEntry.build(from: history + [reply(2)])
     controller.update(configuration: config, composerHeight: 80, top: .init(), reduceMotion: false, jumpRequest: 0)
-    controller.arrivalsGlideAfter = 0
-    controller.catchUpLandsUntil = 0
+    controller.visit.arrivalsGlideAfter = 0
+    controller.visit.catchUpLandsUntil = 0
     _ = MotionFrameSampler(controller, list, clock: clock).waitUntilSettledOnBottom()
     controller.view.layoutIfNeeded()
 
@@ -120,8 +120,8 @@ struct TranscriptTailInsertTests {
     config.isRunning = true
     config.entries = TranscriptEntry.build(from: history + [reply(2)])
     controller.update(configuration: config, composerHeight: 80, top: .init(), reduceMotion: false, jumpRequest: 0)
-    controller.arrivalsGlideAfter = 0
-    controller.catchUpLandsUntil = 0
+    controller.visit.arrivalsGlideAfter = 0
+    controller.visit.catchUpLandsUntil = 0
     _ = MotionFrameSampler(controller, list, clock: clock).waitUntilSettledOnBottom()
     controller.view.layoutIfNeeded()
 

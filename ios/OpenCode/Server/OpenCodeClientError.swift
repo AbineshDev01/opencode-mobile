@@ -30,6 +30,8 @@ nonisolated struct OpenCodeClientError: Error, Equatable, Sendable {
 
   static let unreachableMessage = "Couldn’t reach the OpenCode server"
   static let folderGoneMessage = "The folder is gone"
+  static let rejectedCredentialsMessage = "The server rejected these credentials."
+  static let refusedReplyMessage = "The server refused this reply"
 
   /// A 404 whose body is the server's tagged `LocationNotFoundError`.
   static func isLocationMissing(status: Int, body: Data) -> Bool {

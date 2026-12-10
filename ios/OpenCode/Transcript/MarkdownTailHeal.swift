@@ -55,7 +55,7 @@ nonisolated enum MarkdownTailHeal {
     var first = lines.count - 1
     // A table row heals only its last cell.
     if last.trimmingCharacters(in: .whitespaces).hasPrefix("|") {
-      guard let bar = last.lastIndex(of: "|") else { return nil }
+      guard let bar = OpenCodeMarkdownBlock.lastTableSeparatorIndex(in: last) else { return nil }
       return last.index(after: bar)
     }
     let quoted = last.trimmingCharacters(in: .whitespaces).hasPrefix(">")

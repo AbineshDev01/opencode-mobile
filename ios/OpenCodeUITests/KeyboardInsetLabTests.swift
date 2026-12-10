@@ -24,7 +24,7 @@ final class KeyboardInsetLabTests: SessionLabUITestCase {
 
   private func startLong(extraArguments: [String] = [], appearance: String? = nil) async throws {
     try await start(
-      mode: "long", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "long",
       launchArguments: interfaceStyleArguments(appearance ?? ProcessInfo.processInfo.environment["KEYBOARD_APPEARANCE"] ?? "dark")
         // These cover the list that grows above the keyboard and hands it to
         // Search Models (the Today preset); the sheet's are ModelPickerLabTests.
@@ -554,7 +554,7 @@ final class KeyboardInsetLabTests: SessionLabUITestCase {
   func testBottomChromeMovesAsOneWithBackgroundWork() async throws {
     backgroundHistory = true
     try await start(
-      mode: "background-work", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "background-work",
       launchArguments: interfaceStyleArguments("dark") + ["-lab-scroll-trace", "-lab-pasteboard-image"]
     )
     let capsule = app.buttons["background-activity"]

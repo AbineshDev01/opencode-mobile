@@ -103,6 +103,8 @@ struct SessionDrawerContainer<Content: View, Drawer: View, Chrome: View, Behind:
     _ controller: SessionDrawerViewController<Content, Drawer, Chrome, Behind>,
     coordinator: ()
   ) {
+    controller.notifyDrawerWillHide()
+    controller.pageStack?.finishTransition()
     controller.finishModeTransition()
     controller.stack.cancelPendingAnimations()
   }
@@ -428,6 +430,14 @@ final class SessionDrawerViewController<Content: View, Drawer: View, Chrome: Vie
       guard let self else { return false }
       return !self.isPresented && self.catchUp == nil && self.cardView.transform.tx == 0
     }
+    pageStack.isTopAccessible = { [weak self] in
+      guard let self else { return true }
+      return self.catchUp != nil || (self.cardView.transform.tx <= 0 && !(self.isPresented && self.sidebarShown == nil))
+    }
+    pageStack.onTopChanged = { [weak self] in
+      guard let self else { return }
+      self.setContentTouches(!self.isContentSuspended)
+    }
 
     let dragCard = stack.dragCard
     dragCard.translatesAutoresizingMaskIntoConstraints = false
@@ -569,6 +579,7 @@ final class SessionDrawerViewController<Content: View, Drawer: View, Chrome: Vie
       }
     }
     guard width != drawerWidth else { return }
+    pageStack.finishTransition()
     finishModeTransition()
     if sidebarShown != nil {
       drawerWidth = width
@@ -705,6 +716,7 @@ final class SessionDrawerViewController<Content: View, Drawer: View, Chrome: Vie
     // card, Escape) plays through `endDrag` and `closeDrawer`.
     if presented { onCommitted() }
     if !presented {
+      notifyDrawerWillHide()
       DrawerKeyboardHold.setDrawerSearching(false)
       drawerHost.view.endEditing(true)
     }
@@ -751,6 +763,7 @@ final class SessionDrawerViewController<Content: View, Drawer: View, Chrome: Vie
   }
 
   func beginDrag() {
+    if isPresented || cardView.transform.tx > 0 { notifyDrawerWillHide() }
     finishModeTransition()
     dragStartOffset = stopAnimationAtCurrentOffset()
 #if DEBUG
@@ -828,6 +841,7 @@ final class SessionDrawerViewController<Content: View, Drawer: View, Chrome: Vie
 
   private func closeDrawer() {
     guard isPresented || cardView.transform.tx > 0 else { return }
+    notifyDrawerWillHide()
     let changed = isPresented
     isPresented = false
     if changed { onCommitted() }
@@ -1005,6 +1019,8 @@ final class SessionDrawerViewController<Content: View, Drawer: View, Chrome: Vie
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    notifyDrawerWillHide()
+    pageStack.finishTransition()
     // Leaving the screen (a server switch, the picker): nothing the hold did
     // to the keyboard's window may outlive the drawer.
     keyboardHold.release()
@@ -1086,32 +1102,7 @@ final class SessionDrawerViewController<Content: View, Drawer: View, Chrome: Vie
     sidebarShown == nil && UIDevice.current.userInterfaceIdiom == .phone
   }
 
-  /// Called every frame the drawer moves: each value is set only when it
-  /// flips, so a drag doesn't churn the accessibility tree at 120 Hz.
-  func applyAccessibilityAndHitTesting(drawerProgress progress: CGFloat) {
-    let away = progress > 0
-    if dimmingView.isUserInteractionEnabled != away { dimmingView.isUserInteractionEnabled = away }
-    if dimmingView.isAccessibilityElement != away { dimmingView.isAccessibilityElement = away }
-    let top = pageStack.topView
-    if top.accessibilityElementsHidden != away { top.accessibilityElementsHidden = away }
-    let drawerHidden = sidebarShown != nil ? !sidebarVisible : progress == 0
-    if drawerHost.view.accessibilityElementsHidden != drawerHidden { drawerHost.view.accessibilityElementsHidden = drawerHidden }
-    let modal = progress == 1
-    if view.accessibilityViewIsModal != modal { view.accessibilityViewIsModal = modal }
-  }
 
-  var displayCornerRadius: CGFloat {
-    guard let window = view.window else { return 0 }
-    return DrawerCorner.displayRadius(
-      screen: window.screen.bounds.size,
-      hasHomeIndicator: window.safeAreaInsets.bottom > 0,
-      idiom: traitCollection.userInterfaceIdiom
-    )
-  }
-
-  var catchUpCornerRadius: CGFloat {
-    CatchUpMetrics.cornerRadius
-  }
 
   override func viewSafeAreaInsetsDidChange() {
     super.viewSafeAreaInsetsDidChange()
@@ -1139,19 +1130,7 @@ final class SessionDrawerViewController<Content: View, Drawer: View, Chrome: Vie
     }
   }
 
-  func setDrawerAvailable(_ available: Bool) {
-    if available, let pendingDrawer {
-      drawerHost.rootView = pendingDrawer
-      self.pendingDrawer = nil
-    }
-    let shows = available && drawerHost.view.isHidden
-    if drawerHost.view.isHidden == available { drawerHost.view.isHidden = !available }
-    if drawerDimView.isHidden == available { drawerDimView.isHidden = !available }
-    if drawerHost.view.isUserInteractionEnabled != available { drawerHost.view.isUserInteractionEnabled = available }
-    if available, drawerHost.view.alpha != 1 { drawerHost.view.alpha = 1 }
-    // The list held its changes while hidden; it lays them out this frame.
-    if shows { NotificationCenter.default.post(name: DrawerListController.drawerWillShow, object: drawerHost.view) }
-  }
+
 
   /// UIKit-style navigation-pan arbitration:
   /// - wait for 8 pt before choosing an axis, then fail immediately for vertical;

@@ -13,55 +13,88 @@ struct ShareView: View {
 
   @FocusState private var messageFocused: Bool
   @State private var showsSessionSearch = false
-  /// Bumped to reset the field when it refuses an edit mid-send.
+  /// Bumped to reset the field when it refuses an edit mid-send or mid-dictation.
   @State private var lockRevision = 0
+  /// The finger's travel while holding the mic, for the bar to follow.
+  @State private var dictationDrag = DictationDrag()
+  /// A sustained hold, not a tap: the circle grows and the targets show.
+  @State private var showsHoldGuides = false
+  @State private var holdGuides: Task<Void, Never>?
+  /// The last recording's bar as it was, while it fades out.
+  @State private var leavingBar: ShareDictationBarState?
+  /// The fold toward the current recording state has landed: the controls
+  /// under the bar leave (VoiceOver reaches into the glass whatever their opacity).
+  @State private var foldLanded = false
+  /// Bumped as each fold starts: only the latest one's landing counts.
+  @State private var foldGeneration = 0
+  /// The mic's centre: x in `shareDictationSpace`, y up from the capsule's
+  /// bottom edge, which stays put while the composer folds and unfolds.
+  @State private var micAnchor: CGPoint?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// How far the centre of the field's last-line capitals sits above the
   /// field's bottom edge (measured at the default text size; scales with it).
   @ScaledMetric(relativeTo: .body) private var lastLineCapCentre: CGFloat = 11.8
+  /// Send's circle grows with the text up to its 44 pt slot, like the
+  /// dictation bar's Stop and Send that hand off to it.
+  @ScaledMetric(relativeTo: .body) private var buttonDiameter: CGFloat = 34
 
   var body: some View {
+    navigation
+      .modifier(ShareHaptics(sent: model.phase == .sent, dictation: model.dictation.feedback))
+      // The scope and the hold circle follow this recording's mic. Foreground
+      // state (`model.isHostActive`) is passed directly instead of overriding
+      // `\.scenePhase`, which `NavigationStack` inside an `NSExtension` can reset.
+      .environment(\.dictationLevels, model.dictation.levels)
+  }
+
+  private var navigation: some View {
     NavigationStack {
-      Group {
-        if model.targets == nil {
-          ContentUnavailableView(
-            "Connect to a Server First",
-            systemImage: "desktopcomputer",
-            description: Text("Open OpenCode and connect to your computer, then share again.")
-          )
-        } else {
-          composer
-        }
-      }
-      .navigationTitle("OpenCode")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel", systemImage: "xmark", role: .cancel, action: onCancel)
-            // Inert, not dimmed, from Send until the sheet closes.
-            .allowsHitTesting(!model.isBusy)
-        }
-        if model.targets != nil {
-          ToolbarItem(placement: .primaryAction) {
-            Button("Continue in OpenCode", systemImage: "arrow.up.forward.app", action: onContinue)
-              .disabled(!model.canContinue && !model.isBusy)
-              .allowsHitTesting(!model.isBusy)
+      rootContent
+        .navigationTitle("OpenCode")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel", systemImage: "xmark", role: .cancel, action: onCancel)
+              // Inert, not dimmed, from network Send until the sheet closes.
+              .allowsHitTesting(!model.isSendingOrSaving)
+          }
+          if model.targets != nil {
+            ToolbarItem(placement: .primaryAction) {
+              Button("Continue in OpenCode", systemImage: "arrow.up.forward.app", action: onContinue)
+                .disabled(!model.canContinue && !model.isBusy)
+                .allowsHitTesting(!model.isBusy)
+            }
           }
         }
-      }
-      .alert("Couldn’t Save for OpenCode", isPresented: Binding(
-        get: { model.saveError != nil },
-        set: { if !$0 { model.saveError = nil } }
-      )) {
-        Button("OK") { model.saveError = nil }
-      } message: {
-        Text(model.saveError ?? "")
-      }
-      .sheet(isPresented: $showsSessionSearch) {
-        ShareSessionSearch(model: model) { showsSessionSearch = false }
-      }
+        .alert("Couldn’t Save for OpenCode", isPresented: saveErrorPresented) {
+          Button("OK") { model.saveError = nil }
+        } message: {
+          Text(model.saveError ?? "")
+        }
+        .sheet(isPresented: $showsSessionSearch) {
+          ShareSessionSearch(model: model) { showsSessionSearch = false }
+        }
     }
-    .sensoryFeedback(.success, trigger: model.phase == .sent) { _, sent in sent }
+  }
+
+  @ViewBuilder
+  private var rootContent: some View {
+    if model.targets == nil {
+      ContentUnavailableView(
+        "Connect to a Server First",
+        systemImage: "desktopcomputer",
+        description: Text("Open OpenCode and connect to your computer, then share again.")
+      )
+    } else {
+      composer
+    }
+  }
+
+  private var saveErrorPresented: Binding<Bool> {
+    Binding(
+      get: { model.saveError != nil },
+      set: { if !$0 { model.saveError = nil } }
+    )
   }
 
   private var composer: some View {
@@ -77,8 +110,22 @@ struct ShareView: View {
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
     }
-    // The failure row comes and goes without the card above jumping.
+    // The failure or dictation notice row comes and goes without the card above jumping.
     .animation(phaseAnimation, value: model.phase)
+    .animation(phaseAnimation, value: model.dictation.errorMessage)
+    // Recording folds the composer to its row on `collapse` and opens it on
+    // `layout`; what sits above moves with its edge.
+    .transaction(value: recording) { transaction in
+      let folding = recording
+      // `onChange` below bumps the generation once this change lands.
+      let generation = foldGeneration &+ 1
+      transaction.animation = folding ? ShareMotion.collapse(reduceMotion: reduceMotion) : phaseAnimation
+      transaction.addAnimationCompletion { foldDidLand(recording: folding, generation: generation) }
+    }
+    .onChange(of: recording) {
+      foldGeneration &+= 1
+      foldLanded = false
+    }
     .onAppear { messageFocused = true }
   }
 
@@ -111,29 +158,57 @@ struct ShareView: View {
       .padding(.horizontal, 20)
       .padding(.bottom, 12)
     default:
-      EmptyView()
+      if let dictationError = model.dictation.errorMessage {
+        HStack(spacing: 8) {
+          Image(systemName: "mic.slash")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+          Text(dictationError)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 10)
+        .transition(ShareMotion.swapTransition(reduceMotion: reduceMotion))
+      }
     }
   }
 
-  /// The bar keeps its size and the keyboard through Send → Sent → close:
-  /// the field locks in place and dims, the arrow turns into the spinner in
-  /// the same circle, then into a checkmark that pops, while the words give
-  /// way to where they went. The system slides the sheet away after.
+  private var isMessageLocked: Bool {
+    model.isBusy || model.dictation.isActive
+  }
+
+  /// Recording, from the press until the bar starts to leave.
+  private var recording: Bool { model.dictation.hold != nil }
+
+  /// The bar keeps its glass and keyboard focus through dictation and Send
+  /// → Sent → close. `TextField` stays at one structural path so a recording
+  /// never drops the software keyboard. Recording folds it to its control
+  /// row, as the app's composer does: the field and controls fade under the
+  /// dictation bar while the glass's top edge glides down to the row, and
+  /// open again as the words land.
   private var messageBar: some View {
-    HStack(alignment: .bottom, spacing: 4) {
+    let recording = recording
+    // Out on the swap's quick fade; back in just after the fold opens.
+    let rowFade = recording
+      ? ShareMotion.swap(.exit, reduceMotion: reduceMotion)
+      : ShareMotion.swap(.enter, reduceMotion: reduceMotion).delay(reduceMotion ? 0 : ShareComposition.Roles.contentDelay)
+    return HStack(alignment: .bottom, spacing: 2) {
       ZStack(alignment: .bottomLeading) {
         TextField("Message", text: lockedMessage, axis: .vertical)
           .lineLimit(1...6)
           .focused($messageFocused)
-          .allowsHitTesting(!model.isBusy)
           .id(lockRevision)
           // Never `.disabled`: that takes the keyboard, and the sheet would drop.
-          .tint(model.isBusy ? .clear : .accentColor)
+          .tint(isMessageLocked ? .clear : .accentColor)
+          .allowsHitTesting(!isMessageLocked)
           .opacity(model.phase == .sent ? 0 : model.phase == .sending ? 0.55 : 1)
+          .accessibilityHidden(model.phase == .sent)
           .blur(radius: model.phase == .sent && !reduceMotion ? 6 : 0)
           .offset(y: model.phase == .sent && !reduceMotion ? -6 : 0)
           .animation(ShareMotion.swap(model.phase == .sent ? .exit : .enter, reduceMotion: reduceMotion), value: model.phase)
-          .accessibilityHidden(model.phase == .sent)
         if model.phase == .sent, let destination = model.destination {
           Text("Sent to \(destination.title)")
             .foregroundStyle(.secondary)
@@ -143,61 +218,230 @@ struct ShareView: View {
       }
       .padding(.leading, 16)
       .padding(.top, 12)
-      // Centre the last line's capitals on the arrow (26 pt up: the 44 pt
-      // button's middle plus its 4 pt inset), as SF Symbols centre on caps.
+      // Centre the last line's capitals on the controls when single-row.
       .padding(.bottom, max(26 - lastLineCapCentre, 4))
-      Button(action: onSend) {
-        ZStack {
-          Circle().fill(model.canSend || model.phase == .sending || model.phase == .sent ? Color(.label) : Color(.tertiarySystemFill))
-          switch model.phase {
-          case .sending:
-            SendingSpinner()
-              .transition(glyphTransition)
-          case .sent:
-            Image(systemName: "checkmark")
-              .font(.body.weight(.bold))
-              .foregroundStyle(Color(.systemBackground))
-              .transition(glyphTransition)
-          default:
-            Image(systemName: "arrow.up")
-              .font(.body.weight(.medium))
-              .foregroundStyle(model.canSend ? Color(.systemBackground) : Color(.tertiaryLabel))
-              .transition(glyphTransition)
+      // Hidden, not removed: the field keeps its focus and the keyboard stays.
+      .animation(rowFade) { $0.opacity(recording ? 0 : 1) }
+      .accessibilityHidden(recording)
+
+      HStack(alignment: .bottom, spacing: 2) {
+        // Each keeps its 44 pt slot while it leaves the glass under the bar.
+        if model.showsMic {
+          ZStack {
+            if !foldsControls { micButton.transition(.identity) }
           }
+          .frame(width: 44, height: 44)
+          .onGeometryChange(for: CGPoint?.self) { proxy in
+            let frame = proxy.frame(in: .named(shareDictationSpace))
+            return proxy.bounds(of: .named(shareDictationSpace)).map { CGPoint(x: frame.midX, y: $0.height - frame.midY) }
+          } action: { micAnchor = $0 }
+          .padding(.bottom, 4)
+          .transition(glyphTransition)
         }
-        .frame(width: 34, height: 34)
-        .keyframeAnimator(initialValue: 1.0, trigger: model.phase == .sent) { circle, scale in
-          circle.scaleEffect(reduceMotion ? 1 : scale)
-        } keyframes: { _ in
-          // Plays as the checkmark arrives (the sheet closes before Sent ever
-          // ends): out like a press going down, back on `microIn`.
-          KeyframeTrack {
-            LinearKeyframe(ShareComposition.SendMotion.popScale, duration: ShareComposition.Roles.pressDuration, timingCurve: .easeOut)
-            SpringKeyframe(1.0, spring: ShareMotion.microInSpring)
-          }
+        ZStack {
+          if !foldsControls { sendButton.transition(.identity) }
         }
         .frame(width: 44, height: 44)
-        .contentShape(.rect)
+        .padding(.vertical, 4)
+        .padding(.trailing, 4)
+        .transition(glyphTransition)
       }
-      .buttonStyle(ShareMotion.PressStyle())
-      // Sending and sent keep their look but take no taps.
-      .allowsHitTesting(model.canSend)
-      .disabled(!model.canSend && !model.isBusy)
-      .accessibilityRemoveTraits(model.isBusy ? .isButton : [])
-      .accessibilityLabel(sendLabel)
-      .padding(4)
+      .animation(rowFade) { $0.opacity(recording ? 0 : 1) }
+      .accessibilityHidden(recording)
     }
+    // Folded, the row keeps its own height and the glass clips what's above.
+    .fixedSize(horizontal: false, vertical: true)
+    .frame(height: recording ? Self.foldedHeight : nil, alignment: .bottom)
+    .overlay(alignment: .bottom) {
+      if let bar = shownBar {
+        ShareDictationScopeBar(
+          pose: dictationPose(bar),
+          micX: micAnchor?.x,
+          canSend: bar.canSend,
+          isActive: model.isHostActive,
+          onCancel: { model.dictation.cancel() },
+          onStop: { model.dictation.stop() },
+          onSend: { model.sendFromDictation() }
+        )
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
+        .modifier(ShareDictationBarPresence(isLeaving: !recording, reducedMotion: reduceMotion, onLeft: dictationBarLeft))
+        .transition(ShareDictationBarTransition.appearing(reducedMotion: reduceMotion))
+      }
+    }
+    // The edge folding down passes over what's above the row; the scope's
+    // glow stays inside the glass.
+    .clipShape(.rect(cornerRadius: 26))
     .animation(phaseAnimation, value: model.phase)
     .glassEffect(.regular, in: .rect(cornerRadius: 26))
+    // Above the glass, so its rim never crosses the hold circle.
+    .overlay(alignment: .bottom) {
+      if let bar = shownBar {
+        ShareDictationHoldLayer(pose: dictationPose(bar), micAnchor: micAnchor, isActive: model.isHostActive)
+          .modifier(ShareDictationBarPresence(isLeaving: !recording, reducedMotion: reduceMotion, onLeft: dictationBarLeft))
+          .transition(ShareDictationBarTransition.appearing(reducedMotion: reduceMotion))
+      }
+    }
+    .coordinateSpace(.named(shareDictationSpace))
+    .onChange(of: liveBar) { _, bar in
+      if let bar {
+        leavingBar = bar
+      } else {
+        holdGuides?.cancel()
+        showsHoldGuides = false
+        dictationDrag = DictationDrag()
+      }
+    }
   }
 
-  /// Edits are ignored while it sends, without taking the keyboard. A key
-  /// pressed meanwhile changes the text view's own text, so a refused edit
-  /// rebuilds the field from the model (and hands it the keyboard back).
+  /// One row: the controls' 44 pt and their 4 pt above and below.
+  private static let foldedHeight: CGFloat = 52
+
+  /// The recording's bar as it is now.
+  private var liveBar: ShareDictationBarState? {
+    model.dictation.hold.map {
+      ShareDictationBarState(
+        hold: $0, phase: model.dictation.phase, showsGuides: showsHoldGuides, canSend: model.canSendWhileDictating
+      )
+    }
+  }
+
+  /// The recording's bar, or the last one as it was while it fades out, so
+  /// a spinning Stop or Send never flips back as the words land.
+  private var shownBar: ShareDictationBarState? {
+    liveBar ?? leavingBar
+  }
+
+  private func dictationPose(_ bar: ShareDictationBarState) -> ShareDictationPose {
+    ShareDictationPose(
+      hold: bar.hold,
+      phase: bar.phase,
+      drag: dictationDrag,
+      reducedMotion: reduceMotion,
+      showsGuides: bar.showsGuides,
+      isLeaving: !recording
+    )
+  }
+
+  /// The last recording's bar has faded out: it leaves the tree.
+  private func dictationBarLeft() {
+    guard model.dictation.hold == nil else { return }
+    leavingBar = nil
+  }
+
+  /// Once the fold has landed, a locked or finishing recording's mic and
+  /// Send leave the glass for placeholders; a held mic stays, it owns the finger.
+  private var foldsControls: Bool {
+    guard foldLanded, let hold = model.dictation.hold else { return false }
+    return hold.isLocked || model.dictation.phase.isFinishing
+  }
+
+  /// The fold toward `recording` has landed, unless it changed again meanwhile.
+  private func foldDidLand(recording: Bool, generation: Int) {
+    guard generation == foldGeneration, self.recording == recording else { return }
+    foldLanded = recording
+  }
+
+  /// The mic, as in the app's composer: touch and hold to record and let go
+  /// to send, slide up to lock or left to cancel; a tap records hands-free.
+  /// It stays mounted under the bar while recording: it owns the finger.
+  private var micButton: some View {
+    HoldToDictateButton(
+      // Locked or finishing, the bar owns the touches: none starts another.
+      isEnabled: model.dictation.hold.map { !$0.isLocked && !model.dictation.phase.isFinishing } ?? model.canDictate,
+      onBegan: beginDictationHold,
+      onDrag: { dictationDrag = $0 },
+      onArmed: { model.dictation.pressArmed($0) },
+      onReleased: { model.dictation.pressReleased() },
+      onLocked: { model.dictation.pressLocked() },
+      onInterrupted: { model.dictation.pressLocked(isTapped: false) }
+    ) {
+      Image(systemName: "mic")
+        .font(.body.weight(.medium))
+        .imageScale(.large)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .foregroundStyle(.secondary)
+        .frame(width: 44, height: 44)
+        .contentShape(.rect)
+    }
+    .accessibilityLabel("Dictate message")
+    .accessibilityAddTraits(.isButton)
+    .accessibilityHint("Tap to dictate into your message, or touch and hold to record and send")
+    .accessibilityAction {
+      if model.dictation.hold == nil {
+        beginDictationHold()
+        model.dictation.pressLocked()
+      }
+    }
+  }
+
+  /// A new recording's hold starts from nothing; the circle grows and the
+  /// lock target shows about 0.1 s in, so a quick tap never shows them.
+  private func beginDictationHold() {
+    guard model.dictation.hold == nil else { return }
+    dictationDrag = DictationDrag()
+    showsHoldGuides = false
+    model.beginDictationPress()
+    holdGuides?.cancel()
+    holdGuides = Task {
+      try? await Task.sleep(for: .milliseconds(90))
+      guard !Task.isCancelled, let hold = model.dictation.hold, !hold.isLocked, !model.dictation.phase.isFinishing else { return }
+      showsHoldGuides = true
+    }
+  }
+
+  private var sendButton: some View {
+    // A dictated send waiting on the shared items spins as it sends.
+    let sending = model.phase == .sending || model.sendsAfterLoading
+    return Button(action: onSend) {
+      ZStack {
+        Circle().fill(model.canSend || sending || model.phase == .sent ? Color(.label) : Color(.tertiarySystemFill))
+        if sending {
+          SendingSpinner()
+            .transition(glyphTransition)
+        } else if model.phase == .sent {
+          Image(systemName: "checkmark")
+            .font(.body.weight(.bold))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .foregroundStyle(Color(.systemBackground))
+            .transition(glyphTransition)
+        } else {
+          Image(systemName: "arrow.up")
+            .font(.body.weight(.medium))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .foregroundStyle(model.canSend ? Color(.systemBackground) : Color(.tertiaryLabel))
+            .transition(glyphTransition)
+        }
+      }
+      .frame(width: min(buttonDiameter, 44), height: min(buttonDiameter, 44))
+      .keyframeAnimator(initialValue: 1.0, trigger: model.phase == .sent) { circle, scale in
+        circle.scaleEffect(reduceMotion ? 1 : scale)
+      } keyframes: { _ in
+        // Plays as the checkmark arrives (the sheet closes before Sent ever
+        // ends): out like a press going down, back on `microIn`.
+        KeyframeTrack {
+          LinearKeyframe(ShareComposition.SendMotion.popScale, duration: ShareComposition.Roles.pressDuration, timingCurve: .easeOut)
+          SpringKeyframe(1.0, spring: ShareMotion.microInSpring)
+        }
+      }
+      .frame(width: 44, height: 44)
+      .contentShape(.rect)
+    }
+    .buttonStyle(ShareMotion.PressStyle())
+    // Sending and sent keep their look but take no taps.
+    .allowsHitTesting(model.canSend)
+    .disabled(!model.canSend && !model.isBusy)
+    .accessibilityRemoveTraits(model.isBusy ? .isButton : [])
+    .accessibilityLabel(sendLabel)
+  }
+
+  /// Edits are ignored while sending or dictating, without taking the keyboard.
+  /// A key pressed meanwhile changes the text view's own text, so a refused
+  /// edit rebuilds the field from the model (and hands it the keyboard back).
   private var lockedMessage: Binding<String> {
     Binding(get: { model.message }, set: { text in
-      if !model.isBusy {
-        model.message = text
+      if !isMessageLocked {
+        model.setManualMessage(text)
       } else if text != model.message {
         lockRevision &+= 1
         messageFocused = true
@@ -217,7 +461,7 @@ struct ShareView: View {
       : AnyTransition(.blurReplace(.downUp)).animation(ShareMotion.swap(.enter, reduceMotion: false))
   }
 
-  /// The sheet moving into its sending, sent or failed layout.
+  /// The sheet moving into its sending, sent, dictating or failed layout.
   private var phaseAnimation: Animation {
     ShareMotion.layout(reduceMotion: reduceMotion)
   }
@@ -226,8 +470,28 @@ struct ShareView: View {
     switch model.phase {
     case .sending: "Sending"
     case .sent: "Sent"
-    default: "Send"
+    default: model.sendsAfterLoading ? "Sending" : "Send"
     }
+  }
+}
+
+/// The sheet's haptics, in the app's vocabulary (`Haptic`): `.sensoryFeedback`
+/// is the extension's exception (OpenCodeShare/AGENTS.md).
+private struct ShareHaptics: ViewModifier {
+  let sent: Bool
+  let dictation: ShareDictationController.Feedback
+
+  func body(content: Content) -> some View {
+    content
+      .sensoryFeedback(.success, trigger: sent) { _, isSent in isSent }
+      .sensoryFeedback(trigger: dictation) { _, feedback in
+        switch feedback.kind {
+        case .tap, .threshold: .impact(weight: .light)
+        case .selection: .selection
+        case .cancel: .impact(flexibility: .soft, intensity: 0.85)
+        case .error: .error
+        }
+      }
   }
 }
 
@@ -235,7 +499,8 @@ struct ShareView: View {
 /// circle (the system spinner takes the glass's vibrant colour and vanishes).
 /// It turns once per half of the ambient sweep, at 60 Hz, and holds still
 /// under Reduce Motion.
-private struct SendingSpinner: View {
+struct SendingSpinner: View {
+  var stroke: Color = Color(.systemBackground)
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -243,7 +508,7 @@ private struct SendingSpinner: View {
       let period = ShareMotion.spinnerPeriod
       Circle()
         .trim(from: 0, to: 0.72)
-        .stroke(Color(.systemBackground), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+        .stroke(stroke, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
         .frame(width: 15, height: 15)
         .rotationEffect(.degrees(reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period * 360))
     }

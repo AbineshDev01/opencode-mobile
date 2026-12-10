@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import SwiftUI
 import UIKit
@@ -77,7 +78,6 @@ final class TuningOverlay {
   }
 
   private func installGestures(in scene: UIWindowScene) {
-#if !APP_STORE
     // The app's own windows and the panel's, never the keyboard's.
     let windows = scene.windows.filter { $0 is TuningWindow || $0.windowLevel == .normal }
     guard !windows.isEmpty else { return }
@@ -86,7 +86,6 @@ final class TuningOverlay {
       action: { TuningOverlay.shared.summon() },
       toggleSlowMotion: { TuningOverlay.shared.toggleSlowMotion() }
     )
-#endif
   }
 
   /// Takes an `opencode://tune` link (the tune page's QR code, scanned with
@@ -189,3 +188,4 @@ private final class TuningHostingController: UIHostingController<TuningOverlayVi
   override var preferredStatusBarStyle: UIStatusBarStyle { appController?.preferredStatusBarStyle ?? .default }
   override var prefersStatusBarHidden: Bool { appController?.prefersStatusBarHidden ?? false }
 }
+#endif

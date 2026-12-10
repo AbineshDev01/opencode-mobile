@@ -319,11 +319,13 @@ private struct BackgroundWorkPresentation: ViewModifier {
 
   func body(content: Content) -> some View {
     let currentDrag = dragController.drag
+    let active = (agents: store.activeSubagents, shells: store.backgroundShells, scripts: store.backgroundScripts)
+    let hasWork = !active.agents.isEmpty || !active.shells.isEmpty || !active.scripts.isEmpty
     content
       .environment(\.backgroundWorkCoversPills, stage == .panel)
       .overlayPreferenceValue(BackgroundActivityAnchorKey.self) { anchor in
         GeometryReader { proxy in
-          surface(live: anchor.map { proxy[$0] }, drag: currentDrag, in: proxy)
+          surface(live: anchor.map { proxy[$0] }, active: active, hasWork: hasWork, drag: currentDrag, in: proxy)
         }
       }
       .onChange(of: isPresented) { _, presented in
@@ -367,14 +369,14 @@ private struct BackgroundWorkPresentation: ViewModifier {
       }
       // `-lab-count-trace`: each change of counts with the capsule at rest,
       // as `count-<n>`, follows its glass resizing and how far its words reach.
-      .onChange(of: [store.activeSubagents.count, store.backgroundShells.count, store.backgroundScripts.count]) { _, counts in
+      .onChange(of: [active.agents.count, active.shells.count, active.scripts.count]) { _, _ in
         guard GlassMorphTrace.tracesCounts, stage == .closed, traced.pill != .zero,
               abs(traced.pill.minX - 20) < 2 else { return }
         countChanges += 1
         trace.begin("count-\(countChanges)", from: traced.pill, region: traced.pill, matchingCorner: true, probingInk: true)
       }
       #endif
-      .onChange(of: store.hasBackgroundWork) { _, hasWork in
+      .onChange(of: hasWork) { _, hasWork in
         if hasWork {
           // Work returning mid-fade starts a capsule at rest.
           motion += 1
@@ -397,16 +399,33 @@ private struct BackgroundWorkPresentation: ViewModifier {
       // Opening taps, closing is quiet, like the attachment menu.
       .haptic(.tap, trigger: isPresented) { _, open in open }
       .onChange(of: store.session?.id) { _, _ in reset() }
+      .onChange(of: store.taskIdentity) { _, _ in reset() }
       // A call takes the composer's place; its transcript covers the pills.
       .onChange(of: store.voice != nil) { _, inCall in
         if inCall { isPresented = false }
       }
       .onChange(of: isCovered) { _, covered in
         if covered {
-          if isPresented { isPresented = false } else if stage != .closed { close() }
+          dragController.reset()
+          if isPresented {
+            isPresented = false
+          } else if stage != .closed {
+            close()
+          }
         } else if store.hasBackgroundWork {
           capsuleShown = true
         }
+      }
+      .onChange(of: store.isCovered) { _, covered in
+        if covered { settleClosedImmediately() }
+      }
+      .onChange(of: isDrawn) { _, drawn in
+        if !drawn, isPresented || stage != .closed || dragController.drag.isDragging {
+          settleClosedImmediately()
+        }
+      }
+      .onDisappear {
+        settleClosedImmediately()
       }
       .onChange(of: isGestureActive) { _, active in
         if !active, dragController.drag.isDragging, stage == .panel {
@@ -424,8 +443,10 @@ private struct BackgroundWorkPresentation: ViewModifier {
     return live ?? (stage == .closed && !capsuleMounted ? nil : retained.capsule)
   }
 
+  private typealias ActiveRows = (agents: [OpenCodeSession], shells: [OpenCodeShell], scripts: [BackgroundScript])
+
   @ViewBuilder
-  private func surface(live: CGRect?, drag: BackgroundWorkDrag, in proxy: GeometryProxy) -> some View {
+  private func surface(live: CGRect?, active: ActiveRows, hasWork: Bool, drag: BackgroundWorkDrag, in proxy: GeometryProxy) -> some View {
     let capsule = capsule(live)
     let isPanel = stage == .panel
     if capsule != nil || capsuleMounted {
@@ -436,14 +457,14 @@ private struct BackgroundWorkPresentation: ViewModifier {
         .ignoresSafeArea()
         .contentShape(.rect)
         .onTapGesture { isPresented = false }
-        .allowsHitTesting(isPanel)
+        .allowsHitTesting(isPanel && isPresented)
         .accessibilityHidden(true)
       // Kept while the capsule's glass leaves with the work, so it goes
       // inside the container, never with it.
       GlassEffectContainer {
         ZStack(alignment: .topLeading) {
           if let capsule {
-            glass(capsule: capsule, live: live != nil, isPanel: isPanel, drag: drag, in: proxy)
+            glass(capsule: capsule, live: live != nil, active: active, hasWork: hasWork, isPanel: isPanel, drag: drag, in: proxy)
           }
         }
         .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -458,9 +479,9 @@ private struct BackgroundWorkPresentation: ViewModifier {
   }
 
   @ViewBuilder
-  private func glass(capsule: CGRect, live: Bool, isPanel: Bool, drag: BackgroundWorkDrag, in proxy: GeometryProxy) -> some View {
+  private func glass(capsule: CGRect, live: Bool, active: ActiveRows, hasWork: Bool, isPanel: Bool, drag: BackgroundWorkDrag, in proxy: GeometryProxy) -> some View {
     let pill = capsule.insetBy(dx: 0, dy: BackgroundWorkMotion.capsuleInset)
-    let (agents, shells, scripts) = rows()
+    let (agents, shells, scripts) = rows(active)
     let maxHeight = max(160, pill.maxY - proxy.safeAreaInsets.top - 72)
     let height = max(pill.height, min(contentHeight ?? BackgroundWorkPanel.estimatedHeight(agents: agents, shells: shells, scripts: scripts), maxHeight))
     // Rooted on the capsule: its bottom and leading edges are the
@@ -484,7 +505,7 @@ private struct BackgroundWorkPresentation: ViewModifier {
     }
     .allowsHitTesting(isPanel && isPresented)
     if !isPanel, capsuleShown {
-      capsuleButton(capsule: capsule, agents: agents, shells: shells, scripts: scripts, in: proxy)
+      capsuleButton(capsule: capsule, agents: agents, shells: shells, scripts: scripts, hasWork: hasWork, in: proxy)
     }
     if !isPanel, live {
       // Measured while the capsule shows, out of sight and touch, so
@@ -501,7 +522,7 @@ private struct BackgroundWorkPresentation: ViewModifier {
   /// The capsule: its glass shares the panel's identity, so tapping it
   /// morphs this glass into the panel.
   private func capsuleButton(
-    capsule: CGRect, agents: [OpenCodeSession], shells: [OpenCodeShell], scripts: [BackgroundScript], in proxy: GeometryProxy
+    capsule: CGRect, agents: [OpenCodeSession], shells: [OpenCodeShell], scripts: [BackgroundScript], hasWork: Bool, in proxy: GeometryProxy
   ) -> some View {
     let summary = BackgroundWorkPanel.summary(agents: agents.count, shells: shells.count, scripts: scripts.count)
     let height = max(0, capsule.height - 2 * BackgroundWorkMotion.capsuleInset)
@@ -530,7 +551,7 @@ private struct BackgroundWorkPresentation: ViewModifier {
       .glassEffect(.regular.interactive(), in: shape)
       .glassEffectID("background-work", in: glassNamespace)
       // Arriving or leaving with the work, it materializes in place.
-      .glassEffectTransition(reducedMotion || !store.hasBackgroundWork ? .materialize : .matchedGeometry)
+      .glassEffectTransition(reducedMotion || !hasWork ? .materialize : .matchedGeometry)
       .padding(.vertical, BackgroundWorkMotion.capsuleInset)
       // Touches only: a VoiceOver shape here left the capsule unhittable
       // once a call's captions closed over it.
@@ -718,10 +739,8 @@ private struct BackgroundWorkPresentation: ViewModifier {
 
   /// The drawer swaps sessions in place: nothing of the last session's
   /// glass, mid-morph or measured, carries over to the next.
-  private func reset() {
-    #if DEBUG
-    if GlassMorphTrace.isEnabled, stage != .closed { stageLog.append("reset") }
-    #endif
+  private func settleClosedImmediately() {
+    let wasClosingUnderPanel = stage != .closed && isCovered
     motion += 1
     dragController.reset()
     scrollOffset = 0
@@ -731,19 +750,24 @@ private struct BackgroundWorkPresentation: ViewModifier {
       isPresented = false
       stage = .closed
       settled = false
-      contentHeight = nil
-      capsuleShown = store.hasBackgroundWork
+      capsuleShown = !wasClosingUnderPanel && store.hasBackgroundWork
       capsuleMounted = store.hasBackgroundWork
     }
+  }
+
+  private func reset() {
+    #if DEBUG
+    if GlassMorphTrace.isEnabled, stage != .closed { stageLog.append("reset") }
+    #endif
+    contentHeight = nil
+    settleClosedImmediately()
     retained = Retained()
     glassSession = nil
   }
 
   /// The rows the work has, or once it has ended, the rows it last had.
-  private func rows() -> ([OpenCodeSession], [OpenCodeShell], [BackgroundScript]) {
-    let agents = store.activeSubagents
-    let shells = store.backgroundShells
-    let scripts = store.backgroundScripts
+  private func rows(_ active: ActiveRows) -> ([OpenCodeSession], [OpenCodeShell], [BackgroundScript]) {
+    let (agents, shells, scripts) = active
     guard agents.isEmpty, shells.isEmpty, scripts.isEmpty else {
       retained.agents = agents
       retained.shells = shells
@@ -857,18 +881,23 @@ struct BackgroundWorkPanel: View {
   }
 
   var body: some View {
-    ScrollView {
+    if !isLive && !isScrollable {
       rows
-        .offset(y: scrollOffset < 0 ? scrollOffset : 0)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onContentHeight($0) }
-    }
-    .scrollDisabled(!isScrollable)
-    .scrollBounceBehavior(.basedOnSize)
-    .onScrollGeometryChange(for: CGFloat.self) {
-      $0.contentOffset.y + $0.contentInsets.top
-    } action: { _, offset in
-      scrollOffset = offset
-      if isLive { onScrollOffset(offset) }
+    } else {
+      ScrollView {
+        rows
+          .offset(y: scrollOffset < 0 ? scrollOffset : 0)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onContentHeight($0) }
+      }
+      .scrollDisabled(!isScrollable)
+      .scrollBounceBehavior(.basedOnSize)
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentOffset.y + $0.contentInsets.top
+      } action: { _, offset in
+        scrollOffset = offset
+        if isLive { onScrollOffset(offset) }
+      }
     }
   }
 

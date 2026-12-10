@@ -13,7 +13,7 @@ Spec: [TestPlans/README.md](../TestPlans/README.md).
 - **Exhaustive `TestStore` by default:** Test reducer state transitions and effects exhaustively, including effect cancellation (`await store.skipInFlightEffects()` only when explicitly testing a prefix of a flow). Never add test-only flags to production state; configure behavior through `@Dependency` overrides.
 - **Network retries default to `.once` in tests:** Under tests, `NetworkRetry` runs requests once unless a test explicitly sets `NetworkRetry.$policy`.
 - **Haptics audit:** `HapticsAuditTests.swift` pins which user actions emit which `Haptic` vocabulary values via `HapticsClient.recording(_:)`. Update it whenever an interaction's haptic changes.
-- **Device stack guard:** `SessionHeaderStyleTests.swift` (`sessionAndHomeViewBodiesAreTypeErasedWithinDeviceStackBudget`) guards `SWIFT_ENABLE_OPAQUE_TYPE_ERASURE = YES` and the 64-byte stride cap on `SessionView.Body` and `HomeView.Body`.
+- **Device stack guard:** `SessionHeaderStyleTests.swift` (`sessionAndHomeViewTypeMetadataFitDeviceOneMegabyteStack`) guards `SWIFT_ENABLE_OPAQUE_TYPE_ERASURE = YES` and the 64-byte stride cap on `SessionView.Body` and `HomeView.Body`.
 - **No visual/layout assertions:** Don't write unit tests for visual appearance or animation feel; verify logic, state, and invariants here.
 
 ## Running unit tests

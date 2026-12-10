@@ -309,8 +309,7 @@ private struct WhatsNewSmallerRow: View {
 struct WhatsNewServerPage: View {
   let store: StoreOf<HomeFeature>
   @State private var monitor: ConnectionMonitor
-  @State private var isRenaming = false
-  @State private var nameDraft = ""
+  @State private var renaming: ServerRenamePrompt?
 
   init(store: StoreOf<HomeFeature>) {
     self.store = store
@@ -332,24 +331,14 @@ struct WhatsNewServerPage: View {
       onRetry: { monitor.retry { store.send(.retryConnectionTapped) } },
       onEditServer: { store.send(.editServerRequested(store.server)) },
       onSwitch: { store.send(.serverSwitchTapped($0)) },
-      onRename: {
-        nameDraft = store.server.name ?? ""
-        isRenaming = true
-      },
+      onRename: { renaming = ServerRenamePrompt(store.server) },
       onServerAction: { store.send($0) }
     )
     // What the connection card watches: the link (status, a switch, a
     // refused password) and the server itself (a rename, a switch landing).
     .onChange(of: link) { _, link in monitor.update(server: store.server, link: link) }
     .onChange(of: store.server) { _, server in monitor.update(server: server, link: link) }
-    .alert("Rename Server", isPresented: $isRenaming) {
-      TextField("Name", text: $nameDraft, prompt: Text(store.server.defaultName))
-        .textInputAutocapitalization(.words)
-      Button("Cancel", role: .cancel) {}
-      Button("Save") { store.send(.serverRenamed(store.server, nameDraft)) }
-    } message: {
-      Text("Only this iPhone uses the name. Leave it blank for “\(store.server.defaultName)”.")
-    }
+    .renameServerAlert($renaming) { store.send(.serverRenamed($0, $1)) }
   }
 }
 

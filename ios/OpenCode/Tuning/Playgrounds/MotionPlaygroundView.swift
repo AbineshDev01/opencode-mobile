@@ -1,6 +1,5 @@
 #if !APP_STORE
 import ScrawlKit
-#endif
 import SwiftUI
 
 /// The Motion Playground (Developer › Playgrounds › Motion): one live example
@@ -40,10 +39,8 @@ struct MotionPlaygroundView: View {
     .transformEnvironment(\._accessibilityReduceMotion) { value in
       value = reduceMotion
     }
-#if !APP_STORE
     .scrawlScreen("Playground › Motion")
     .scrawlContext("playground", TuningPlayground.motion.rawValue)
-#endif
     .onAppear {
       reduceMotion = systemReduceMotion
       session.begin(reduceMotion: reduceMotion)
@@ -388,3 +385,4 @@ private struct PressStage: View {
     }
   }
 }
+#endif

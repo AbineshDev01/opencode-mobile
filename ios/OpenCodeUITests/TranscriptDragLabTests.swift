@@ -16,13 +16,7 @@ final class TranscriptDragLabTests: SessionLabUITestCase {
     launchArguments: [String] = [],
     environment: [String: String]? = nil
   ) async throws {
-    try await start(
-      mode: checkpoint,
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: launchArguments,
-      environment: environment
-    )
+    try await start(mode: checkpoint, launchArguments: launchArguments, environment: environment)
   }
 
   private func dragBeginCount() async throws -> Int {

@@ -44,8 +44,7 @@ final class DayStampsLabTests: SessionLabUITestCase {
 
   func testAWeekLongSessionShowsItsDays() async throws {
     let appearance = ProcessInfo.processInfo.environment["DAY_STAMPS_APPEARANCE"] ?? "dark"
-    try await start(mode: "days", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments(appearance))
+    try await start(mode: "days", launchArguments: interfaceStyleArguments(appearance))
     // Today's message came an hour after yesterday evening's: dated Today.
     let today = stamp(beginningWith: "Today, ")
     XCTAssertTrue(today.waitForExistence(timeout: 15), "Today's first message is dated")
@@ -75,7 +74,7 @@ final class DayStampsLabTests: SessionLabUITestCase {
   }
 
   func testScrollingAWeekAndSendingTodaysFirstMessage() async throws {
-    try await start(mode: "days-yesterday", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "days-yesterday")
     // Long enough to see the stamp land with the message before the reply.
     _ = try await fixture(path: "/lab/reply-delay", body: ["ms": 12000])
     let message = answerField(named: "Message")

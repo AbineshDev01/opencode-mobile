@@ -60,7 +60,7 @@ final class PasteCardCompareTests: SessionLabUITestCase {
   }
 
   func testLongPasteAndLongMessage() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "markdown")
     // The reply waits, so only the sends move the transcript.
     _ = try await fixture(path: "/lab/reply-delay", body: ["ms": 120_000])
     let message = answerField(named: "Message")

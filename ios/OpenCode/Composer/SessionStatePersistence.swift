@@ -143,55 +143,5 @@ extension HomeFeature.State {
     detail.pendingModel = pick
   }
 }
-nonisolated extension SharedLocation: Codable {
-  private enum CodingKeys: String, CodingKey {
-    case latitude, longitude, accuracy, place, address, capturedAt
-  }
-
-  init(from decoder: Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    self.init(
-      latitude: try container.decode(Double.self, forKey: .latitude),
-      longitude: try container.decode(Double.self, forKey: .longitude),
-      accuracy: try container.decodeIfPresent(Double.self, forKey: .accuracy),
-      place: try container.decodeIfPresent(String.self, forKey: .place),
-      address: try container.decodeIfPresent(String.self, forKey: .address),
-      capturedAt: try container.decode(Date.self, forKey: .capturedAt)
-    )
-  }
-
-  func encode(to encoder: Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(latitude, forKey: .latitude)
-    try container.encode(longitude, forKey: .longitude)
-    try container.encodeIfPresent(accuracy, forKey: .accuracy)
-    try container.encodeIfPresent(place, forKey: .place)
-    try container.encodeIfPresent(address, forKey: .address)
-    try container.encode(capturedAt, forKey: .capturedAt)
-  }
-}
-
 nonisolated extension OpenCodeDelivery: Codable {}
-
-nonisolated extension PageShareRequest: Codable {
-  private enum CodingKeys: String, CodingKey {
-    case pageID, url, title
-  }
-
-  init(from decoder: Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    self.init(
-      pageID: try container.decode(UUID.self, forKey: .pageID),
-      url: try container.decode(URL.self, forKey: .url),
-      title: try container.decode(String.self, forKey: .title)
-    )
-  }
-
-  func encode(to encoder: Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(pageID, forKey: .pageID)
-    try container.encode(url, forKey: .url)
-    try container.encode(title, forKey: .title)
-  }
-}
 

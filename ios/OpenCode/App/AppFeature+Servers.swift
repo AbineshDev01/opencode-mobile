@@ -47,6 +47,7 @@ extension AppFeature {
       state.password = ""
       state.alternateURLs = []
       state.serverName = ""
+      state.reportedHostname = nil
       state.headers = []
     }
   }

@@ -59,10 +59,10 @@ nonisolated extension OpenCodeServer {
   var friendlyName: String {
     let chosen = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     if !chosen.isEmpty { return chosen }
-    let named = candidateURLs.lazy
-      .compactMap { URLComponents(string: $0)?.host?.lowercased() }
-      .first { $0.hasSuffix(".ts.net") || $0.hasSuffix(".local") }
-    return Self.friendlyName(host: named ?? url)
+    if let reported = reportedHostname?.trimmingCharacters(in: .whitespacesAndNewlines), !reported.isEmpty {
+      return reported
+    }
+    return Self.friendlyName(host: preferredHostname ?? url)
   }
 
   /// A friendly name for an address: a URL, `host`, `host:port`, `[v6]:port`
@@ -80,14 +80,12 @@ nonisolated extension OpenCodeServer {
       let last = host.split(separator: ":").last.map(String.init) ?? ""
       return last.isEmpty ? "Server" : "Server \(last)"
     }
+    if isOpenTunnelHost(host) { return openTunnelFallbackName }
     let labels = host.split(separator: ".")
     if labels.count == 4, labels.allSatisfy({ $0.allSatisfy(\.isNumber) }) {
       return "Server \(labels[3])"
     }
     guard let first = labels.first, !first.isEmpty else { return "Server" }
-    return first
-      .split(whereSeparator: { $0 == "-" || $0 == "_" })
-      .map { $0.prefix(1).uppercased() + $0.dropFirst() }
-      .joined(separator: " ")
+    return formattedHostLabel(first)
   }
 }

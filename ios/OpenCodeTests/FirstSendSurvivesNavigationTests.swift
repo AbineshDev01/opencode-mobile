@@ -31,7 +31,7 @@ struct FirstSendSurvivesNavigationTests {
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
       $0.openCodeClient.sendPrompt = sendPrompt
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.getSession = { _, id in
         OpenCodeSession(id: id, title: "", projectID: projectID, directory: "/tmp/experiments", updatedAt: .distantPast)
       }

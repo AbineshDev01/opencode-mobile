@@ -19,6 +19,8 @@ struct SessionListContext: Equatable {
   var notice: InAppNotice?
   /// Server Flow: the server dropped; a pill above the composer says so.
   var connection: ServerConnectionNotice?
+  /// Server's default location directory, used to infer $HOME for `~/…` links.
+  var defaultDirectory: String?
 
   nonisolated static let globalProjectID = "global"
 

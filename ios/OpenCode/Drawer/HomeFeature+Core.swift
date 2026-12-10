@@ -11,8 +11,11 @@ extension HomeFeature {
            .serverEvent(.projectUpdated), .serverEvent(.sessionMoved),
            .sessionDetail(.presented(.missingFolderMoved)),
            .sessionDetail(.presented(.sessionCreated)), .deleteSessionConfirmed,
-           .deleteSessionResponse, .inboxSidebar(.selection(.deleteConfirmed)),
+           .deleteSessionResponse,
+           .inboxSidebar(.selection(.deleteConfirmed)),
            .inboxSidebar(.selection(.deleteFinished)), .transcriptCacheFlushRequested:
+        state.persistSnapshot(at: snapshotDate.now)
+      case let .renameSessionResponse(_, serverID, _, nil) where serverID == state.server.persistenceID:
         state.persistSnapshot(at: snapshotDate.now)
       default:
         break
@@ -100,8 +103,8 @@ extension HomeFeature {
       state.popSubagents(toDepth: depth)
       return .none
 
-    case let .sessionTapped(id), let .togglePin(id), let .toggleMute(id), let .toggleHidden(id), let .toggleOpenAtLaunch(id), let .markRead(id), let .markUnread(id),
-         let .deleteSessionTapped(id):
+    case let .sessionTapped(id), let .togglePin(id), let .toggleMute(id), let .unhideSession(id), let .toggleOpenAtLaunch(id), let .markRead(id), let .markUnread(id),
+         let .renameSessionTapped(id), let .deleteSessionTapped(id):
       state.adoptSearchResult(id)
       return reduceDrawer(into: &state, action: action)
 
@@ -113,7 +116,6 @@ extension HomeFeature {
          .sessionDrawerArrived,
          .newSessionTapped,
          .drawerCallTapped,
-         .sessionNavigationReady,
          .selectedTranscriptResponse,
          .transcriptPrefetched,
          .cachedTranscriptRefreshed,
@@ -122,6 +124,9 @@ extension HomeFeature {
          .movePinDown,
          .drawerPinZoneCrossed,
          .drawerPinSlotChanged,
+         .renameSessionCancelled,
+         .renameSessionSubmitted,
+         .renameSessionResponse,
          .deleteSessionCancelled,
          .deleteSessionConfirmed,
          .deleteSessionResponse,
@@ -169,14 +174,12 @@ extension HomeFeature {
       state.server.name = trimmed.isEmpty ? nil : trimmed
       return .none
 
+#if !APP_STORE
     case .settings(.onboardingPlaygroundOpened):
       // A sandbox: its own state and simulated server, never this one.
       state.onboardingPlayground = OnboardingPlaygroundFeature.State()
       return .none
-
-    case .settings(.welcomeOpened):
-      state.welcome = WelcomeFeature.State(isPreview: true)
-      return .none
+#endif
 
     case .settings(.experimentalFeatureChanged(.sessionLiveActivity, false)),
          .settings(.experimentalFeatureApplied(.sessionLiveActivity, false)):
@@ -202,13 +205,13 @@ extension HomeFeature {
     case let .inboxSidebar(.selection(selectionAction)):
       return reduceInboxSelection(into: &state, action: selectionAction)
 
-    case .binding, .sessionDetail(.dismiss), .onboardingPlayground, .welcome, .serverSwitchTapped,
+    case .binding, .sessionDetail(.dismiss), .serverSwitchTapped,
          .editServerRequested, .serverRemovalConfirmed, .pairServerRequested, .addServerRequested,
          .openIOSSettingsRequested,
          .whatsNew, .feedback, .inboxSidebar:
       return .none
 #if !APP_STORE
-    case .traces:
+    case .onboardingPlayground, .traces:
       return .none
 #endif
     }

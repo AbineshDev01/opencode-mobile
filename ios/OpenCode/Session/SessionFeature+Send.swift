@@ -100,7 +100,6 @@ extension SessionFeature {
       removeFailedSend(id, from: &state)
       let cache = publishCache(state)
       returnToComposer(failed.pending, in: &state)
-      // The sends that waited behind it go on.
       if state.hasMovingLocalPrompt { state.isAwaitingReply = true }
       return cache
 
@@ -529,11 +528,8 @@ extension SessionFeature {
     // the rows they were reading in this same update, not one frame into
     // the list's glide back.
     if !isRetry { state.browsingWindowStartID = nil }
-    // Behind a failed or stopped send nothing goes until the reader acts, so
-    // nothing is working; a retry is what lets the lane go again.
-    if isRetry || !promptOutbox.isHeld(lane, serverKey: state.server.persistenceID) {
-      state.isAwaitingReply = true
-    }
+    // Failed or stopped sends never block later sends, so every send moves immediately.
+    state.isAwaitingReply = true
     state.nextPromptRequestEpoch += 1
     let requestEpoch = state.nextPromptRequestEpoch
     state.promptStates[messageID] = .init(requestEpoch: requestEpoch)
@@ -544,7 +540,7 @@ extension SessionFeature {
       mentions: mentions, chips: chips
     )
     if wasRunning {
-      enqueueRunningPrompt(pending, isRetry: isRetry, in: &state)
+      enqueueRunningPrompt(pending, in: &state)
       state.sentDeliveries[messageID] = delivery
       if delivery == .queue, let model { state.queuedPicks[messageID] = model }
       if delivery == .queue, let agent { state.queuedAgentPicks[messageID] = agent }
@@ -555,9 +551,9 @@ extension SessionFeature {
         state.sendGeneration += 1
       }
     } else if isRetry, Self.containsMessage(messageID, in: state.items) {
-      // A retried bubble keeps its place, ahead of the sends that waited behind it.
+      // A retried bubble keeps its existing row in an idle session.
     } else {
-      let previousFirstID = wasBrowsing ? nil : state.visibleItems.first?.id
+      let previousFirstID = wasBrowsing ? nil : state.firstVisibleItemID
       let rows = Self.promptRows(messageID: messageID, text: text, images: localImages(for: attachments, messageID: messageID), attachments: attachments, files: files)
       state.items.append(contentsOf: rows)
       state.retainRenderedWindowStart(previousFirstID: previousFirstID)
@@ -680,7 +676,7 @@ extension SessionFeature {
       for await status in statuses {
         switch status {
         case let .backgroundMoved(sessionID, key, error):
-          await send(.moveToBackgroundFinished(sessionID: sessionID, key: key, error, isAutomatic: true))
+          await send(.moveToBackgroundFinished(sessionID: sessionID, key: key, error))
         case let .updateFailed(sessionID, restoring, error):
           await send(.pendingInputUpdateFailed(sessionID: sessionID, inputID: messageID, restoring: restoring, error))
         case let .settled(outcome, current):

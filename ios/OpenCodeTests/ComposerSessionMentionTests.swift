@@ -209,7 +209,6 @@ extension ComposerAutocompleteTests {
       $0.autocomplete.chips = [expectedChip]
       $0.autocomplete.chooseGeneration = 1
       $0.autocomplete.lastChosenChip = expectedChip
-      $0.autocomplete.lastChosenRowID = "session:\(polish.id)"
       $0.autocomplete.closePopover(dismissed: false)
     }
     #expect(expectedChip.token == "@Drawer Polish")
@@ -410,9 +409,7 @@ extension ComposerPersistenceTests {
       $0.undeliveredPrompts = UndeliveredPrompts()
       $0.sessionNotifications.callbackURL = { _ in nil }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in await firstGate.wait() }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
-      }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNotUnderTest
     }
     firstStore.exhaustivity = .off(showSkippedAssertions: false)
 
@@ -457,9 +454,7 @@ extension ComposerPersistenceTests {
       $0.openCodeClient.sendPrompt = { _, _, text, _, _, _, _ in
         relaunchedTexts.withValue { $0.append(text) }
       }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
-      }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNotUnderTest
     }
     secondStore.exhaustivity = .off(showSkippedAssertions: false)
 

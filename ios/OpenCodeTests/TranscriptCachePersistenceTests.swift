@@ -426,6 +426,7 @@ struct TranscriptCachePersistenceTests {
       returnComposer: .init()
     )
     _ = state.openCatchUpCard()
+    state.sessionDetail?.hasRenderedFirstContentFrame = true
 
     let prefetched = LockIsolated<[String]>([])
     let store = TestStore(initialState: state) {

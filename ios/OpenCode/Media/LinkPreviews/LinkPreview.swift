@@ -184,7 +184,7 @@ nonisolated enum LinkPreviewExtractor {
          let .blockquote(text), let .heading(_, text):
       [text]
     case let .table(header, rows): header + rows.flatMap { $0 }
-    case .code, .image, .pullRequest, .divider, .files, .math, .mermaid: []
+    case .code, .image, .pullRequest, .divider, .files, .math, .mermaid, .streamingMermaid: []
     }
   }
 }

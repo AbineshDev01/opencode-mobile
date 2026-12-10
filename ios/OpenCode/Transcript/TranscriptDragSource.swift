@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import RuneMermaidKit
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -61,6 +62,8 @@ nonisolated enum TranscriptDragPayload: Equatable, Sendable {
   case markdownBlocks([OpenCodeMarkdownBlock])
   /// Inline `opencode-file://` file links inside a paragraph, list item, or quote (`ArrivingText`).
   case inlineFileLinks(text: AttributedString, textStyle: UIFont.TextStyle = .body, font: UIFont? = nil, lineSpacing: CGFloat)
+  /// A rendered native Mermaid scene rasterized lazily to PNG off-main when dragged (`NativeMermaidCard`).
+  case nativeMermaid(scene: RuneMermaidScene, dark: Bool, scale: CGFloat, name: String)
 
   typealias FileTransfer = @Sendable (URLRequest, @escaping @Sendable (Int64, Int64?) -> Void) async throws -> (URL, URLResponse)
 
@@ -125,6 +128,22 @@ nonisolated enum TranscriptDragPayload: Equatable, Sendable {
         return progress
       }
 
+    case let .nativeMermaid(scene, dark, scale, name):
+      provider.suggestedName = Self.sanitizedSuggestedName(name, defaultName: "diagram", utType: .png)
+      provider.registerDataRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { completion in
+        let progress = Progress(totalUnitCount: 1)
+        DispatchQueue.global(qos: .userInitiated).async {
+          let png = NativeMermaidDrawing.renderImage(scene: scene, dark: dark, scale: scale).pngData()
+          progress.completedUnitCount = 1
+          if let png {
+            completion(png, nil)
+          } else {
+            completion(nil, AgentFileError.unreadable)
+          }
+        }
+        return progress
+      }
+
     case let .agentFile(file, server, directory, mime, displayName, cachedImage):
       let resolvedServer = server ?? context.server
       let resolvedDirectory = directory ?? context.directory
@@ -134,25 +153,14 @@ nonisolated enum TranscriptDragPayload: Equatable, Sendable {
 
       if let resolvedServer, let target = file.target(in: resolvedDirectory), let request = resolvedServer.fileReadRequest(target) {
         let customTransfer = Self.fileTransfer
+        let destination = AgentFileLoader.cacheURL(server: resolvedServer, absolutePath: target.absolutePath, name: fileName)
         provider.registerFileRepresentation(forTypeIdentifier: utType.identifier, fileOptions: [], visibility: .all) { completion in
-          let progress = Progress(totalUnitCount: 100)
-          let task = Task.detached(priority: .userInitiated) {
+          Self.runDetachedProgress { progress in
             do {
-              let destination = AgentFileLoader.cacheURL(server: resolvedServer, absolutePath: target.absolutePath, name: fileName)
-              let url: URL
-              if let customTransfer {
-                url = try await AgentFileLoader.download(request, to: destination, server: resolvedServer, transfer: customTransfer) { received, expected in
-                  if let expected, expected > 0 {
-                    progress.totalUnitCount = expected
-                    progress.completedUnitCount = received
-                  }
-                }
-              } else {
-                url = try await AgentFileLoader.download(request, to: destination, server: resolvedServer) { received, expected in
-                  if let expected, expected > 0 {
-                    progress.totalUnitCount = expected
-                    progress.completedUnitCount = received
-                  }
+              let url = try await Self.downloadAgentFile(request, to: destination, server: resolvedServer, transfer: customTransfer) { received, expected in
+                if let expected, expected > 0 {
+                  progress.totalUnitCount = expected
+                  progress.completedUnitCount = received
                 }
               }
               progress.completedUnitCount = progress.totalUnitCount
@@ -168,21 +176,12 @@ nonisolated enum TranscriptDragPayload: Equatable, Sendable {
               }
             }
           }
-          progress.cancellationHandler = { task.cancel() }
-          return progress
         }
         if file.kind == .text, !utType.conforms(to: .plainText) {
           provider.registerDataRepresentation(forTypeIdentifier: UTType.utf8PlainText.identifier, visibility: .all) { completion in
-            let progress = Progress(totalUnitCount: 100)
-            let task = Task.detached(priority: .userInitiated) {
+            Self.runDetachedProgress { progress in
               do {
-                let destination = AgentFileLoader.cacheURL(server: resolvedServer, absolutePath: target.absolutePath, name: fileName)
-                let url: URL
-                if let customTransfer {
-                  url = try await AgentFileLoader.download(request, to: destination, server: resolvedServer, transfer: customTransfer) { _, _ in }
-                } else {
-                  url = try await AgentFileLoader.download(request, to: destination, server: resolvedServer) { _, _ in }
-                }
+                let url = try await Self.downloadAgentFile(request, to: destination, server: resolvedServer, transfer: customTransfer)
                 let data = try Data(contentsOf: url, options: .mappedIfSafe)
                 progress.completedUnitCount = 100
                 completion(data, nil)
@@ -190,30 +189,19 @@ nonisolated enum TranscriptDragPayload: Equatable, Sendable {
                 completion(Data(target.absolutePath.utf8), nil)
               }
             }
-            progress.cancellationHandler = { task.cancel() }
-            return progress
           }
         }
         if !utType.conforms(to: .image) {
           provider.registerDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier, visibility: .ownProcess) { completion in
-            let progress = Progress(totalUnitCount: 100)
-            let task = Task.detached(priority: .userInitiated) {
+            Self.runDetachedProgress { progress in
               do {
-                let destination = AgentFileLoader.cacheURL(server: resolvedServer, absolutePath: target.absolutePath, name: fileName)
-                let url: URL
-                if let customTransfer {
-                  url = try await AgentFileLoader.download(request, to: destination, server: resolvedServer, transfer: customTransfer) { _, _ in }
-                } else {
-                  url = try await AgentFileLoader.download(request, to: destination, server: resolvedServer) { _, _ in }
-                }
+                let url = try await Self.downloadAgentFile(request, to: destination, server: resolvedServer, transfer: customTransfer)
                 progress.completedUnitCount = 100
                 completion(url.dataRepresentation, nil)
               } catch {
                 completion(nil, error)
               }
             }
-            progress.cancellationHandler = { task.cancel() }
-            return progress
           }
         }
       } else if file.path.hasPrefix("/") {
@@ -328,6 +316,28 @@ nonisolated enum TranscriptDragPayload: Equatable, Sendable {
       }
       return progress
     }
+  }
+
+  private static func downloadAgentFile(
+    _ request: URLRequest,
+    to destination: URL,
+    server: OpenCodeServer,
+    transfer: FileTransfer?,
+    onProgress: @escaping @Sendable (Int64, Int64?) -> Void = { _, _ in }
+  ) async throws -> URL {
+    if let transfer {
+      return try await AgentFileLoader.download(request, to: destination, server: server, transfer: transfer, progress: onProgress)
+    }
+    return try await AgentFileLoader.download(request, to: destination, server: server, progress: onProgress)
+  }
+
+  private static func runDetachedProgress(
+    _ work: @escaping @Sendable (Progress) async -> Void
+  ) -> Progress {
+    let progress = Progress(totalUnitCount: 100)
+    let task = Task.detached(priority: .userInitiated) { await work(progress) }
+    progress.cancellationHandler = { task.cancel() }
+    return progress
   }
 
   private static func writeTemporaryPNG(_ image: UIImage, name: String) -> (folder: URL, fileURL: URL)? {
@@ -563,36 +573,33 @@ enum TranscriptComposerDrop {
 
 extension View {
   /// Makes this transcript surface draggable into another app or the composer.
-  @ViewBuilder
   func transcriptDragSource(
     _ payload: TranscriptDragPayload?,
     cornerRadius: CGFloat = TranscriptMetrics.cardCornerRadius,
     surface: TranscriptDragSurfaceStyle = .card
   ) -> some View {
-    if let payload {
-      modifier(TranscriptDragSourceModifier(payload: payload, cornerRadius: cornerRadius, surface: surface))
-    } else {
-      self
-    }
+    modifier(TranscriptDragSourceModifier(payload: payload, cornerRadius: cornerRadius, surface: surface))
   }
 }
 
 private struct TranscriptDragSourceModifier: ViewModifier {
-  let payload: TranscriptDragPayload
+  let payload: TranscriptDragPayload?
   let cornerRadius: CGFloat
   let surface: TranscriptDragSurfaceStyle
   @Environment(\.transcriptDragContext) private var context
 
   func body(content: Content) -> some View {
-    content.background(
-      TranscriptDragAnchor(
-        payload: payload,
-        cornerRadius: cornerRadius,
-        surfaceStyle: surface,
-        context: context
-      )
-      .accessibilityHidden(true)
-    )
+    content.background {
+      if let payload {
+        TranscriptDragAnchor(
+          payload: payload,
+          cornerRadius: cornerRadius,
+          surfaceStyle: surface,
+          context: context
+        )
+        .accessibilityHidden(true)
+      }
+    }
   }
 }
 

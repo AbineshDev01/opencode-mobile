@@ -96,24 +96,21 @@ enum SessionChipText {
   /// A chip drawn clear (a reveal's held prefix) stays untagged, so only the
   /// layer that shows it draws its capsule.
   static func text(_ attributed: AttributedString, rest: (AttributedString) -> Text) -> Text? {
-    var result: Text?
-    func add(_ text: Text) {
-      result = result.map { Text("\($0)\(text)") } ?? text
-    }
+    var parts: [Text] = []
     var cursor = attributed.startIndex
     var found = false
     for (chip, range) in attributed.runs[SessionChipKey.self] {
       guard let chip else { continue }
       found = true
-      if cursor < range.lowerBound { add(rest(AttributedString(attributed[cursor..<range.lowerBound]))) }
+      if cursor < range.lowerBound { parts.append(rest(AttributedString(attributed[cursor..<range.lowerBound]))) }
       let piece = AttributedString(attributed[range])
       let drawn = !piece.runs.contains { $0.foregroundColor == .clear }
-      add(drawn ? Text(piece).customAttribute(SessionChipTag(chip: chip)) : Text(piece))
+      parts.append(drawn ? Text(piece).customAttribute(SessionChipTag(chip: chip)) : Text(piece))
       cursor = range.upperBound
     }
     guard found else { return nil }
-    if cursor < attributed.endIndex { add(rest(AttributedString(attributed[cursor...]))) }
-    return result
+    if cursor < attributed.endIndex { parts.append(rest(AttributedString(attributed[cursor...]))) }
+    return Text.concatenated(parts)
   }
 
   static func contains(_ attributed: AttributedString) -> Bool {

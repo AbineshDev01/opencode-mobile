@@ -115,7 +115,9 @@ struct RequestDockFeature {
 
     func requestBar(draft: String) -> RequestBar? {
       guard isAnswering, let id = dockRequestID else { return nil }
-      if permissionRequests.contains(where: { $0.id == id }) { return .decline(.deny) }
+      if permissionRequests.contains(where: { $0.id == id }) {
+        return requestFailures[id]?.isSettled == true ? .decline(.dismiss) : .decline(.deny)
+      }
       guard let (form, field, page, count) = dockedFormPage else { return nil }
       guard form.fitsDock, let field else { return .decline(.dismiss) }
       let value = formAnswers[form.id]?[field.key]

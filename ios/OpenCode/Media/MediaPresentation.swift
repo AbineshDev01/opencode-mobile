@@ -967,6 +967,11 @@ final class MediaViewerController: UIViewController, UIGestureRecognizerDelegate
   func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
     // Pages turn only once a drag has shown it isn't a dismissal.
     wirePagers(in: host.view)
+    var current = touch.view
+    while let view = current {
+      if view is MediaFilmstripTouchView { return false }
+      current = view.superview
+    }
     return !isLeaving
   }
 

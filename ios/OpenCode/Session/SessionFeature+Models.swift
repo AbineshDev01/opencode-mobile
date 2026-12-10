@@ -89,7 +89,7 @@ extension SessionFeature {
     case let .modelsResponse(.failure(error)):
       state.isLoadingModels = false
       if state.models.isEmpty {
-        state.modelsLoadError = error.localizedDescription
+        state.modelsLoadError = error.message
       }
       return .none
 
@@ -263,7 +263,6 @@ extension SessionFeature {
       state.shellOutput = nil
       // The parent's page never stays over a subagent (or back).
       let closesPage = closeBrowser(&state)
-      state.movableWorkKey = nil
       state.movedWorkKeys = []
       state.autoBackgroundClaims = [:]
       state.loadError = nil

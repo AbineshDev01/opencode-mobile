@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import SwiftUI
 import UIKit
@@ -822,3 +823,4 @@ private struct TuningChipFlow: Layout {
     return rows
   }
 }
+#endif

@@ -142,7 +142,7 @@ extension SessionFeature {
       // A queued message sent now goes back to the pill until the inbox
       // read says otherwise.
       if let restoring { restorePendingInputDelivery(restoring, for: inputID, in: &state) }
-      if generation == state.runWorkGeneration, !state.isExternallyActive, !(state.isSubmittingPrompt && state.failedSends.isEmpty) {
+      if generation == state.runWorkGeneration, !state.isExternallyActive, !state.isSubmittingPrompt {
         state.isAwaitingReply = false
       }
       haptics.play(.error)
@@ -349,7 +349,7 @@ extension SessionFeature {
       // ended leaves the Working line at once, as the stream's end does.
       state.supersedeRunWork()
       state.isExternallyActive = false
-      if !(state.isSubmittingPrompt && state.failedSends.isEmpty) { state.isAwaitingReply = false }
+      if !state.isSubmittingPrompt { state.isAwaitingReply = false }
       return .merge(
         .send(.externalRunStateChanged(isRunning: false)),
         fetchQueuedInputs(server: state.server, sessionID: sessionID)
@@ -433,9 +433,9 @@ extension SessionFeature {
       if let backgroundKey {
         do throws(OpenCodeClientError) {
           try await openCodeClient.moveToBackground(server, sessionID)
-          await send(.moveToBackgroundFinished(sessionID: sessionID, key: backgroundKey, nil, isAutomatic: true))
+          await send(.moveToBackgroundFinished(sessionID: sessionID, key: backgroundKey, nil))
         } catch {
-          await send(.moveToBackgroundFinished(sessionID: sessionID, key: backgroundKey, error, isAutomatic: true))
+          await send(.moveToBackgroundFinished(sessionID: sessionID, key: backgroundKey, error))
         }
       }
       do throws(OpenCodeClientError) {

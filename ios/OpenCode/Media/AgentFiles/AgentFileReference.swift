@@ -110,27 +110,40 @@ nonisolated struct AgentFileReference: Equatable, Hashable, Codable, Identifiabl
   /// absolute path, `~/…`, or a `file://` URL on this host. Web and other
   /// schemes, fragments, and queries are not files.
   static func fromLink(_ destination: String) -> AgentFileReference? {
-    var value = destination.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\\", with: "/")
+    let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+    var value = trimmed.replacingOccurrences(of: "\\", with: "/")
     guard !value.isEmpty, !value.hasPrefix("#"), !value.hasPrefix("?"), !value.hasPrefix("//") else { return nil }
+    var fragmentLine: Int?
     if value.lowercased().hasPrefix("file:") {
       guard let url = URL(string: value), url.host == nil || url.host == "" || url.host == "localhost" else { return nil }
+      if let fragment = url.fragment {
+        fragmentLine = Self.trailingGitHubLine("#" + fragment)?.line
+      }
       value = url.path
       // `file:///C:/Users/kit/a.pdf` names a Windows path.
       if value.range(of: #"^/[A-Za-z]:/"#, options: .regularExpression) != nil { value.removeFirst() }
+    } else if MachinePath(trimmed) != nil {
+      // `lnx:/home/kit/a.mp4` names a file on a machine paired with the server.
+      value = trimmed.removingPercentEncoding ?? trimmed
+    } else if MachinePath(value) != nil {
+      // Only as written: `wrk_x:\a.txt` is no machine path, even with slashes.
+      return nil
     } else if !Self.isWindowsAbsolute(value),
-              value.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:(?!\d+(?::\d+)?$)"#, options: .regularExpression) != nil {
+              value.range(of: #"^[A-Za-z]:%5[Cc]"#, options: .regularExpression) == nil,
+              value.range(of: #"^[A-Za-z][A-Za-z0-9+.-]*:(?!\d+(?::\d+)?(?:-\d+(?::\d+)?)?$)"#, options: .regularExpression) != nil {
       // A scheme, but not `SessionView.swift:42` (a dot is legal in schemes)
-      // or a Windows drive (`C:/Users/kit/a.pdf`).
+      // or a Windows drive (`C:/Users/kit/a.pdf` or percent-encoded `C:%5C…`).
       return nil
     } else {
-      // Keep a GitHub-style `#L42` for `withLocation`; drop other fragments.
-      let lineAnchor = value.firstMatch(of: /#L\d+(?:-L?\d+)?$/).map { String(value[$0.range]) } ?? ""
+      fragmentLine = Self.trailingGitHubLine(value)?.line
       value = String(value.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
       value = String(value.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
-      value = (value.removingPercentEncoding ?? value) + lineAnchor
+      value = (value.removingPercentEncoding ?? value).replacingOccurrences(of: "\\", with: "/")
     }
     guard !value.isEmpty, value.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return nil }
-    return withLocation(value)
+    guard var reference = withLocation(value) else { return nil }
+    if reference.line == nil { reference.line = fragmentLine }
+    return reference
   }
 
   /// Inline code that reads as a file path. Stricter than desktop's rule
@@ -157,19 +170,43 @@ nonisolated struct AgentFileReference: Equatable, Hashable, Codable, Identifiabl
       && (Self.knownFileNames.contains(name.lowercased()) || Self.viewableExtensions.contains(AttachmentFileType.fileExtension(name)))
   }
 
-  /// Splits a trailing `:line` or `:line:col` (also `#L42`) off a path.
+  private static func trailingGitHubLine(_ text: String) -> (prefix: Substring, line: Int)? {
+    guard let match = text.firstMatch(of: /#[Ll](\d+)(?:[Cc]\d+)?(?:-[Ll]?\d+(?:[Cc]\d+)?)?$/),
+          let line = Int(match.1) else { return nil }
+    return (text[..<match.range.lowerBound], line)
+  }
+
+  /// Splits a trailing `:line`, `:line:col`, `:line-end`, or `#L42` / `#L42C4` off a path.
   static func withLocation(_ raw: String) -> AgentFileReference? {
     var path = raw
     var line: Int?
-    if let match = path.firstMatch(of: /:(\d+)(?::\d+)?$/) {
+    if let match = path.firstMatch(of: /:(\d+)(?::\d+)?(?:-\d+(?::\d+)?)?$/) {
       line = Int(match.1)
       path = String(path[..<match.range.lowerBound])
-    } else if let match = path.firstMatch(of: /#L(\d+)(?:-L?\d+)?$/) {
-      line = Int(match.1)
-      path = String(path[..<match.range.lowerBound])
+    } else if let anchor = trailingGitHubLine(path) {
+      line = anchor.line
+      path = String(anchor.prefix)
     }
     guard !path.isEmpty, path != "/", path != "~", path != "." , path != ".." else { return nil }
     return AgentFileReference(path: path, line: line)
+  }
+
+  /// True for relative paths and bare names (not absolute, `~/…`, `../…`, machine/workspace paths, or `movieBlob`)
+  /// that may live inside a subfolder or worktree when a direct root read 404s.
+  var isRelativeForFallback: Bool {
+    guard movieBlob == nil, MachinePath(path) == nil else { return false }
+    let slashed = path.replacingOccurrences(of: "\\", with: "/")
+    return !slashed.isEmpty
+      && !slashed.hasPrefix("/")
+      && !slashed.hasPrefix("~")
+      && !slashed.hasPrefix("../")
+      && slashed != ".."
+      && !Self.isWindowsAbsolute(slashed)
+      && MachinePath(slashed) == nil
+  }
+
+  var isTildePath: Bool {
+    path == "~" || path.hasPrefix("~/") || path.hasPrefix("~\\")
   }
 
   /// `Config.lock` or `Logger.log` read as member access, not files, when
@@ -188,17 +225,24 @@ nonisolated struct AgentFileReference: Equatable, Hashable, Codable, Identifiabl
     var location: String
     var relativePath: String
     var absolutePath: String
+    /// A file on a paired machine, read through the machine file route
+    /// rather than a location; `absolutePath` is its `<machine>:<path>`.
+    var machine: MachinePath? = nil
   }
 
-  func target(in directory: String?) -> Target? {
+  func target(in directory: String?, home: String? = nil) -> Target? {
     guard movieBlob == nil else { return nil }
-    if Self.isWindowsAbsolute(path) || directory.map(Self.isWindowsAbsolute) == true {
-      return windowsTarget(in: directory)
+    // A document opened from a machine resolves its relative links on that machine.
+    if let file = MachinePath(path) ?? directory.flatMap({ MachinePath($0) })?.resolving(path) {
+      return Self.machineTarget(file)
+    }
+    if Self.isWindowsAbsolute(path) || directory.map(Self.isWindowsAbsolute) == true || home.map(Self.isWindowsAbsolute) == true {
+      return windowsTarget(in: directory, home: home)
     }
     var path = self.path
     if path.hasPrefix("~/") || path == "~" {
-      guard let home = Self.home(from: directory) else { return nil }
-      path = home + path.dropFirst()
+      guard let resolvedHome = Self.home(from: directory) ?? home.flatMap({ Self.normalized($0) ?? Self.home(from: $0) }) else { return nil }
+      path = resolvedHome + path.dropFirst()
     }
     if !path.hasPrefix("/") {
       guard let directory, directory.hasPrefix("/") else { return nil }
@@ -215,8 +259,16 @@ nonisolated struct AgentFileReference: Equatable, Hashable, Codable, Identifiabl
     return Target(location: parent, relativePath: String(last), absolutePath: absolute)
   }
 
-  /// `/Users/kit`, `/home/kit`, or (on Windows) `C:/Users/kit` from a
-  /// session directory; the server's info doesn't report a home folder.
+  /// No location: the machine file route reads any path on that machine.
+  private static func machineTarget(_ file: MachinePath) -> Target? {
+    var file = file
+    if let clean = file.path.hasPrefix("/") ? normalized(file.path) : normalizedWindows(file.path) { file.path = clean }
+    guard file.parent != nil else { return nil }
+    return Target(location: "", relativePath: "", absolutePath: file.query, machine: file)
+  }
+
+  /// `/Users/kit`, `/home/kit`, `/root`, or (on Windows) `C:/Users/kit` from a
+  /// server directory; the server's `/api/info` doesn't report a home folder.
   static func home(from directory: String?) -> String? {
     guard let directory else { return nil }
     if let windows = normalizedWindows(directory) {
@@ -226,8 +278,18 @@ nonisolated struct AgentFileReference: Equatable, Hashable, Codable, Identifiabl
       return "\(parts[0])/\(parts[1])/\(parts[2])"
     }
     let parts = directory.split(separator: "/", omittingEmptySubsequences: true)
+    if parts.first == "root" { return "/root" }
+    if parts.count >= 2, parts[0] == "var", parts[1] == "root" { return "/var/root" }
     guard parts.count >= 2, ["Users", "home"].contains(parts[0]) else { return nil }
     return "/\(parts[0])/\(parts[1])"
+  }
+
+  /// Infers the server's home directory from the first directory that lies under one.
+  static func inferredHome(from directories: [String?]) -> String? {
+    for candidate in directories {
+      if let found = home(from: candidate) { return found }
+    }
+    return nil
   }
 
   // MARK: Windows servers
@@ -255,12 +317,12 @@ nonisolated struct AgentFileReference: Equatable, Hashable, Codable, Identifiabl
   /// regard to case or separator. A file inside the session reads from the
   /// session's location exactly as the server spelled it, so it never starts
   /// another location for the same folder.
-  private func windowsTarget(in directory: String?) -> Target? {
+  private func windowsTarget(in directory: String?, home: String? = nil) -> Target? {
     var path = self.path.replacingOccurrences(of: "\\", with: "/")
     let base = directory.flatMap(Self.normalizedWindows)
     if path.hasPrefix("~/") || path == "~" {
-      guard let home = Self.home(from: directory) else { return nil }
-      path = home + path.dropFirst()
+      guard let resolvedHome = Self.home(from: directory) ?? home.flatMap({ Self.normalizedWindows($0) ?? Self.home(from: $0) }) else { return nil }
+      path = resolvedHome + path.dropFirst()
     } else if path.hasPrefix("/"), let base {
       // `\tmp\a.log` is on the session's drive.
       path = String(base.prefix(2)) + path

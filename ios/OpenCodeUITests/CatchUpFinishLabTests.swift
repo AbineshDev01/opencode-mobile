@@ -9,7 +9,7 @@ final class CatchUpFinishLabTests: SessionLabUITestCase {
   /// drawer, whose Catch Up row reads All Caught Up, rests, then folds away.
   func testFinishingCatchUpClosesItAndTheRowReadsAllCaughtUp() async throws {
     continueAfterFailure = false
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     // Two plainly unread sessions: nothing waits on a request once they're read.
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 2])
@@ -57,7 +57,7 @@ final class CatchUpFinishCompareTests: SessionLabUITestCase {
   /// the All Caught Up page and its Done button), and the drawer's Catch Up
   /// row rolls 1→0, draws the check, reads All Caught Up, rests and folds.
   func testCatchUpFinish() async throws {
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     // Two plainly unread sessions: nothing waits on a request once they're read.
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 2])

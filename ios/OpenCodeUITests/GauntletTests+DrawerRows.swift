@@ -447,9 +447,12 @@ extension GauntletTests {
         let resting = row.frame
         holdForMenu(row, duration: 0.8)
         XCTAssertTrue(app.buttons[name == "pinned" ? "Unpin" : "Pin"].waitForExistence(timeout: 3), "\(name): the menu is open")
-        XCTAssertTrue(app.buttons["Delete"].exists)
+        XCTAssertTrue(app.buttons["Rename"].exists)
         XCTAssertTrue(app.buttons["Mark as Read"].exists || app.buttons["Mark as Unread"].exists)
-        XCTAssertTrue(app.buttons["Mute"].exists || app.buttons["Unmute"].exists)
+        XCTAssertTrue(app.buttons["Archive"].exists)
+        XCTAssertTrue(app.buttons["Delete"].exists)
+        XCTAssertFalse(app.buttons["Mute"].exists || app.buttons["Unmute"].exists)
+        XCTAssertFalse(app.buttons["Hide"].exists)
         // UIKit labels the menu's lifted platter Preview: here it's the row's
         // height, not a session drawn above the menu.
         let platter = app.descendants(matching: .any)["Preview"]

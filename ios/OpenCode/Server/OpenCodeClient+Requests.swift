@@ -16,6 +16,11 @@ nonisolated extension OpenCodeClient {
 
   static let locationBootTimeout: TimeInterval = 60
 
+  private struct LocatedFormsPayload: Decodable, Sendable {
+    var location: LocationPayload?
+    var data: [OpenCodeFormRequest]
+  }
+
   private static func requestLocationPendingRequests(
     _ server: OpenCodeServer,
     directory: String
@@ -26,10 +31,17 @@ nonisolated extension OpenCodeClient {
     // the default 10 s. Treat that as slow, not unreachable.
     let timeout = Self.locationBootTimeout
     async let permissions = capturedRequest(DataPayload<[OpenCodePermissionRequest]>.self, path: "/api/permission/request", query: query, timeout: timeout, server: server)
-    async let forms = capturedRequest(DataPayload<[OpenCodeFormRequest]>.self, path: "/api/form", query: query, timeout: timeout, server: server)
+    async let forms = capturedRequest(LocatedFormsPayload.self, path: "/api/form", query: query, timeout: timeout, server: server)
     switch await (permissions, forms) {
     case let (.success(permissions), .success(forms)):
-      return OpenCodePendingRequests(permissions: permissions.data, forms: forms.data)
+      let resolvedDir = forms.location?.directory ?? directory
+      let stampedForms = forms.data.map { form -> OpenCodeFormRequest in
+        guard form.isGlobal else { return form }
+        var copy = form
+        copy.locationDirectory = resolvedDir
+        return copy
+      }
+      return OpenCodePendingRequests(permissions: permissions.data, forms: stampedForms)
     case let (.failure(error), _), let (_, .failure(error)):
       throw error
     }
@@ -126,12 +138,61 @@ nonisolated extension OpenCodeClient {
       var decision: OpenCodePermissionReply
       var message: String?
     }
-    _ = try await perform(
-      path: "/api/session/\(sessionID)/permission/\(requestID)/reply",
-      method: "POST",
-      body: encodedBody(Body(decision: reply, message: message?.nonEmpty), describing: "permission response"),
-      server: server
-    )
+    let body = try encodedBody(Body(decision: reply, message: message?.nonEmpty), describing: "permission response")
+    try await settlePermission(server, sessionID: sessionID, requestID: requestID) { () throws(OpenCodeClientError) in
+      _ = try await perform(
+        path: "/api/session/\(sessionID)/permission/\(requestID)/reply",
+        method: "POST",
+        body: body,
+        server: server
+      )
+    }
+  }
+
+  /// Whether a permission request is still pending on the server: answered or
+  /// expired permissions are removed and return 404 `PermissionNotFoundError`.
+  static func requestPermissionIsPending(
+    _ server: OpenCodeServer,
+    sessionID: String,
+    requestID: String
+  ) async throws(OpenCodeClientError) -> Bool {
+    do throws(OpenCodeClientError) {
+      let _: DataPayload<OpenCodePermissionRequest> = try await request(
+        path: "/api/session/\(sessionID)/permission/\(requestID)",
+        server: server
+      )
+      return true
+    } catch {
+      if isGone(error) { return false }
+      throw error
+    }
+  }
+
+  private static func settlePermission(
+    _ server: OpenCodeServer,
+    sessionID: String,
+    requestID: String,
+    send: () async throws(OpenCodeClientError) -> Void
+  ) async throws(OpenCodeClientError) {
+    var resent = false
+    while true {
+      do throws(OpenCodeClientError) {
+        return try await send()
+      } catch {
+        if isGone(error) { throw settled(error, "No longer waiting") }
+        guard error.mayHaveReachedServer else { throw error }
+        let pending: Bool
+        do throws(OpenCodeClientError) {
+          pending = try await requestPermissionIsPending(server, sessionID: sessionID, requestID: requestID)
+        } catch {
+          throw error
+        }
+        guard pending else { throw settled(error, "No longer waiting") }
+        guard !resent else { throw error }
+        AppLog.send.notice("permission reply still pending after \(error.logSummary): resending")
+        resent = true
+      }
+    }
   }
 
   static func requestReplyForm(

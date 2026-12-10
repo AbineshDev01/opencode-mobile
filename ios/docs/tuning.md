@@ -474,7 +474,7 @@ bun scripts/motion.ts compare <before-capture-id> <after-capture-id> [--json]
 bun scripts/motion.ts report <capture-id> [--feature OC-303] [--note "…"]
 ```
 
-On-device geometry from a phone (`MotionProbe`, DEBUG or `MOTION_PROBE` Release builds;
+On-device geometry from a phone (`MotionProbe`, DEBUG builds;
 Documents/motion-probe.jsonl; to be folded into Motion X-Ray, docs/motion-tooling.md §6):
 
 ```sh

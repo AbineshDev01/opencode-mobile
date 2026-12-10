@@ -16,8 +16,10 @@ final class OnboardingPlaygroundLabTests: SessionLabUITestCase {
   }
 
   private func openPlayground() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments(appearance) + ["-voice-call-uploads", "<true/>", "-tuning-enabled", "NO"])
+    try await start(
+      mode: "markdown",
+      launchArguments: interfaceStyleArguments(appearance) + ["-voice-call-uploads", "<true/>", "-tuning-enabled", "NO"]
+    )
     try await openDrawer()
     tap(button("Settings"))
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))

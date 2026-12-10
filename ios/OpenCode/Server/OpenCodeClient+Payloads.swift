@@ -83,9 +83,12 @@ nonisolated extension OpenCodeClient {
   /// V2 `GET /api/info`: the fields every V2 server sends, and the
   /// addresses it listens on.
   struct ServerInfoPayload: Decodable, Sendable {
+    struct Paths: Decodable, Sendable { var tmp: String }
     var version: String
     var pid: Int
     var urls: [String]?
+    var hostname: String? = nil
+    var paths: Paths? = nil
 
     /// See `requestHealth`; `server.url` is the address that answered. A
     /// password, or a server with one address, needs nothing more. Without a
@@ -137,12 +140,6 @@ nonisolated extension OpenCodeClient {
         .trimmingCharacters(in: .whitespacesAndNewlines)
       deviceName = name?.isEmpty == false ? name : nil
     }
-  }
-
-  struct InfoPayload: Decodable {
-    struct Paths: Decodable { var tmp: String }
-    var urls: [String]?
-    var paths: Paths?
   }
 
   struct ProjectPayload: Decodable, Sendable {
@@ -309,10 +306,17 @@ nonisolated extension OpenCodeClient {
     var retry: RetryPayload?
     /// `idle`: how the run ended (`succeeded`, `failed`, `interrupted`).
     var outcome: String?
+    /// Decoded when an error carries `retryAfterMs` so reset time anchors to message time.
+    var time: MessageTimePayload?
+
+    struct MessageTimePayload: Decodable, Hashable, Sendable {
+      var created: Double?
+      var completed: Double?
+    }
 
     private enum CodingKeys: String, CodingKey {
       case id, type, text, description, metadata, command, shellID, status, exit, output, name
-      case content, error, files, summary, providerContext, tokens, model, previous, retry, outcome
+      case content, error, files, summary, providerContext, tokens, model, previous, retry, outcome, time
     }
 
     init(from decoder: any Decoder) throws {
@@ -327,6 +331,9 @@ nonisolated extension OpenCodeClient {
       case "assistant":
         content = try c.decodeIfPresent([ContentPartPayload].self, forKey: .content)
         error = try c.decodeIfPresent(ErrorPayload.self, forKey: .error)
+        if error?.retryAfterMs != nil {
+          time = try c.decodeIfPresent(MessageTimePayload.self, forKey: .time)
+        }
         retry = try c.decodeIfPresent(RetryPayload.self, forKey: .retry)
         tokens = try c.decodeIfPresent(TokensPayload.self, forKey: .tokens)
         model = try c.decodeIfPresent(ModelRefPayload.self, forKey: .model)
@@ -355,6 +362,9 @@ nonisolated extension OpenCodeClient {
         outcome = try c.decodeIfPresent(String.self, forKey: .outcome)
         if outcome == "failed" {
           error = try c.decodeIfPresent(ErrorPayload.self, forKey: .error)
+          if error?.retryAfterMs != nil {
+            time = try c.decodeIfPresent(MessageTimePayload.self, forKey: .time)
+          }
         }
       default:
         break
@@ -496,6 +506,7 @@ nonisolated extension OpenCodeClient {
     var type: String?
     var message: String?
     var status: Int?
+    var retryAfterMs: Int?
   }
 
   /// `Assistant.retry`: the server retries the failed step at `at` (ms).

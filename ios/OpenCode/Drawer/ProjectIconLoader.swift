@@ -43,10 +43,39 @@ actor ProjectIconLoader: CoalescedLoaderActor {
 
   nonisolated struct Record: ExpiringCacheEntry, Codable, Equatable {
     var png: Data?
+    var darkPNG: Data? = nil
     var backing: ProjectIcon.Backing?
+    var isCrispEdges: Bool? = nil
+    var crispPixelSize: Int? = nil
+    var isThemeAdaptive: Bool? = nil
+    var hasTransparentCorners: Bool? = nil
+    var edgeBackdropRGBA: UInt32? = nil
+    var darkEdgeBackdropRGBA: UInt32? = nil
     var etag: String? = nil
     var revalidates: Bool = false
     var expires: Date
+
+    static func make(
+      icon: ProjectIcon?,
+      etag: String? = nil,
+      revalidates: Bool = false,
+      expires: Date
+    ) -> Self {
+      Self(
+        png: icon?.png,
+        darkPNG: icon?.darkPNG,
+        backing: icon?.backing,
+        isCrispEdges: icon.map(\.isCrispEdges),
+        crispPixelSize: icon.map(\.crispPixelSize),
+        isThemeAdaptive: icon.map(\.isThemeAdaptive),
+        hasTransparentCorners: icon.map(\.hasTransparentCorners),
+        edgeBackdropRGBA: icon?.edgeBackdropRGBA,
+        darkEdgeBackdropRGBA: icon?.darkEdgeBackdropRGBA,
+        etag: etag,
+        revalidates: revalidates,
+        expires: expires
+      )
+    }
   }
 
   nonisolated struct Entry: ExpiringCacheEntry {
@@ -66,10 +95,11 @@ actor ProjectIconLoader: CoalescedLoaderActor {
     fetch: @escaping Fetch,
     directory: URL?,
     now: @escaping @Sendable () -> Date = Date.init,
-    isConstrained: @escaping @Sendable () -> Bool = { false }
+    isConstrained: @escaping @Sendable () -> Bool = { false },
+    notificationCenter: NotificationCenter = .default
   ) {
     self.fetch = fetch
-    self.cache = CoalescedDiskCache(directory: directory, memoryLimit: 128, now: now)
+    self.cache = CoalescedDiskCache(directory: directory, memoryLimit: 128, now: now, notificationCenter: notificationCenter)
     self.isConstrained = isConstrained
   }
 
@@ -130,7 +160,7 @@ actor ProjectIconLoader: CoalescedLoaderActor {
       let entry = Entry(icon: icon, expires: cache.now() + Self.immutableLifetime)
       cache.store(
         entry,
-        disk: Record(png: icon?.png, backing: icon?.backing, expires: entry.expires),
+        disk: .make(icon: icon, expires: entry.expires),
         key: key
       )
       return entry.result
@@ -141,7 +171,7 @@ actor ProjectIconLoader: CoalescedLoaderActor {
       let entry = Entry(icon: icon, expires: cache.now() + lifetime)
       cache.store(
         entry,
-        disk: Record(png: icon?.png, backing: icon?.backing, expires: entry.expires),
+        disk: .make(icon: icon, expires: entry.expires),
         key: key
       )
       return entry.result
@@ -181,9 +211,8 @@ actor ProjectIconLoader: CoalescedLoaderActor {
       )
       cache.store(
         entry,
-        disk: Record(
-          png: priorIcon.png,
-          backing: priorIcon.backing,
+        disk: .make(
+          icon: priorIcon,
           etag: responseETag,
           revalidates: revalidates,
           expires: entry.expires
@@ -218,9 +247,8 @@ actor ProjectIconLoader: CoalescedLoaderActor {
     )
     cache.store(
       entry,
-      disk: Record(
-        png: icon?.png,
-        backing: icon?.backing,
+      disk: .make(
+        icon: icon,
         etag: entry.etag,
         revalidates: entry.revalidates,
         expires: entry.expires
@@ -237,17 +265,28 @@ actor ProjectIconLoader: CoalescedLoaderActor {
   @concurrent
   private static func decodeDiskRecord(_ record: Record) async -> ProjectIcon? {
     guard let png = record.png else { return nil }
-    return ProjectIcon(data: png, precomputedBacking: record.backing ?? .fullBleed)
+    return ProjectIcon(
+      cachedPNG: png,
+      darkPNG: record.darkPNG,
+      backing: record.backing ?? .fullBleed,
+      isCrispEdges: record.isCrispEdges ?? false,
+      crispPixelSize: record.crispPixelSize ?? 0,
+      isThemeAdaptive: record.isThemeAdaptive ?? (record.darkPNG != nil),
+      hasTransparentCorners: record.hasTransparentCorners ?? false,
+      edgeBackdropRGBA: record.edgeBackdropRGBA,
+      darkEdgeBackdropRGBA: record.darkEdgeBackdropRGBA
+    )
   }
 
   @concurrent
   private static func decodeDataURI(_ dataURL: String) async -> ProjectIcon? {
-    ProjectIcon(dataURL: dataURL)
+    guard let data = ProjectIcon.decodeDataURL(dataURL) else { return nil }
+    return await ProjectIcon.decodeAsync(data: data)
   }
 
   @concurrent
   private static func decodeBytes(_ data: Data) async -> ProjectIcon? {
-    ProjectIcon(data: data)
+    await ProjectIcon.decodeAsync(data: data)
   }
 
   static func buildURLRequest(
@@ -273,10 +312,12 @@ actor ProjectIconLoader: CoalescedLoaderActor {
     } else if let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
-              url.host?.isEmpty == false
+              let host = url.host,
+              !host.isEmpty
     {
+      let matchesServer = server.matchesOrigin(of: url)
       resolvedURL = url
-      isServerRoute = server.matchesOrigin(of: url)
+      isServerRoute = matchesServer
     } else {
       return nil
     }
@@ -375,4 +416,8 @@ extension DependencyValues {
     get { self[ProjectIconClient.self] }
     set { self[ProjectIconClient.self] = newValue }
   }
+}
+
+extension EnvironmentValues {
+  @Entry var projectIconClient: ProjectIconClient = .liveValue
 }

@@ -543,7 +543,9 @@ struct WhatsNewTests {
       for stale in [
         "Advanced settings", "Settings → Advanced", "Settings › Advanced", "Settings → Diagnostics",
         "Settings → Change", "Phone Reports", "Voice Mode", "Messages theme", "Rendering Theme",
-        "Transcript Rhythm",
+        "Transcript Rhythm", "New Plus Menu", "Image Link Previews", "Open Links from Calls",
+        "Audio in Calls", "Call Tray", "Call Style", "UIKit Drawer",
+        "Settings › Experimental › Drawer and tap Show Welcome",
       ] {
         #expect(!text.contains(stale), "\(entry.id) names \(stale), which no longer exists")
       }
@@ -764,12 +766,10 @@ struct WhatsNewTryItTests {
       var state = AppFeature.State()
       state.home = home()
       state.home?.whatsNew.wasViewed = true
-      let reducer = WhatsNewAcrossHomes(base: Reduce<AppFeature.State, AppFeature.Action> { state, _ in
-        state.home = HomeFeature.State(server: other, snapshot: .init(projects: [], sessions: [], activeSessionIDs: []))
-        state.home?.isSettingsShown = keepsSettings
-        return .none
-      })
-      _ = reducer.reduce(into: &state, action: .task)
+      let before = state.home?.whatsNew
+      state.home = HomeFeature.State(server: other, snapshot: .init(projects: [], sessions: [], activeSessionIDs: []))
+      state.home?.isSettingsShown = keepsSettings
+      WhatsNewAcrossHomes.reconcile(before: before, into: &state, action: .task)
       return state
     }
 

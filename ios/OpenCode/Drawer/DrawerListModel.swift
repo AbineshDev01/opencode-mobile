@@ -22,6 +22,38 @@ nonisolated enum DrawerListItem: Hashable, Sendable {
   case ghost(Int)
   /// Server Flow: a switch went back on its own.
   case serverNote
+
+  nonisolated var isSession: Bool {
+    if case .session = self { return true }
+    return false
+  }
+
+  nonisolated var isGhost: Bool {
+    if case .ghost = self { return true }
+    return false
+  }
+}
+
+/// How a drawer list snapshot update transitions on screen.
+nonisolated enum DrawerListTransition: Equatable, Sendable {
+  /// Snap the snapshot in place (`animatingDifferences: false`).
+  case none
+  /// Title Leads server swap (`swapRows(from:snapshot)`).
+  case serverSwap
+  /// Server arrival or ghost-to-live cross-fade (`Motion.swap.crossDissolve`).
+  case swapCrossDissolve
+  /// Reduce Motion structural cross-fade (`Motion.reduced.crossDissolve`).
+  case reducedCrossDissolve
+  /// Smooth structural reorder, insert, or delete (`Motion.layout.animate`).
+  case animate
+}
+
+/// The structural slice of `DrawerListModel` used to pick a `DrawerListTransition`.
+nonisolated struct DrawerListStructure: Equatable, Sendable {
+  var sections: [DrawerListSection: [DrawerListItem]] = [:]
+  var serverID = ""
+  var search = ""
+  var footer: DrawerListFooter?
 }
 
 /// One session row, compared to decide which cells to reconfigure.
@@ -134,8 +166,12 @@ struct DrawerListModel: Equatable {
   var reducedMotion = false
   var style = DrawerListStyle()
 
-  static let order: [DrawerListSection] = [.top, .pinned, .recents]
+  nonisolated static let order: [DrawerListSection] = [.top, .pinned, .recents]
   static let ghostCount = 5
+
+  var transitionStructure: DrawerListStructure {
+    DrawerListStructure(sections: sections, serverID: serverID, search: search, footer: footer)
+  }
 }
 
 /// What the list needs from `HomeView` beyond Home's state: its view-local
@@ -241,7 +277,8 @@ extension DrawerListModel {
       model.serverNote = state.serverSwitchNote
     }
     let status = state.statusSnapshot()
-    let catchUpSessions = state.sessions.filter { status.needsCatchUp($0) }
+    let archiving = state.inboxSidebarStatus.archivedIDs
+    let catchUpSessions = state.sessions.filter { !archiving.contains($0.id) && status.needsCatchUp($0) }
     let catchUpCount = catchUpSessions.count
     let showsWhatsNew = state.whatsNew.showsButton
     var shortcuts = DrawerListShortcuts()
@@ -313,14 +350,14 @@ extension DrawerListModel {
         model.rows[session.id] = row(session, pinned: false)
         recentItems.append(.session(session.id))
       }
-    } else if pinned.isEmpty && (!state.search.isEmpty || state.hasConnected) && state.drawerListFooter == nil {
+    } else if pinned.isEmpty && (!state.search.isEmpty || state.hasConnected || state.snapshotLoaded) && state.drawerListFooter == nil {
       recentItems = [.empty]
     }
     if let footer = state.drawerListFooter {
       model.footer = footer
       model.pagesRead = state.sessionPages.pagesRead
       recentItems.append(.footer)
-    } else if state.search.isEmpty, state.hasConnected {
+    } else if state.search.isEmpty, state.hasConnected || state.snapshotLoaded, state.hasArchivedSessions {
       recentItems.append(.archived)
     }
     model.sections = [.top: top, .pinned: pinnedItems, .recents: recentItems]

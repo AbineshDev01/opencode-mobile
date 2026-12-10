@@ -437,14 +437,14 @@ private struct FloatingCallSurface: View {
     let grown = shaping ? geometry.cardness(of: frame) : 0
     let full = shaping ? geometry.fullness(of: frame) : 0
     // The small face hands over to the bigger field as the orb starts to grow.
-    let faceShown = 1 - smooth(0.03, 0.15, grown)
-    let bloomShown = smooth(0, 0.12, grown)
+    let faceShown = 1 - FloatingCallMath.smooth(0.03, 0.15, grown)
+    let bloomShown = FloatingCallMath.smooth(0, 0.12, grown)
     let restControls = !shaping || (motion.target == .orb && motion.progress < 0.05 && motion.landing == nil)
     let contentMounted = motion.landing == nil ? motion.progress > 0.01 || motion.target != .orb : motion.content > 0
     return ZStack(alignment: .topLeading) {
       // The sheet's backing deepens as it fills, so its text reads over anything.
       Color(.secondarySystemBackground)
-        .opacity(Double(lerp(FloatingCallStageTunables.cardFill.value, FloatingCallStageTunables.sheetFill.value, full) * grown))
+        .opacity(Double(FloatingCallMath.lerp(FloatingCallStageTunables.cardFill.value, FloatingCallStageTunables.sheetFill.value, full) * grown))
         .frame(width: max(0, frame.width), height: max(0, frame.height))
         .accessibilityHidden(true)
 
@@ -506,7 +506,7 @@ private struct FloatingCallSurface: View {
   private func landedAmount(_ frame: CGRect) -> CGFloat {
     guard motion.landsInButton, let landing = motion.landing else { return 0 }
     let distance = max(hypot(frame.midX - landing.midX, frame.midY - landing.midY), abs(frame.width - landing.width), abs(frame.height - landing.height))
-    return 1 - smooth(6, 40, distance)
+    return 1 - FloatingCallMath.smooth(6, 40, distance)
   }
 
   /// Above the bloom's centre and the room below it in its field: enough for
@@ -522,7 +522,7 @@ private struct FloatingCallSurface: View {
   private func bloomField(frame: CGRect, geometry: FloatingCallStageGeometry, grown: CGFloat, full: CGFloat, isHidden: Bool) -> some View {
     let bloom = geometry.bloom(in: frame)
     let origin = CGPoint(x: bloom.center.x - screen.width / 2, y: bloom.center.y - Self.fieldAbove)
-    let bottom = min(geometry.visible(frame).maxY, bloom.center.y + bloom.radius * lerp(4, 1.35, full))
+    let bottom = min(geometry.visible(frame).maxY, bloom.center.y + bloom.radius * FloatingCallMath.lerp(4, 1.35, full))
     let placed = LivingOrbBloom(
       center: CGPoint(x: screen.width / 2, y: Self.fieldAbove),
       radius: bloom.radius,
@@ -551,10 +551,10 @@ private struct FloatingCallSurface: View {
       : geometry.visible(frame)
     let layout = asCard ? 0 : full
     let bloom = FloatingCallStageGeometry.Bloom(
-      y: lerp(geometry.cardBloom.y, geometry.fullBloom.y, layout),
-      radius: lerp(geometry.cardBloom.radius, geometry.fullBloom.radius, layout)
+      y: FloatingCallMath.lerp(geometry.cardBloom.y, geometry.fullBloom.y, layout),
+      radius: FloatingCallMath.lerp(geometry.cardBloom.radius, geometry.fullBloom.radius, layout)
     )
-    let shown = (asCard ? smooth(0.35, 0.92, grown) : 1) * motion.content
+    let shown = (asCard ? FloatingCallMath.smooth(0.35, 0.92, grown) : 1) * motion.content
     return FloatingCallStageContent(
       store: store, size: box.size, fullness: layout, bloom: bloom, status: statusText,
       onMinimize: { store.send(.floatingStage(.minimizeTapped)) }
@@ -951,14 +951,6 @@ private struct FloatingCallSurface: View {
     guard tagText != nil else { return }
     withAnimation(Motion.microOut.animation(reduceMotion: reduceMotion)) { tagText = nil }
   }
-
-  private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
-
-  /// 0 below `low`, 1 above `high`, eased between.
-  private func smooth(_ low: CGFloat, _ high: CGFloat, _ value: CGFloat) -> CGFloat {
-    let t = min(1, max(0, (value - low) / (high - low)))
-    return t * t * (3 - 2 * t)
-  }
 }
 
 /// The tag beside the orb naming the session the call talks to.
@@ -1030,7 +1022,6 @@ struct FloatingCallDuration: View {
 
   private func text(at date: Date) -> String {
     guard let connectedAt = store.connectedAt else { return status }
-    let seconds = max(0, Int(date.timeIntervalSince(connectedAt)))
-    return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    return ClockText.minutesAndSeconds(Int(date.timeIntervalSince(connectedAt)))
   }
 }

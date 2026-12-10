@@ -31,7 +31,6 @@ extension SessionFeature {
     var pendingModel: OpenCodeModelRef?
     var queuedPicks: [String: OpenCodeModelRef]
     var context: OpenCodeContextUsage?
-    var movableWorkKey: String?
     var movedWorkKeys: Set<String>
     /// What was on screen as the reader left, for the New divider.
     var seenItemIDs: Set<String>
@@ -61,10 +60,9 @@ extension SessionFeature {
       pendingModel = state.pendingModel
       queuedPicks = state.queuedPicks
       context = state.contextUsage
-      movableWorkKey = state.movableWorkKey
       // A claim no send has acted on yet isn't a move.
       movedWorkKeys = state.movedWorkKeys.subtracting(state.autoBackgroundClaims.values)
-      if !state.readsOnView {
+      if !state.readsOnView || state.awaitsInitialViewReceipt {
         seenItemIDs = state.catchUpOpeningSeen ?? state.newMessagesBaseline ?? []
         hasUnseenItems = state.newMessages != nil || state.newMessagesUnread
       } else if let mark = state.newMessages,
@@ -91,7 +89,7 @@ extension SessionFeature {
     }
 
     func restore(into state: inout State) {
-      if let selected = state.session, session.updatedAt >= selected.updatedAt {
+      if let selected = state.session, !(session.updatedAt < selected.updatedAt) {
         if session.updatedAt > selected.updatedAt {
           state.session = session
         } else {
@@ -163,7 +161,6 @@ extension SessionFeature {
       state.syncVoiceModel()
       state.sessionSheet?.pendingModel = pendingModel
       state.contextUsage = context
-      state.movableWorkKey = movableWorkKey
       state.movedWorkKeys = movedWorkKeys
     }
   }

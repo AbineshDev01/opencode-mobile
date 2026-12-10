@@ -1,0 +1,8 @@
+[package]
+name = "rune-mermaid"
+version = "0.0.1"
+edition = "2024"
+
+[dependencies]
+rune = { package = "rune-shim", path = "../rune-shim" }
+procwatch = { path = "../procwatch-shim" }

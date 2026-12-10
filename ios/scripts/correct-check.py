@@ -52,8 +52,6 @@ PASTEBOARD_ALLOWLIST = {
 }
 
 OPEN_URL_ALLOWLIST = {
-    "OpenCode/Browser/LinkMenu.swift",  # UniversalLinksClient.liveValue implementation
-    "OpenCode/System/Notifications/SessionNotifications.swift",  # SessionNotifications system-settings redirect
     "OpenCode/Core/ActiveScene.swift",  # OpenURLEffect.activeScene: opens from the window that asked (Multiple Windows)
 }
 
@@ -103,7 +101,7 @@ SHARED_SINGLETON_ALLOWLIST = {
     ("OpenCode/Media/AgentFiles/AgentImageVisibility.swift", "static let shared = AgentImageVisibility()"),  # cross-file viewport visibility tracker (docs/architecture.md §2)
     ("OpenCode/Browser/BrowserWebViews.swift", "static let shared = BrowserWebViews()"),  # cross-file WKWebView pool coordinator (docs/architecture.md §2)
     ("OpenCode/Diagnostics/Diagnostics.swift", "static let shared: DiagnosticsRecorder = {"),  # cross-file diagnostics recorder backing (docs/architecture.md §2)
-    ("OpenCode/Composer/DictationClient.swift", "static let shared = DictationLevels()"),  # cross-file 60 Hz dictation audio meter (docs/architecture.md §2)
+    ("OpenCode/Composer/DictationLevels.swift", "static let shared = DictationLevels()"),  # cross-file 60 Hz dictation audio meter (docs/architecture.md §2)
     ("OpenCode/Drawer/DrawerPeek.swift", "static let shared = DrawerKeyboardMonitor()"),  # cross-file UIKit keyboard frame monitor (docs/architecture.md §2)
     ("OpenCode/Diagnostics/GlassMorphTrace.swift", "static let shared = ComposerExpandTrace()"),  # cross-file composer morph lab trace (docs/architecture.md §2)
     ("OpenCode/Core/HapticsClient.swift", "static let shared = LiveHaptics()"),  # cross-file UIKit feedback generator owner (docs/architecture.md §2)
@@ -349,6 +347,7 @@ def check_error_copy(rel: str, lines: list[str], errors: list[str]) -> None:
 # Private/fileprivate `static let shared` in files without a `DependencyKey`
 # (Metal fragment pipelines, CADisplayLink samplers, and DEBUG trace hooks).
 PRIVATE_SINGLETON_ALLOWLIST = {
+    ("OpenCode/Core/FieldHaptics.swift", "fileprivate static let shared = LiveFieldHaptics()"),  # Core Haptics engine behind HapticsClient.field
     ("OpenCode/App/LaunchBloom.swift", "fileprivate static let shared = LaunchBloomController()"),  # window-level launch bloom overlay controller
     ("OpenCode/Diagnostics/PerfFrameSampler.swift", "fileprivate static let shared = PerfFrameLink()"),  # CADisplayLink frame sampler
     ("OpenCode/Diagnostics/PerfFrameSampler.swift", "fileprivate static let shared = PerfLatencyLink()"),  # CADisplayLink latency sampler
@@ -368,7 +367,6 @@ PRIVATE_SINGLETON_ALLOWLIST = {
 REDUCER_SINGLETON_ALLOWLIST = {
     ("OpenCode/Tuning/TuningFeature.swift", "AnimationTimeScale.shared.reset()"),  # resets CADisplayLink slow-motion scale when tuning stops or turns off (lines 189, 234)
     ("OpenCode/Tuning/TuningFeature.swift", "let applied = AnimationTimeScale.shared.setScale(scale)"),  # applies remote tuning slow-motion scale to display-link clock (line 384)
-    ("OpenCode/Tuning/TuningFeature.swift", "let applied = AnimationTimeScale.shared.setScale(requested)"),  # applies playground command slow-motion scale to display-link clock (line 402)
 }
 
 REDUCER_ATTR_RE = re.compile(r"@Reducer\b")
@@ -907,19 +905,7 @@ SHADER_LIB_REF_RE = re.compile(
     r'\bShaderLibrary\.(?P<dot>[A-Za-z_]\w*)\b|\bShaderLibrary\s*\[\s*dynamicMember:\s*"(?P<dyn>[A-Za-z_]\w*)"\s*\]'
 )
 
-# Pre-existing unread Tunables in untouched / in-flight areas:
-# - Shared Motion vocabulary constants (`OpenCode/Core/Motion/MotionConstants.swift`), the canonical
-#   springs and fades call sites adopt as they move off literals, so some have no reader yet
-#   (docs/motion.md §4).
-# - In-flight photo study (`ComposerMorph.swift`).
-UNUSED_TUNABLE_ALLOWLIST: set[tuple[str, str]] = {
-    # Shared Motion vocabulary (docs/motion.md §4)
-    ("OpenCode/Core/Motion/MotionConstants.swift", "motion.geometry.blurSheet"),
-    ("OpenCode/Core/Motion/MotionConstants.swift", "motion.geometry.blurBackdrop"),
-    ("OpenCode/Core/Motion/MotionConstants.swift", "motion.geometry.panelRise"),
-    # In-flight photo study (OC-425)
-    ("OpenCode/Composer/ComposerMorph.swift", "composer.morph.photoScrollExpand"),
-}
+UNUSED_TUNABLE_ALLOWLIST: set[tuple[str, str]] = set()
 
 UNUSED_SHADER_ALLOWLIST: set[tuple[str, str]] = set()
 
@@ -1860,7 +1846,7 @@ def main() -> int:
     if (ROOT / "docs/code-health/passes").exists():
         errors.append(
             "docs/code-health/passes:1: [code-health] Pass records live on the code-health branch, not main: "
-            "`bun scripts/code-health.ts import <this branch>`, then delete the folder (docs/code-health.md)."
+            "record passes with `bun scripts/code-health.ts record` and delete this folder (docs/code-health.md)."
         )
     ratchets = load_ratchets()
     seen: set[str] = set()

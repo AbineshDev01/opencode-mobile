@@ -22,6 +22,8 @@ class DirectionalPanGestureRecognizer: UIPanGestureRecognizer {
   private var initialLocation: CGPoint?
   private var touchDownTime: TimeInterval?
   private var hasChosenHorizontal = false
+  /// True once the recognizer has chosen a horizontal drawer pan or is actively panning.
+  var isEngaged: Bool { hasChosenHorizontal || state == .began || state == .changed }
   /// This drag reveals the drawer rows' times rather than moving the card.
   var isRevealingTimes: Bool { revealsTimes }
   private var revealsTimes = false

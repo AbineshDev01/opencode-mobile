@@ -97,6 +97,7 @@ extension SessionView {
                 }
                 DraftProjectList(
                   identity: store.taskIdentity,
+                  server: store.server,
                   projects: store.recentProjects,
                   chosen: store.draftProject,
                   isComposing: isComposingDraft,
@@ -275,6 +276,9 @@ extension SessionView {
     if !store.pendingAttachments.isEmpty {
       SentImageFlight.probe("send flies=\(flies) uploading=\(store.isUploadingFiles) attachments=\(store.pendingAttachments.count)")
     }
+    // End any open inline keyboard dictation or IME session while the draft
+    // text still has its valid pre-clear length (#186).
+    (scrollEdgeBridge.sendTransition.input as? ImagePasteTextView)?.finishInputSessionForProgrammaticSend(keepingFocus: true)
     // The list lands it: on its bubble, its dim steering row, or the pill.
     let generation = store.sendGeneration
     #if DEBUG
@@ -294,6 +298,21 @@ extension SessionView {
     }
     // Nothing went (a failed upload): the snapshot mustn't linger.
     if flies, store.sendGeneration == generation { scrollEdgeBridge.sendTransition.cancelPrepared() }
+  }
+
+  /// Dictation finishes asynchronously (`stopped` → `deferredSendReady`), so
+  /// snapshots are built when the row lands rather than held over the window
+  /// during finalization. Record unfolded thumbnail rects now so inline
+  /// dictation sends lift straight from their slots; folded sends fall back to
+  /// `composerFrame`.
+  func sendDictation(_ delivery: OpenCodeDelivery = .steer) {
+    if delivery != .queue, store.dictationHold == nil, !store.isUploadingFiles,
+       let composer = scrollEdgeBridge.composerFrame {
+      scrollEdgeBridge.sendTransition.images.rememberSources(store.pendingAttachments, relativeTo: composer)
+    } else {
+      scrollEdgeBridge.sendTransition.images.clearRememberedSources()
+    }
+    store.send(delivery == .queue ? .dictationQueueTapped : .dictationSendTapped)
   }
 
   /// Mid-run sends steer at the next step unless explicitly queued from the menu.
@@ -850,6 +869,8 @@ extension SessionView {
                   onCommandReturn: {
                     guard !recording else { return }
                     if store.isAnsweringRequest {
+                      (scrollEdgeBridge.sendTransition.input as? ImagePasteTextView)?
+                        .finishInputSessionForProgrammaticSend(keepingFocus: true)
                       store.send(.commandReturnTapped, animation: requestMotion)
                     } else if !imageImporter.isLoading {
                       sendMessage(.commandReturnTapped)
@@ -889,8 +910,14 @@ extension SessionView {
             // appended "\n" is the return key (pastes never match this shape).
             guard store.returnKeySends,
                   store.nonSendNewlineDraft != new,
-                  new == old + "\n" else { return }
-            if store.isAnsweringRequest { store.send(.returnKeyTapped, animation: requestMotion) } else { sendMessage(.returnKeyTapped) }
+                  ImagePasteTextView.isSingleAppendedNewline(new, after: old) else { return }
+            if store.isAnsweringRequest {
+              (scrollEdgeBridge.sendTransition.input as? ImagePasteTextView)?
+                .finishInputSessionForProgrammaticSend(keepingFocus: true)
+              store.send(.returnKeyTapped, animation: requestMotion)
+            } else {
+              sendMessage(.returnKeyTapped)
+            }
           })
 
           // While dictating, + stays as the recording's ×. Answering, the
@@ -952,7 +979,7 @@ extension SessionView {
               ),
               // The words land in the draft; the keyboard stays as it was.
               onStop: { store.send(.dictationInsertTapped) },
-              onSend: { store.send($0 == .queue ? .dictationQueueTapped : .dictationSendTapped) }
+              onSend: { sendDictation($0) }
             )
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(dictationRowSpace)) } action: { dictationBarFrame = $0 }
             #if DEBUG
@@ -1080,15 +1107,13 @@ extension SessionView {
       importPickedFiles(urls)
     }
     .fullScreenCover(isPresented: $showsAttachmentCamera) {
-      AttachmentCameraView(
-        onCapture: { data in
+      FullScreenAttachmentCameraCover(
+        onCapture: { data, container in
           showsAttachmentCamera = false
-          startImageImport([.data(data)], onAdded: focusComposer)
+          captureCameraPhoto(data, in: container)
         },
         onBack: { showsAttachmentCamera = false }
       )
-      .background(Color.black, ignoresSafeAreaEdges: .all)
-      .environment(\.colorScheme, .dark)
     }
   }
 }
@@ -1116,6 +1141,28 @@ struct ComposerFieldScope<Content: View>: View {
   var body: some View {
     let _ = store.draft
     content()
+  }
+}
+
+/// Captures the full-screen viewfinder's global bounds without consuming safe
+/// areas so `captureCameraPhoto(_:in:)` can fly the photo down into the composer.
+private struct FullScreenAttachmentCameraCover: View {
+  let onCapture: (Data, CGRect) -> Void
+  let onBack: () -> Void
+  @State private var containerFrame: CGRect = .zero
+
+  var body: some View {
+    AttachmentCameraView(
+      onCapture: { data in onCapture(data, containerFrame) },
+      onBack: onBack
+    )
+    .background {
+      Color.clear
+        .ignoresSafeArea()
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { containerFrame = $0 }
+    }
+    .background(Color.black, ignoresSafeAreaEdges: .all)
+    .environment(\.colorScheme, .dark)
   }
 }
 

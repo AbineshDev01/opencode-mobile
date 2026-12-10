@@ -28,15 +28,7 @@ nonisolated struct LibraryPhoto: Hashable, Identifiable, Sendable {
   var formattedDuration: String? { videoDuration.map(Self.formatDuration) }
 
   static func formatDuration(_ seconds: TimeInterval) -> String {
-    guard seconds.isFinite else { return "0:00" }
-    let total = max(0, Int(seconds.rounded()))
-    let hours = total / 3600
-    let minutes = (total % 3600) / 60
-    let secs = total % 60
-    if hours > 0 {
-      return String(format: "%d:%02d:%02d", hours, minutes, secs)
-    }
-    return String(format: "%d:%02d", minutes, secs)
+    ClockText.duration(seconds)
   }
 }
 
@@ -157,7 +149,7 @@ nonisolated private final class LivePhotoLibrary: @unchecked Sendable {
 
   private let manager: LazyPhotoManager<PHCachingImageManager>
   private let cache: PhotoCacheGate<PHAsset>
-  private let memoryObserver = Mutex<NSObjectProtocol?>(nil)
+  private let memoryWarning = MemoryWarningObserver()
 
   init(makeManager: @escaping @Sendable () -> PHCachingImageManager) {
     let manager = LazyPhotoManager(makeManager)
@@ -181,38 +173,14 @@ nonisolated private final class LivePhotoLibrary: @unchecked Sendable {
     )
   }
 
-  deinit {
-    if let observer = memoryObserver.withLock({ $0 }) {
-      NotificationCenter.default.removeObserver(observer)
-    }
-  }
-
-  private func installMemoryObserverIfNeeded() {
-    memoryObserver.withLock { observer in
-      guard observer == nil else { return }
-      observer = NotificationCenter.default.addObserver(
-        forName: UIApplication.didReceiveMemoryWarningNotification,
-        object: nil,
-        queue: nil
-      ) { [weak self] _ in
-        self?.stopCaching()
-      }
-    }
-  }
-
   func beginFetch() -> UInt64 {
-    installMemoryObserverIfNeeded()
+    memoryWarning.startIfNeeded { [weak self] in self?.stopCaching() }
     return cache.currentGeneration()
   }
 
   func stopCaching() {
     cache.stopCaching()
-    if let observer = memoryObserver.withLock({ current -> NSObjectProtocol? in
-      defer { current = nil }
-      return current
-    }) {
-      NotificationCenter.default.removeObserver(observer)
-    }
+    memoryWarning.stop()
   }
 
   @concurrent func fetchRecent(limit: Int, scale: CGFloat, expectedGeneration: UInt64) async -> [LibraryPhoto] {

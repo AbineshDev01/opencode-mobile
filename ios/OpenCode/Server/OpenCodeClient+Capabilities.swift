@@ -243,7 +243,7 @@ nonisolated extension OpenCodeClient {
     } catch let error as OpenCodeClientError {
       throw error
     } catch {
-      throw OpenCodeClientError(message: error.localizedDescription)
+      throw OpenCodeClientError(message: "Couldn’t load server capabilities")
     }
   }
 

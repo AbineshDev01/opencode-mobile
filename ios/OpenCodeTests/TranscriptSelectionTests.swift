@@ -426,11 +426,11 @@ struct TranscriptSelectionTests {
 
     // At the end, the reader browses while text is selected, so arriving
     // text can't move it; letting go follows the end again.
-    #expect(controller.behavior.mode == .browsing)
+    #expect(controller.visit.behavior.mode == .browsing)
     selection.clearSelection()
-    #expect(controller.behavior.mode == .following)
+    #expect(controller.visit.behavior.mode == .following)
     selection.select(kept)
-    #expect(controller.behavior.mode == .browsing)
+    #expect(controller.visit.behavior.mode == .browsing)
     // A list coasting on its own isn't a touch on the text.
     #expect(!controller.isListCoasting)
     controller.borrowedDrag.phase = .coasting(velocity: 800, offset: 0)

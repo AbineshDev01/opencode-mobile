@@ -201,8 +201,8 @@ extension SessionFeature {
          .projectButtonTapped, .projectPicked,
          .draftProjectTapped, .starterPromptTapped, .familyPicked, .subagentTapped, .familyRefreshRequested, .familyResponse, .sessionSnapshotUpdated,
          .familyRunStateChanged, .activeSessionsRead, .familySessionRenamed, .familySessionDeleted, .shellsResponse,
-         .shellStarted, .shellEnded, .jobsResponse, .jobUpdated, .stopScriptTapped, .stopSubagentTapped, .stopFinished, .shellOutputTapped, .shellOutput, .backgroundHintElapsed,
-         .moveToBackgroundTapped, .moveToBackgroundFinished, .autoBackgroundClaimLapsed, .composerAttachments,
+         .shellStarted, .shellEnded, .jobsResponse, .jobUpdated, .stopScriptTapped, .stopSubagentTapped, .stopFinished, .shellOutputTapped, .shellOutput,
+         .moveToBackgroundFinished, .autoBackgroundClaimLapsed, .composerAttachments,
          .failedSendRetryTapped, .failedSendEditTapped, .failedSendDeleteTapped,
          .failedSendMoveTapped, .missingFolderMoved, .missingFolderMoveFailed, .sessionMoved,
          .runErrorActionTapped, .lastMessageUndone, .revertToHereTapped,
@@ -292,6 +292,7 @@ extension SessionFeature {
   /// the user typed. Return's newline alone is a send, not a new answer.
   private func draftEdited(_ state: inout State) -> Effect<Action> {
     if !state.isOnlyReturn(state.draft) { state.applyBarEdit() }
+    if state.dictationError != nil { state.dictationError = nil }
     state.clearEditedUndoDraft()
     return .merge(
       stopDictation(&state),

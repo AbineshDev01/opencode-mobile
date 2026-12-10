@@ -262,4 +262,10 @@ struct OpenCodeEventDecodingTests {
     #expect(!OpenCodeLiveContentEvent.reasoningEnded(messageID: "m", ordinal: 0).isDurableBoundary)
     #expect(OpenCodeLiveContentEvent.textEnded(messageID: "m", ordinal: 0, text: "hello").isDurableBoundary)
   }
+
+  @Test func globalFormCreatedEmitsAttentionChangedWithoutGlobalSessionID() throws {
+    let decoder = JSONDecoder()
+    let frame = Data(#"{"type":"form.created","data":{"sessionID":"global","form":{"id":"frm_mcp","sessionID":"global"}}}"#.utf8)
+    #expect(try OpenCodeClient.decodeStreamFrame(frame, decoder: decoder) == .attentionChanged(askedSessionID: nil))
+  }
 }

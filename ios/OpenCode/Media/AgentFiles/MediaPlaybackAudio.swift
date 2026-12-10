@@ -1,4 +1,5 @@
 import AVFoundation
+import Dependencies
 
 /// File playback's OS operations, injectable without opening audio hardware.
 nonisolated struct MediaPlaybackAudio: Sendable {
@@ -8,6 +9,7 @@ nonisolated struct MediaPlaybackAudio: Sendable {
   /// Where activation and release run, in order. Both can block for a
   /// while, so the live one is never the main thread.
   var perform: @Sendable (@escaping @Sendable () -> Void) -> Void = { $0() }
+  var play: @MainActor @Sendable (AVPlayer) -> Void = { $0.play() }
 
   private static let queue = DispatchQueue(label: "ai.opencode.media-audio", qos: .userInitiated)
 
@@ -20,6 +22,24 @@ nonisolated struct MediaPlaybackAudio: Sendable {
       try session.setActive(true)
     },
     deactivate: { try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) },
-    perform: { queue.async(execute: $0) }
+    perform: { queue.async(execute: $0) },
+    play: { $0.play() }
   )
+}
+
+nonisolated extension MediaPlaybackAudio: DependencyKey {
+  static let liveValue = Self.live
+  static let testValue = Self(
+    activate: { _ in },
+    deactivate: {},
+    perform: { $0() },
+    play: { _ in }
+  )
+}
+
+nonisolated extension DependencyValues {
+  var mediaPlaybackAudio: MediaPlaybackAudio {
+    get { self[MediaPlaybackAudio.self] }
+    set { self[MediaPlaybackAudio.self] = newValue }
+  }
 }

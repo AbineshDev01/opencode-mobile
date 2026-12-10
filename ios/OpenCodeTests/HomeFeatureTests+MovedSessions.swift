@@ -49,7 +49,6 @@ extension HomeFeatureTests {
     store.exhaustivity = .off(showSkippedAssertions: false)
 
     await store.send(.sessionTapped(session.id))
-    await store.receive(.sessionNavigationReady(session.id))
     await store.send(.sessionDetail(.presented(.delegate(.openSubagent(child)))))
     #expect(store.state.sessionDetail?.missingFolderMoveTarget == Self.repo)
     #expect(store.state.subagentStack.last?.missingFolderMoveTarget == Self.repo)

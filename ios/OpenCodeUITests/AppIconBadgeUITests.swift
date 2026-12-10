@@ -14,7 +14,7 @@ final class AppIconBadgeUITests: SessionLabUITestCase {
   }
 
   func testTheIconCountsWhatCatchUpHolds() async throws {
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     try await otherSession("add")
     try await otherSession("input")

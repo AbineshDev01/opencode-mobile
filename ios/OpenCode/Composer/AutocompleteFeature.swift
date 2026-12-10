@@ -17,8 +17,6 @@ nonisolated struct ComposerAutocompleteState: Equatable, Sendable {
   var loadedCommandsDirectoryKey: String?
   var loadingCatalogDirectoryKey: String?
   var loadingCommandsDirectoryKey: String?
-  var isLoadingCatalog = false
-  var isLoadingCommands = false
   var isSearchingFiles = false
   var fileSearchGeneration = 0
   var lastFileSearchQuery: String?
@@ -41,7 +39,6 @@ nonisolated struct ComposerAutocompleteState: Equatable, Sendable {
   /// Bumped when a row is chosen so the motion controller launches its chip flight.
   var chooseGeneration = 0
   var lastChosenChip: ComposerAutocompleteChip?
-  var lastChosenRowID: String?
 
   var isOpen: Bool {
     activeTrigger != nil && !rows.isEmpty
@@ -145,15 +142,13 @@ nonisolated struct ComposerAutocompleteState: Equatable, Sendable {
   }
 
   mutating func finishCatalogLoading(for directoryKey: String) {
-    if loadingCatalogDirectoryKey == nil || loadingCatalogDirectoryKey == directoryKey {
-      isLoadingCatalog = false
+    if loadingCatalogDirectoryKey == directoryKey {
       loadingCatalogDirectoryKey = nil
     }
   }
 
   mutating func finishCommandsLoading(for directoryKey: String) {
-    if loadingCommandsDirectoryKey == nil || loadingCommandsDirectoryKey == directoryKey {
-      isLoadingCommands = false
+    if loadingCommandsDirectoryKey == directoryKey {
       loadingCommandsDirectoryKey = nil
     }
   }
@@ -165,7 +160,6 @@ nonisolated struct ComposerAutocompleteState: Equatable, Sendable {
     caretDraftUTF16Length = nil
     chips = []
     lastChosenChip = nil
-    lastChosenRowID = nil
   }
 }
 
@@ -226,6 +220,7 @@ enum ComposerAutocompleteReducer {
     directory ?? ""
   }
 
+  @inline(never)
   static func draftChanged<
     CancelCatalog: Hashable & Sendable,
     CancelCommands: Hashable & Sendable,
@@ -314,8 +309,7 @@ enum ComposerAutocompleteReducer {
       }
 
       if state.autocomplete.loadedCatalogDirectoryKey != dirKey,
-         !state.autocomplete.isLoadingCatalog || state.autocomplete.loadingCatalogDirectoryKey != dirKey {
-        state.autocomplete.isLoadingCatalog = true
+         state.autocomplete.loadingCatalogDirectoryKey != dirKey {
         state.autocomplete.loadingCatalogDirectoryKey = dirKey
         effects.append(
           .run { send in
@@ -384,8 +378,7 @@ enum ComposerAutocompleteReducer {
         effects.append(.cancel(id: cancelSessionsID))
       }
       if state.autocomplete.loadedCommandsDirectoryKey != dirKey,
-         !state.autocomplete.isLoadingCommands || state.autocomplete.loadingCommandsDirectoryKey != dirKey {
-        state.autocomplete.isLoadingCommands = true
+         state.autocomplete.loadingCommandsDirectoryKey != dirKey {
         state.autocomplete.loadingCommandsDirectoryKey = dirKey
         effects.append(
           .run { send in
@@ -602,27 +595,38 @@ enum ComposerAutocompleteReducer {
       )
 
     case let .commandFinished(result):
-      switch result {
-      case let .success(sessionID):
-        if state.session != nil { state.pendingModel = nil }
-        let server = state.server
-        return .merge(
-          .send(.refreshRequested(.open)),
-          .run { send in
-            do { try await client.waitForIdle(server, sessionID) } catch { return }
-            guard !Task.isCancelled else { return }
-            await send(.replyCompleted(sessionID: sessionID))
-          }
-          .cancellable(id: cancelCommandWaitID, cancelInFlight: true)
-        )
-      case let .failure(failure):
-        state.isAwaitingReply = false
-        state.keepAsDraft(failure.draft)
-        state.dictationError = failure.error.message
-        haptics.play(.error)
-        AppLog.send.error("command failed: \(failure.error.logSummary)")
-        return .none
-      }
+      return finishCommand(result, in: &state, client: client, haptics: haptics, cancelCommandWaitID: cancelCommandWaitID)
+    }
+  }
+
+  @inline(never)
+  private static func finishCommand<CancelCommandWait: Hashable & Sendable>(
+    _ result: Result<String, ComposerCommandFailure>,
+    in state: inout SessionFeature.State,
+    client: OpenCodeClient,
+    haptics: HapticsClient,
+    cancelCommandWaitID: CancelCommandWait
+  ) -> Effect<SessionFeature.Action> {
+    switch result {
+    case let .success(sessionID):
+      if state.session != nil { state.pendingModel = nil }
+      let server = state.server
+      return .merge(
+        .send(.refreshRequested(.open)),
+        .run { send in
+          do { try await client.waitForIdle(server, sessionID) } catch { return }
+          guard !Task.isCancelled else { return }
+          await send(.replyCompleted(sessionID: sessionID))
+        }
+        .cancellable(id: cancelCommandWaitID, cancelInFlight: true)
+      )
+    case let .failure(failure):
+      state.isAwaitingReply = false
+      state.keepAsDraft(failure.draft)
+      state.dictationError = failure.error.message
+      haptics.play(.error)
+      AppLog.send.error("command failed: \(failure.error.logSummary)")
+      return .none
     }
   }
 
@@ -656,7 +660,6 @@ enum ComposerAutocompleteReducer {
     state.autocomplete.chips.append(chip)
     state.autocomplete.chooseGeneration += 1
     state.autocomplete.lastChosenChip = chip
-    state.autocomplete.lastChosenRowID = item.id
 
     let wasSearching = state.autocomplete.isSearchingFiles
     let wasSearchingSessions = state.autocomplete.sessionSearch != nil

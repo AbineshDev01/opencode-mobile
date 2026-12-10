@@ -64,6 +64,7 @@ struct ProjectHeaderSubtitle: View {
 /// cross-fades.
 struct DraftProjectList: View {
   var identity: SessionFeature.State.TaskIdentity
+  var server: OpenCodeServer
   var projects: [OpenCodeProject]
   /// The draft's project; a listed one at its folder counts as it.
   var chosen: OpenCodeProject?
@@ -90,7 +91,9 @@ struct DraftProjectList: View {
         if !(reducedMotion && isComposing) || index == kept {
           ZStack {
             Button { isComposing ? onAll() : onPick(project) } label: {
-              row(title: project.name, systemImage: isChosen ? "folder.fill" : "folder", chosen: isChosen)
+              row(title: project.name, chosen: isChosen) {
+                ProjectIconTile(project: project, server: server, side: 20, muted: !isChosen)
+              }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(project.name)
@@ -107,9 +110,12 @@ struct DraftProjectList: View {
         Button(action: onAll) {
           row(
             title: projects.isEmpty ? "Choose Folder…" : "All Projects",
-            systemImage: projects.isEmpty ? "folder.badge.plus" : "magnifyingglass",
             chosen: false
-          )
+          ) {
+            Image(systemName: projects.isEmpty ? "folder.badge.plus" : "magnifyingglass")
+              .font(.body)
+              .foregroundStyle(.secondary)
+          }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("draft-projects-all")
@@ -141,11 +147,9 @@ struct DraftProjectList: View {
     return project.id == chosen.id || project.directory == chosen.directory
   }
 
-  private func row(title: String, systemImage: String, chosen: Bool) -> some View {
+  private func row<Leading: View>(title: String, chosen: Bool, @ViewBuilder leading: () -> Leading) -> some View {
     HStack(spacing: 12) {
-      Image(systemName: systemImage)
-        .font(.body)
-        .foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+      leading()
         .frame(width: iconWidth)
         .accessibilityHidden(true)
       Text(title)
@@ -278,6 +282,7 @@ struct ProjectPickerSheet: View {
             store.send(.projectPicked(project))
           } label: {
             HStack(spacing: ProjectPickerTunables.rowInset.value) {
+              ProjectIconTile(project: project, server: store.server, side: 24)
               VStack(alignment: .leading, spacing: ProjectPickerTunables.pathGap.value) {
                 Text(project.name)
                   .font(.body)

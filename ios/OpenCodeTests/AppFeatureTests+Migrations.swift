@@ -36,6 +36,31 @@ extension AppFeatureTests {
     #expect(keychain.data(for: "console-account") == Data(#"{"accessToken":"again"}"#.utf8))
   }
 
+  /// A server a TestFlight build from before the update paired (v0.542–v0.547
+  /// wrote exactly this JSON, its pairing token as the password) restores
+  /// signed in, and its requests carry the same Basic credentials.
+  @Test
+  func aServerPairedByAnEarlierBuildStaysSignedIn() async throws {
+    let fixture = WireFixture { _ in .json(status: 200, body: #"{"data":{"ses_1":{"type":"busy"}}}"#) }
+    defer { fixture.close() }
+    let token = "1796621128.q3Jv0ZbP7m1fYx6c8yKXq4yB2r0w5c1t9sYvQm2oLhE"
+    let saved = #"{"url":"https:\/\/\#(fixture.host)","username":"opencode","password":"\#(token)","alternateURLs":["http:\/\/192.168.1.20:4096"],"name":"Studio","headers":[]}"#
+    let keychain = KeychainStorage.inMemory()
+    keychain.set(Data(saved.utf8), for: "saved-server")
+    keychain.set(Data("[\(saved)]".utf8), for: "saved-servers")
+
+    let state = withDependencies { $0.keychainStorage = keychain } operation: { AppFeature.State() }
+    let server = try #require(state.home?.server)
+    #expect(state.savedServers == [server])
+    #expect(server.password == token)
+    #expect(server.name == "Studio")
+
+    #expect(try await OpenCodeClient.requestIsSessionActive(server, sessionID: "ses_1"))
+    let request = try #require(fixture.requests.first)
+    #expect(request.route == "GET /api/session/active")
+    #expect(request.headers["Authorization"] == "Basic " + Data("opencode:\(token)".utf8).base64EncodedString())
+  }
+
   /// The voice orb is Wisp's alone: a saved orb style is dropped at launch.
   @Test
   func aSavedOrbStyleIsDropped() async {

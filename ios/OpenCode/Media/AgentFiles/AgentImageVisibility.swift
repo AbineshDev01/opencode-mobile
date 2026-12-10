@@ -155,6 +155,8 @@ final class AgentImageVisibility {
 /// it does. Held in `@State`, never observed.
 @MainActor
 final class AgentImageRowAnchor {
+  // Explicit and nonisolated (swiftlang/swift#88036; see `ConnectionMonitor`).
+  nonisolated deinit {}
   fileprivate weak var view: UIView?
 
   func revised() {

@@ -281,8 +281,9 @@ nonisolated enum TranscriptEntry: Identifiable, Equatable, Sendable {
   }
 
   /// Finds the list entry that contains a raw transcript item ID.
+  /// Searches from the tail because sent and streaming rows sit at the end.
   static func entryID(containing itemID: String, in entries: [TranscriptEntry]) -> String? {
-    entries.first { $0.itemIDs.contains(itemID) }?.id
+    entries.last { $0.itemIDs.contains(itemID) }?.id
   }
 }
 

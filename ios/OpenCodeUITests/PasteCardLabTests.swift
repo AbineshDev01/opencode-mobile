@@ -20,7 +20,7 @@ final class PasteCardLabTests: SessionLabUITestCase {
 
   private func startLab(pasteboard: String, appearance: String) async throws {
     try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "markdown",
       launchArguments: interfaceStyleArguments(appearance) + ["-lab-pasteboard-text", pasteboard]
     )
     // The reply waits (past a slow run), so nothing streams under the checks.
@@ -266,8 +266,6 @@ final class PasteCardLabTests: SessionLabUITestCase {
     firstEnv["OPENCODE_LAB_RESET_COMPOSER_PERSISTENCE"] = "1"
     try await start(
       mode: "markdown",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
       launchArguments: interfaceStyleArguments("dark") + ["-lab-pasteboard-image"],
       environment: firstEnv
     )

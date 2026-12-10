@@ -35,8 +35,10 @@ final class ImagePreviewLabTests: SessionLabUITestCase {
   }
 
   private func startLab(_ appearance: String?, launchArguments: [String] = []) async throws {
-    try await start(mode: "images", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: (appearance.map(interfaceStyleArguments) ?? []) + launchArguments)
+    try await start(
+      mode: "images",
+      launchArguments: (appearance.map(interfaceStyleArguments) ?? []) + launchArguments
+    )
     XCTAssertTrue(text(containing: "The palette notes").waitForExistence(timeout: 10))
   }
 
@@ -242,8 +244,10 @@ final class ImagePreviewLabTests: SessionLabUITestCase {
   func testAnImageNamedLaterJoinsBelowWithoutMovingTheFirst() async throws {
     // The roof is held for 2 s here, past the list's idle repaint (400 ms,
     // which reloads the cell), so the deadline waits longer too.
-    try await start(mode: "images", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments("dark") + ["-lab-image-shape-deadline-ms", "4000"])
+    try await start(
+      mode: "images",
+      launchArguments: interfaceStyleArguments("dark") + ["-lab-image-shape-deadline-ms", "4000"]
+    )
     XCTAssertTrue(text(containing: "The palette notes").waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/files", body: ["latencyMs": 180])
     _ = try await fixture(path: "/lab/image-reply", body: ["partial": true])
@@ -303,8 +307,7 @@ final class ImagePreviewLabTests: SessionLabUITestCase {
   /// frame, none over another, every one painted; light and dark stills.
   func testBentoStills() async throws {
     for appearance in ["light", "dark"] {
-      try await start(mode: "images-bento", expectsReview: false, sessionTitle: "Session rendering lab",
-                      launchArguments: interfaceStyleArguments(appearance))
+      try await start(mode: "images-bento", launchArguments: interfaceStyleArguments(appearance))
       XCTAssertTrue(text(containing: "Here are all 6").waitForExistence(timeout: 10))
       // From the end up: each bento brought on screen in turn.
       for count in [6, 4, 3, 2, 1] {
@@ -342,8 +345,10 @@ final class ImagePreviewLabTests: SessionLabUITestCase {
   /// Under Reduce Motion a new bento doesn't grow: its tiles come up
   /// together at their final frames and stay there while their pixels fade in.
   func testReduceMotionLandsABentoAtItsSize() async throws {
-    try await start(mode: "images-bento", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments("dark") + ["-lab-reduce-motion", "YES"])
+    try await start(
+      mode: "images-bento",
+      launchArguments: interfaceStyleArguments("dark") + ["-lab-reduce-motion", "YES"]
+    )
     XCTAssertTrue(text(containing: "Here are all 6").waitForExistence(timeout: 10))
     try await Task.sleep(for: .seconds(2))
     _ = try await fixture(path: "/lab/files", body: ["latencyMs": 180])
@@ -386,7 +391,7 @@ final class ImagePreviewLabTests: SessionLabUITestCase {
   /// 250 KB/s), each opening its row while the reader follows.
   func testCompareImageBento() async throws {
     guard LabCompare.isRecording else { throw XCTSkip("Recorded by scripts/lab-compare.sh") }
-    try await start(mode: "images-bento", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "images-bento")
     XCTAssertTrue(text(containing: "Here are all 6").waitForExistence(timeout: 10))
     try await Task.sleep(for: .seconds(3))
     for (latency, rate, count) in [(20, 0, 4), (350, 250_000, 3)] {

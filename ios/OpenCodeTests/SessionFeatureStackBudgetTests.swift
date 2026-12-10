@@ -10,6 +10,7 @@ import Testing
 /// called the next, a history page stacked all of them and overflowed the
 /// phone (Debug build 582a95488, crash on send).
 @MainActor
+@Suite(.serialized)
 struct SessionFeatureStackBudgetTests {
   /// Debug simulator: 582 KB with nested helpers, 187 KB run one by one.
   static let budget = 300 * 1024
@@ -36,7 +37,7 @@ struct SessionFeatureStackBudgetTests {
 
 /// Paints the unused stack below the caller, runs `body`, and reports how far
 /// down it wrote.
-enum StackHighWater {
+nonisolated enum StackHighWater {
   private static let paint: UInt8 = 0xA5
   private static let depth = 768 * 1024
   /// Room for this function's own calls while it paints and scans.

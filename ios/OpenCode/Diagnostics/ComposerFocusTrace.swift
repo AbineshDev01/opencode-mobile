@@ -67,7 +67,6 @@ final class ComposerFocusTrace {
   private var link: CADisplayLink?
   private var window = LabTraceWindow(identifier: "composer-focus-trace", label: "Composer morph trace")
   private var marker: UIView?
-  private var observers: [String] = []
 
   func attach(_ view: UIView, role: Role) {
     guard Self.isEnabled else { return }
@@ -84,17 +83,8 @@ final class ComposerFocusTrace {
   private func start(in appWindow: UIWindow) {
     window.install(in: appWindow, initialValue: "")
     installKeyboardMarker(in: appWindow)
-    for name in Self.segments + ["dump"] {
-      let full = "ai.opencode.lab.focus.\(name)"
-      CFNotificationCenterAddObserver(
-        CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
-        { _, _, cfName, _, _ in
-          guard let raw = cfName?.rawValue as String? else { return }
-          let segment = String(raw.dropFirst("ai.opencode.lab.focus.".count))
-          Task { @MainActor in ComposerFocusTrace.shared.mark(segment) }
-        },
-        full as CFString, nil, .deliverImmediately
-      )
+    LabDarwinNotifications.observe((Self.segments + ["dump"]).map { "ai.opencode.lab.focus." + $0 }) { raw in
+      ComposerFocusTrace.shared.mark(String(raw.dropFirst("ai.opencode.lab.focus.".count)))
     }
     started = CACurrentMediaTime()
     link = DisplayLinkTarget.link(

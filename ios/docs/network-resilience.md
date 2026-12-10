@@ -257,44 +257,15 @@ A model picked since the last send is applied just before the prompt and
 rides the same schedule (a refused one fails the send). The steer's
 background move is still sent once; its failure never fails the send.
 
-### OC-306: ATS rejected an already-working HTTP origin
+### ATS rejections on a working HTTP origin
 
-TestFlight 341 on an iPhone19,3 running iOS 27.0.1 recorded an immediate
-failed send, then a successful manual Retry. Trace
-`7B309CB0-447F-4B83-85B0-5180D91BA9DD` and the phone's retained unified log
-agree on this sequence (UTC, 2026-10-14):
-
-| Time | Evidence |
-| --- | --- |
-| 00:52:00.755 | The prompt POST failed in 0.242 ms. CFNetwork logged “Cannot start load … since it does not conform to ATS policy”; the app logged `URLError -1022 (kCFErrorDomainCFNetwork -1022) → not retryable`. |
-| 00:52:00.948 | The reconciling message read returned 404. |
-| 00:52:00.996 | The outbox logged `failed after 1 attempt in 260 ms: unclassified connection error (permanent)`. |
-| 00:52:03.342 | Manual Retry's POST returned 200 in 72 ms, under the same message ID. |
-
-The trace identifies an HTTP CGNAT/Tailscale address, covered by the app's
-existing `100.64.0.0/10` exception. Other requests succeeded immediately
-before and after the rejection. The evidence establishes the erroneous
-permanent classification; it does not explain CFNetwork's intermittent ATS
-decision. Its `cache_hit=true` summary also appears on successful network
-requests, so it does not establish a response-cache bug.
-
-`ServerContact` now remembers successful HTTP response origins in memory.
-`OpenCodeClient.performOnce` uses that evidence when classifying -1022. The
-outbox still owns the retry, uses `.once` client calls, and retains its
-five-minute window and original message ID. First-time ATS failures and
-HTTPS failures stay permanent. The regression test injects the phone's
-actual NSError through the live URLSession client and the outbox, checking
-that the bubble stays sent while retrying and the server admits it once.
-This verifies recovery from the recorded error; a subsequent phone run is
-needed to confirm recovery during another spontaneous CFNetwork rejection.
-
-Apple documents that ATS blocks connections that fail its policy, and that
-URLSession can follow a server's HTTP redirect after receiving the original
-request's response. A -1022 for that follow-up does not prove the original
-mutation never arrived. This is why the recovery remains `.interrupted`,
-never `.notSent`, even on an already-working origin:
-[ATS](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity),
-[HTTP redirects](https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:)).
+`ServerContact` remembers successful HTTP response origins in memory, and
+`OpenCodeClient.performOnce` uses that evidence when classifying `-1022`: a
+rejection from an origin that just answered is retried as `.interrupted`, never
+`.notSent`, because a redirected follow-up can fail after the original mutation
+arrived. First-time ATS failures and HTTPS failures stay permanent. The outbox
+still owns the retry, uses `.once` client calls, and keeps its five-minute window
+and original message ID.
 
 ## No duplicate sends
 
@@ -743,44 +714,11 @@ that were also `.once`: none of their requests were retried. Loops that own
 their retries run as `Effect.runOwningRetries`, whose `send` leaves the
 scope (`NetworkRetry.outsideScope`); so does the delegator's.
 
-## Incident: two `send_message` calls on 2026-10-11 (OC-236)
+## Voice prompts on a torn-down socket
 
-The call log (`voice-call-b6dce3f8…`, GPT-Live, phone on cellular) has two
-`send_message` calls to HOME that failed with “Couldn’t reach the OpenCode
-server” in 0.24 s (419.8 s) and 0.26 s (441.5 s), with no `attempts` field,
-so each was sent once. That evening Kit's phone was on TestFlight 298/299
-(OC-231), both with this policy. What the evidence shows:
-
-- The link to the Mac was dropping, not the Mac: the server ended the
-  phone's event stream at 413.8 s (its log: `GET /api/event` 200, fiber
-  interrupted, 02:52:40.8Z), WebRTC reported weak audio at 406 s and 444 s,
-  and the next `send_message`, at 466 s, went through. Throughout, the
-  server answered the call's `/wait` long polls on schedule (each ended by
-  the phone's 25 s timeout), so load (average 275–305) made it slow, not
-  absent. A slow server fails requests by timeout (10–30 s), never in a
-  quarter of a second.
-- Neither prompt reached the server: its history has no user message
-  between 02:52:47Z and 02:54:17Z (the 466 s send).
-- A request that fails without an HTTP status gets “Couldn’t reach the
-  OpenCode server” either way. With a `URLError` the policy knows, it
-  carries a transport and is retried (0.5–1 s before the second try, so a
-  failure can't come back in 0.24 s). With anything else, an error outside
-  `NSURLErrorDomain` or a code `TransportFailure` didn't list, it carried
-  none, and `retryVerdict` made it permanent at the first attempt. iOS
-  hands back a socket it tore down as `NSPOSIXErrorDomain` 53 (“Software
-  caused connection abort”) or 54, which is what a cellular or VPN path
-  change does to open connections. That's the only route through this
-  code that fails a voice prompt once in 0.24 s, and the same signature
-  shows in calls on 10-10 (0.12 s, 0.20 s, 0.0 s).
-- The classification is fixed with the outbox's own case (OC-231,
-  `ios-send-retry-logs`: POSIX, CFNetwork, and underlying errors map to a
-  transport), which also logs each failure's domain and code, so the next
-  one names itself.
-- Ruled out: the server's 5 s keep-alive (`Keep-Alive: timeout=5`)
-  closing a pooled connection under a POST. Through a relay that delays the
-  server's close by 3 s, URL loading (macOS's, the same CFNetwork) never
-  reused a connection the server had idled out, at any delay from 4.7 to
-  5.9 s.
+A voice `send_message` can fail in 0.2 s when iOS hands back a socket it tore down
+as POSIX 53/54. The outbox's classification maps POSIX, CFNetwork and underlying
+errors to a transport, so such a prompt now retries like any other send.
 
 ## Left for later
 

@@ -139,7 +139,7 @@ struct ComposerTextInput: UIViewRepresentable {
   }
 
   func measureSize(width: CGFloat, uiView: ImagePasteTextView, animatesHeight: Bool = false) -> CGSize {
-    syncMeasuredState(of: uiView, animatesHeight: animatesHeight)
+    syncMeasuredState(of: uiView, availableWidth: width, animatesHeight: animatesHeight)
     let fitted = fittedHeight(width: width, uiView: uiView)
     // Past the cap the view must scroll, or the overflow is simply clipped.
     uiView.applyScrollConfiguration(overflows: fitted.overflows)
@@ -162,7 +162,7 @@ struct ComposerTextInput: UIViewRepresentable {
   /// Quote) changes the height on the same path as a typed line: under an
   /// animated update (`animatesHeight`) the text is held while the frame
   /// moves (`ImagePasteTextView.beginLineGrowth`); otherwise it lands at once.
-  func syncMeasuredState(of view: ImagePasteTextView, animatesHeight: Bool = false) {
+  func syncMeasuredState(of view: ImagePasteTextView, availableWidth: CGFloat? = nil, animatesHeight: Bool = false) {
     let preferredFont = UIFont.preferredFont(forTextStyle: textStyle)
     if view.font != preferredFont { view.font = preferredFont }
     let targetReturnKeyType: UIReturnKeyType = returnKeySends ? .send : .default
@@ -181,22 +181,26 @@ struct ComposerTextInput: UIViewRepresentable {
     let requestedEnd = view.textFocusRequest != focusRequest
     view.textFocusRequest = focusRequest
     if view.text != text {
+      let nsLength = text.utf16.count
       let selection = view.selectedRange
       let preserveSelection = view.isFirstResponder && !requestedEnd
-      // A composition still open (an IME's marked text, or keyboard
-      // dictation listening) must finish before the text changes under it
-      // (a send's clear), or it lands in a stale range.
-      view.finishCompositionIfNeeded()
-      // Programmatic updates (dictation, a restored draft, Share/Quote) follow
-      // the newest text; typing already keeps the caret visible on its own.
-      // Synced before `sizeThatFits` measures so the first frame of an expand
-      // or quote animates toward the new text's height instead of measuring
-      // stale text and jumping a frame later.
+      // Never change firstResponder synchronously inside SwiftUI's representable
+      // measurement/update (re-enters _UIHostingView); commit marked text and
+      // notify inputDelegate around the text + selection replacement (#186).
+      if view.isFirstResponder, view.markedTextRange != nil {
+        view.isFinishingComposition = true
+        view.unmarkText()
+        view.isFinishingComposition = false
+      }
+      view.undoManager?.removeAllActions()
+      if view.isFirstResponder {
+        view.inputDelegate?.selectionWillChange(view)
+        view.inputDelegate?.textWillChange(view)
+      }
       autocompleteBridge?.beginProgrammaticTextUpdate()
-      defer { autocompleteBridge?.endProgrammaticTextUpdate() }
       view.text = text
-      autocompleteBridge?.applyTextStyling(in: view)
-      let nsLength = (text as NSString).length
+      autocompleteBridge?.attach(to: view)
+      autocompleteBridge?.applyTextStyling(in: view, availableWidth: availableWidth)
       if let bridge = autocompleteBridge,
          !requestedEnd,
          bridge.isEnabled,
@@ -215,11 +219,20 @@ struct ComposerTextInput: UIViewRepresentable {
         view.selectedRange = NSRange(location: nsLength, length: 0)
         view.pinsToEnd = true
       }
+      autocompleteBridge?.endProgrammaticTextUpdate()
+      if view.isFirstResponder {
+        view.inputDelegate?.textDidChange(view)
+        view.inputDelegate?.selectionDidChange(view)
+      }
+      if nsLength == 0 { view.hasDictationPlaceholder = false }
       view.invalidateTailLayout()
       view.setNeedsLayout()
       if animatesHeight, view.bounds.width > 0 {
         view.beginLineGrowth(toward: fittedHeight(width: view.bounds.width, uiView: view).height)
       }
+    } else if let availableWidth, let bridge = autocompleteBridge, bridge.needsRestyleForWidth(availableWidth, in: view) {
+      bridge.applyTextStyling(in: view, availableWidth: availableWidth)
+      view.invalidateTailLayout()
     }
   }
 
@@ -230,16 +243,23 @@ struct ComposerTextInput: UIViewRepresentable {
     init(parent: ComposerTextInput) { self.parent = parent }
 
     func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
-      (textView as? ImagePasteTextView)?.isSuppressingFocusAfterSwipe != true && parent.refusesFocus?() != true
+      if (textView as? ImagePasteTextView)?.isFinishingComposition == true { return true }
+      return (textView as? ImagePasteTextView)?.isSuppressingFocusAfterSwipe != true && parent.refusesFocus?() != true
     }
     func textViewDidBeginEditing(_ textView: UITextView) {
-      guard !parent.isFocused, (textView as? ImagePasteTextView)?.isFinishingComposition != true else { return }
+      guard (textView as? ImagePasteTextView)?.isFinishingComposition != true,
+            !MessageFieldFocusHandback.isHandingBack(textView),
+            !parent.isFocused
+      else { return }
       withAnimation(DockedKeyboard.focusAnimation) {
         parent.isFocused = true
       }
     }
     func textViewDidEndEditing(_ textView: UITextView) {
-      guard parent.isFocused, (textView as? ImagePasteTextView)?.isFinishingComposition != true else { return }
+      guard (textView as? ImagePasteTextView)?.isFinishingComposition != true,
+            !MessageFieldFocusHandback.isHandingBack(textView),
+            parent.isFocused
+      else { return }
       withAnimation(DockedKeyboard.focusAnimation) {
         parent.isFocused = false
       }
@@ -248,6 +268,13 @@ struct ComposerTextInput: UIViewRepresentable {
       // A hardware keyboard must not type (or send) into the composer the
       // open drawer covers while it holds the keyboard (`DrawerKeyboardHold`).
       guard !DrawerKeyboardHold.isHeld(textView) else { return false }
+      if textView.markedTextRange == nil,
+         let view = textView as? ImagePasteTextView,
+         let handler = view.longTextPasteHandler,
+         PastedText.isLong(text) {
+        handler(text)
+        return false
+      }
       if let bridge = parent.autocompleteBridge, !bridge.shouldChangeText(in: textView, range: range, replacementText: text) {
         return false
       }
@@ -301,18 +328,22 @@ struct ComposerTextInput: UIViewRepresentable {
       // Holding the text (`contentOffset`) mid-composition commits an IME's
       // marked text where the line wraps (#190): a composing line lands at once.
       guard !reduceMotion, view.bounds.width > 0, view.markedTextRange == nil,
-            !(parent.returnKeySends && view.text == parent.text + "\n") else { return nil }
+            !(parent.returnKeySends && ImagePasteTextView.isSingleAppendedNewline(view.text ?? "", after: parent.text)) else { return nil }
       let target = parent.fittedHeight(width: view.bounds.width, uiView: view).height
       return view.beginLineGrowth(toward: target) ? ComposerTunables.lineGrowth.animation : nil
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
-      (textView as? ImagePasteTextView)?.noteSelectionChange()
+      let view = textView as? ImagePasteTextView
+      guard view?.isFinishingComposition != true else { return }
+      view?.noteSelectionChange()
       // Moving the caret off the end is reading or editing earlier text.
-      guard textView.isFirstResponder else { return }
+      guard textView.isFirstResponder,
+            !MessageFieldFocusHandback.isHandingBack(textView)
+      else { return }
       parent.autocompleteBridge?.selectionDidChange(in: textView, committedText: parent.text)
-      guard let view = textView as? ImagePasteTextView,
-            view.selectedRange != NSRange(location: (view.text as NSString).length, length: 0) else { return }
+      guard let view,
+            view.selectedRange != NSRange(location: view.textStorage.length, length: 0) else { return }
       view.pinsToEnd = false
     }
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -535,29 +566,35 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
   /// Prevents UIKit's touch-up handling from immediately re-focusing the text
   /// view at the end of a swipe-down that just dismissed the keyboard.
   private(set) var isSuppressingFocusAfterSwipe = false
-  /// Set while `finishCompositionIfNeeded` commits a composition, so the
-  /// delegate ignores the focus changes and the words it commits.
-  private(set) var isFinishingComposition = false
+  /// Set while `finishInputSessionForProgrammaticSend` ends an active input
+  /// session, so the delegate ignores transient focus changes and finalized words.
+  var isFinishingComposition = false
+  var hasDictationPlaceholder = false
 
-  /// A composition still open when the text changes in code (a send's clear)
-  /// lands in a range recorded against the old, longer text: an IME's marked
-  /// text, or keyboard dictation, which finalizes on the next touch and makes
-  /// UIKit throw `NSRangeException` from `insertDictationResult` (#186).
-  /// Committing it now (and handing the keyboard back to end dictation)
-  /// settles it while that range is still valid.
-  func finishCompositionIfNeeded() {
-    guard isFirstResponder, !isFinishingComposition else { return }
-    let dictating = textInputMode?.primaryLanguage == "dictation"
-    guard dictating || markedTextRange != nil else { return }
-    isFinishingComposition = true
-    defer { isFinishingComposition = false }
-    // Commits the open composition where it is, while its range is valid.
-    unmarkText()
-    guard dictating else { return }
-    UIView.performWithoutAnimation {
-      _ = resignFirstResponder()
-      _ = becomeFirstResponder()
+  override var insertDictationResultPlaceholder: Any {
+    hasDictationPlaceholder = true
+    return super.insertDictationResultPlaceholder
+  }
+
+  override func removeDictationResultPlaceholder(_ placeholder: Any, willInsertResult: Bool) {
+    hasDictationPlaceholder = false
+    super.removeDictationResultPlaceholder(placeholder, willInsertResult: willInsertResult)
+  }
+
+  override var selectedTextRange: UITextRange? {
+    get { super.selectedTextRange }
+    set {
+      if let newValue {
+        super.selectedTextRange = clampedTextRange(newValue)
+      } else {
+        super.selectedTextRange = nil
+      }
     }
+  }
+
+  override func replace(_ range: UITextRange, withText text: String) {
+    guard let safeRange = clampedTextRange(range) else { return }
+    super.replace(safeRange, withText: text)
   }
   /// Prevents simultaneous composer gestures from firing a second focus request
   /// during the same upward swipe.
@@ -575,13 +612,13 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
     return ComposerSwipeDown.selectionClaims(point, selectionRects: selectionRects(for: range).map(\.rect))
   }
   private let swipeDownDelegate = ComposerSwipeDownDelegate()
-  private struct TailLayoutSignature: Equatable {
+  struct TailLayoutSignature: Equatable {
     var textLength: Int
     var width: CGFloat
     var topInset: CGFloat
   }
-  private var lastTailLayoutSignature: TailLayoutSignature?
-  private var cachedTailHeight: CGFloat = 0
+  var lastTailLayoutSignature: TailLayoutSignature?
+  var cachedTailHeight: CGFloat = 0
 
   func invalidateTailLayout() {
     lastTailLayoutSignature = nil
@@ -746,6 +783,13 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
   /// one keystroke asks several times (the line growth, the layout's size
   /// and placement, the tail), and only the first runs TextKit.
   override func sizeThatFits(_ size: CGSize) -> CGSize {
+    let length = textStorage.length
+    if length > Self.maxFullLayoutLength, size.height >= 10_000 {
+      let currentFont = font ?? UIFont.preferredFont(forTextStyle: .body)
+      let lineHeight = Self.lineHeight(of: currentFont)
+      let insets = textContainerInset.top + textContainerInset.bottom
+      return CGSize(width: size.width, height: min(size.height, max(contentSize.height, ceil(lineHeight * 12 + insets))))
+    }
     let key = FitKey(
       text: text ?? "", size: size, insets: textContainerInset, font: font,
       padding: textContainer.lineFragmentPadding, styling: autocompleteBridge?.stylingGeneration ?? 0
@@ -755,7 +799,7 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
     ComposerTextPerfProbe.count(&ComposerTextPerfProbe.measurements)
     #endif
     let fitted = super.sizeThatFits(size)
-    if let textLayoutManager, (text as NSString).length <= 4_000 {
+    if let textLayoutManager, length <= Self.maxFullLayoutLength {
       textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
     }
     fit = (key, fitted)
@@ -773,37 +817,6 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
 
   private var fit: (key: FitKey, size: CGSize)?
 
-  private func ensureTailLayoutIfNeeded(textLength: Int) {
-    let signature = TailLayoutSignature(
-      textLength: textLength,
-      width: bounds.width,
-      topInset: textContainerInset.top
-    )
-    if lastTailLayoutSignature != signature {
-      lastTailLayoutSignature = signature
-      if let textLayoutManager, textLength > 4_000 {
-        let targetSpan = max(bounds.height * 2, 160)
-        var coveredHeight: CGFloat = 0
-        textLayoutManager.enumerateTextLayoutFragments(
-          from: textLayoutManager.documentRange.endLocation,
-          options: [.reverse, .ensuresLayout]
-        ) { fragment in
-          coveredHeight += fragment.layoutFragmentFrame.height
-          return coveredHeight < targetSpan
-        }
-        let usageHeight = ceil(
-          textLayoutManager.usageBoundsForTextContainer.maxY + textContainerInset.top + textContainerInset.bottom
-        )
-        cachedTailHeight = max(contentSize.height, usageHeight)
-      } else {
-        cachedTailHeight = sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
-      }
-    }
-    if cachedTailHeight > 0, abs(contentSize.height - cachedTailHeight) > 0.5 {
-      contentSize.height = cachedTailHeight
-    }
-  }
-
   override func layoutSubviews() {
     super.layoutSubviews()
     holdLineGrowth()
@@ -811,7 +824,7 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
     guard isScrollEnabled, bounds.height > 0 else { return }
     var didMoveOffset = false
     if pinsToEnd || followsCaret {
-      let textLength = (text as NSString?)?.length ?? 0
+      let textLength = textStorage.length
       ensureTailLayoutIfNeeded(textLength: textLength)
       let bottom = max(-adjustedContentInset.top, contentSize.height - bounds.height + adjustedContentInset.bottom)
       if pinsToEnd {
@@ -899,7 +912,7 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
   }
 
   func notifyNonSendNewlineIfNeeded(previousText: String) {
-    guard isPerformingNonSendEdit, !didNotifyNonSendNewline, (text ?? "") == previousText + "\n" else { return }
+    guard isPerformingNonSendEdit, !didNotifyNonSendNewline, Self.isSingleAppendedNewline(text ?? "", after: previousText) else { return }
     didNotifyNonSendNewline = true
     nonSendNewlineHandler?(text ?? "")
   }
@@ -910,7 +923,7 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
     didNotifyNonSendNewline = false
     edit()
     isPerformingNonSendEdit = false
-    if !didNotifyNonSendNewline, (text ?? "") == before + "\n" {
+    if !didNotifyNonSendNewline, Self.isSingleAppendedNewline(text ?? "", after: before) {
       nonSendNewlineHandler?(text ?? "")
     }
   }
@@ -954,6 +967,10 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
     return super.canPerformAction(action, withSender: sender)
   }
 
+  override func pasteAndMatchStyle(_ sender: Any?) {
+    paste(sender)
+  }
+
   override func paste(_ sender: Any?) {
     // Cmd-V from a hardware keyboard under the open drawer.
     guard !DrawerKeyboardHold.isHeld(self) else { return }
@@ -980,17 +997,16 @@ final class ImagePasteTextView: UITextView, UITextDropDelegate {
     guard !DrawerKeyboardHold.isHeld(self) else { return }
     let providers = imageProviders(in: itemProviders)
     guard !providers.isEmpty else {
-      guard let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else {
-        performNonSendEdit {
-          super.paste(itemProviders: itemProviders)
-        }
-        return
-      }
-      _ = provider.loadObject(ofClass: NSString.self) { [weak self] object, _ in
-        let text = (object as? NSString).map(String.init)
-        Task { @MainActor in
+      let textProvider = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) })
+        ?? itemProviders.first(where: TranscriptComposerDrop.hasText)
+      if let textProvider {
+        TranscriptComposerDrop.loadText(from: textProvider) { [weak self] text in
           guard let self, let text else { return }
           self.pasteText(text)
+        }
+      } else {
+        performNonSendEdit {
+          super.paste(itemProviders: itemProviders)
         }
       }
       return

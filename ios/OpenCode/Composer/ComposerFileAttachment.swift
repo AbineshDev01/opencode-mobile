@@ -195,7 +195,7 @@ struct ComposerAttachmentsFeature {
     /// The + menu's Location is finding the phone.
     var isLocating = false
     /// Why the last Location couldn't be shared, until dismissed.
-    var locationError: String?
+    var locationError: LocationClientError?
     /// Send was tapped while files were still uploading; the message goes
     /// with this delivery once they land.
     var sendAfterUploads: OpenCodeDelivery?
@@ -284,7 +284,7 @@ struct ComposerAttachmentsFeature {
       case let .locationResponse(.failure(error)):
         guard state.isLocating else { return .none }
         state.isLocating = false
-        state.locationError = error.localizedDescription
+        state.locationError = error
         haptics.play(.error)
         return .none
 
@@ -357,7 +357,13 @@ struct ComposerAttachmentsFeature {
         await send(.fileUploadFinished(id: id, .failure(OpenCodeClientError(message: "The upload ended early."))))
       } catch {
         guard !Task.isCancelled, !(error is CancellationError) else { return }
-        let failure = error as? OpenCodeClientError ?? OpenCodeClientError(message: error.localizedDescription)
+        let failure: OpenCodeClientError
+        if let clientError = error as? OpenCodeClientError {
+          failure = clientError
+        } else {
+          AppLog.network.error("Attachment upload failed: \(OpenCodeClient.logDescription(error))")
+          failure = OpenCodeClientError(message: "Couldn’t upload attachment")
+        }
         await send(.fileUploadFinished(id: id, .failure(failure)))
       }
     }

@@ -5,7 +5,7 @@ Specs: [docs/network-resilience.md](../../docs/network-resilience.md), [docs/arc
 ## What lives here
 
 - `OpenCodeClient.swift` (`@Dependency(\.openCodeClient)`, V2 REST & SSE transport, wire models, `EventBatcher`, session family discovery).
-- `OpenCodeServer.swift` (`OpenCodeServer` model, `persistenceID`, Basic Auth encoding, custom header resolution, `URLSessionConfiguration` builder — compiled into `OpenCode` and `OpenCodeShare`).
+- `OpenCodeServer.swift` (`OpenCodeServer` model, `persistenceID`, Basic Auth encoding, custom header resolution — compiled into `OpenCode` and `OpenCodeShare`).
 - `NetworkRetry.swift` (`NetworkRetry`, `RetryPolicy`, `RetryBudget`, `TransportFailure`).
 - `NetworkPath.swift` (`NetworkPathMonitor` and its split-tunnel-aware `Snapshot`, `NetworkPathClient`, `ServerContact`, `RetrySignals`).
 - `ServerLink.swift` (`@Dependency(\.serverLink)`: which of a server's addresses to use now, the single-flight `/api/info` address race, stream activity).
@@ -15,7 +15,7 @@ Specs: [docs/network-resilience.md](../../docs/network-resilience.md), [docs/arc
 
 ## Canonical primitives (reuse, don't duplicate)
 
-- **Auth, headers, IDs & reachability:** `OpenCodeServer` owns `authorize(_:)` / `basicAuthorization`, `endpoint(path:query:)`, `candidateURLs`, `machineName(_:)`, and host reachability classification (`HostAddress`, `reachabilityRank` / `ConnectionRoute`). Both `OpenCodeClient`, `ConnectionHealth` (`Settings/`), and `ShareSender` (`System/Share/`) must call these on `OpenCodeServer` — never duplicate header setup, `newSessionID`/`newMessageID` minting, or RFC1918/Tailscale/IPv6 host classification.
+- **Auth, headers, IDs & reachability:** `OpenCodeServer` owns `authorize(_:)` / `basicAuthorization`, `endpoint(path:query:)`, `candidateURLs`, `machineName(_:)`, and host reachability classification (`HostAddress`, `ConnectionRoute`). Both `OpenCodeClient`, `ConnectionHealth` (`Settings/`), and `ShareSender` (`System/Share/`) must call these on `OpenCodeServer` — never duplicate header setup, `newSessionID`/`newMessageID` minting, or RFC1918/Tailscale/IPv6 host classification.
 - **Retry policy:** Every network call goes through `NetworkRetry.swift` at a single layer. A loop that manages its own retries must wrap inner calls in `NetworkRetry.$policy.withValue(.once)`.
 - **Which address:** Resolve a server through `ServerLinkClient` (`route` per attempt for requests, `resolve` for one-shot requests) instead of `server.url`. Never persist the address that answered: saved servers keep the order pairing or the person gave them (`OpenCodeServer.remember` preserves it), and only explicit pairing, adding, editing or switching saves.
 - **Byte/event batching:** `EventBatcher` coalesces high-frequency SSE deltas off the reducer's critical path before delivering bounded batches, and under buffer pressure sheds deltas for sessions off screen (`EventStreamFocusClient`, published by Home).
@@ -28,7 +28,6 @@ Specs: [docs/network-resilience.md](../../docs/network-resilience.md), [docs/arc
 - **Idempotency & retry safety:** GET/PUT and V2-idempotent mutations retry after connection failures and 408/429/502/503/504 (plus Cloudflare 520–527/530); non-idempotent requests retry only on `TransportFailure.notSent` or 408/429/503. Always mint client-side IDs for new sessions and prompts before sending. An ambiguous inbox `PATCH` failure must read the inbox; HTTP 409 is never treated as success.
 - **Network path:** Only `.unsatisfied` is offline (`.requiresConnection` is tried). A reroute includes a tunnel (`other`) interface appearing, disappearing or moving; don't add VPN-specific checks.
 - **Cross-target compilation:** `OpenCodeServer.swift` is compiled into `OpenCodeShare` (`Project.swift`). Keep it `Foundation`-only.
-- **`packages/voice-lab` sync:** `packages/voice-lab/src/server/spec.ts` diffs `OpenCodeClient.swift` for voice policy changes.
 
 ## Verification
 

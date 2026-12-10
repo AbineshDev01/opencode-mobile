@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import Foundation
 
@@ -214,3 +215,4 @@ extension PlaygroundFixtureEngine {
     return (home, pinnedKeys, unreadKeys, mutedKeys, seenWhatsNew, showsWhatsNew)
   }
 }
+#endif

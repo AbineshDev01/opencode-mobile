@@ -7,17 +7,17 @@ import Testing
 /// outbox delivers a session's sends one at a time, in order.
 @MainActor
 struct SendOutboxTests {
-  private let server = OpenCodeServer(url: "http://localhost:9", username: "", password: "")
-  private let session = OpenCodeSession(id: "ses_1", title: "Chat", projectID: "p", directory: "/project", updatedAt: .distantPast)
-  private let first = "msg_00000000000100000000000000"
-  private let second = "msg_00000000000200000000000000"
-  private let third = "msg_00000000000300000000000000"
+  let server = OpenCodeServer(url: "http://localhost:9", username: "", password: "")
+  let session = OpenCodeSession(id: "ses_1", title: "Chat", projectID: "p", directory: "/project", updatedAt: .distantPast)
+  let first = "msg_00000000000100000000000000"
+  let second = "msg_00000000000200000000000000"
+  let third = "msg_00000000000300000000000000"
 
   /// POSTs in arrival order, each with its delivery.
-  private typealias Posts = LockIsolated<[(id: String, delivery: OpenCodeDelivery)]>
+  typealias Posts = LockIsolated<[(id: String, delivery: OpenCodeDelivery)]>
 
   /// A gate a test opens to let a held request finish.
-  private final class Gate: Sendable {
+  final class Gate: Sendable {
     private let stream = AsyncStream<Void>.makeStream()
     func wait() async { for await _ in stream.stream { break } }
     func open() {
@@ -26,7 +26,7 @@ struct SendOutboxTests {
     }
   }
 
-  private func store(
+  func store(
     _ state: SessionFeature.State,
     posts: Posts,
     post: @escaping @Sendable (_ id: String, _ attempt: Int) async throws(OpenCodeClientError) -> Void = { _, _ throws(OpenCodeClientError) in },
@@ -62,7 +62,7 @@ struct SendOutboxTests {
       $0.openCodeClient.setPendingInputDelivery = { _, _, _, _ in Issue.record("Nothing waiting in the outbox needs a PATCH") }
       $0.openCodeClient.cancelPendingInput = { _, _, _ in Issue.record("Nothing waiting in the outbox needs a DELETE") }
       // The reply's wait isn't part of these tests.
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       // After Stop, the server has nothing running.
       $0.openCodeClient.isSessionActive = { _, _ in false }
       dependencies(&$0)
@@ -71,26 +71,26 @@ struct SendOutboxTests {
     return store
   }
 
-  private func running(draft: String) -> SessionFeature.State {
+  func running(draft: String) -> SessionFeature.State {
     var state = SessionFeature.State(server: server, session: session, cachedItems: [.userText(id: "msg_earlier", text: "Earlier")])
     state.isExternallyActive = true
     state.draft = draft
     return state
   }
 
-  private func type(_ text: String, into store: TestStoreOf<SessionFeature>) async {
+  func type(_ text: String, into store: TestStoreOf<SessionFeature>) async {
     await store.send(\.binding.draft, text)
   }
 
   /// Lets the outbox's worker run up to its next wait.
-  private func settle() async {
+  func settle() async {
     for _ in 0..<50 { await Task.yield() }
   }
 
   /// Waits for the server to have admitted each send. Delivery is in order,
   /// but each send's report reaches the reducer from its own effect, so the
   /// actions may arrive in either order.
-  private func waitForAdmission(of ids: [String], in store: TestStoreOf<SessionFeature>) async {
+  func waitForAdmission(of ids: [String], in store: TestStoreOf<SessionFeature>) async {
     // A screen that came back follows a send too, so an older report of the
     // same send may arrive first and change nothing.
     for _ in 0..<(ids.count * 2) where !ids.allSatisfy({ store.state.promptStates[$0]?.admission == .admitted }) {
@@ -223,12 +223,12 @@ struct SendOutboxTests {
   }
 
   @Test
-  func aTerminalFailureOffersRetryAndHoldsLaterSends() async {
+  func aTerminalFailureOffersRetryWithoutBlockingLaterSends() async {
     let posts = Posts([])
     let identities = LockIsolated<[NetworkRetry.Correlation]>([])
     let slow = Gate()
     let first = first
-    let store = store(running(draft: "Use the staging bucket"), posts: posts) { id, attempt throws(OpenCodeClientError) in
+    let store = store(running(draft: "first"), posts: posts) { id, attempt throws(OpenCodeClientError) in
       if let identity = NetworkRetry.manualOperation?.current { identities.withValue { $0.append(identity) } }
       guard id == first, attempt == 1 else { return }
       await slow.wait()
@@ -236,24 +236,24 @@ struct SendOutboxTests {
     }
 
     await store.send(.sendTapped)
-    await type("Then check the share extension", into: store)
+    await type("second", into: store)
     await store.send(.sendTapped)
     slow.open()
     await store.receive(\.promptFailed)
     #expect(store.state.failedSends.ids == [first])
-    #expect(store.state.items.last == .userText(id: first, text: "Use the staging bucket"), "Its words stay in its bubble")
+    #expect(store.state.items.last == .userText(id: first, text: "first"), "Its words stay in its bubble")
     #expect(store.state.queuedInputs.map(\.id) == [second], "The later send is still shown")
-    #expect(store.state.deliveryNotes == [second: .waiting])
-    await settle()
-    #expect(posts.value.map(\.id) == [first], "The later send waits behind the failed one")
+    #expect(store.state.deliveryNotes.isEmpty)
+    await waitForAdmission(of: [second], in: store)
+    #expect(posts.value.map(\.id) == [first, second], "The later send drains without waiting for the failed one")
 
     await store.send(.failedSendRetryTapped(first))
-    #expect(store.state.queuedInputs.map(\.id) == [first, second], "Shown ahead of the send that waited behind it")
+    #expect(store.state.queuedInputs.map(\.id) == [second, first], "Retried send appends after already-admitted sends")
     await waitForAdmission(of: [first, second], in: store)
-    #expect(posts.value.map(\.id) == [first, first, second], "Retried in its own place, ahead of the later send")
-    #expect(identities.value.map(\.attempt) == [1, 2, 1])
-    #expect(identities.value[0].operationID == identities.value[1].operationID)
-    #expect(identities.value[1].operationID != identities.value[2].operationID)
+    #expect(posts.value.map(\.id) == [first, second, first], "Retry re-sends the failed message under its original ID")
+    #expect(identities.value.map(\.attempt) == [1, 1, 2])
+    #expect(identities.value[0].operationID == identities.value[2].operationID)
+    #expect(identities.value[0].operationID != identities.value[1].operationID)
     #expect(store.state.failedSends.isEmpty)
     await store.skipInFlightEffects()
   }
@@ -386,7 +386,7 @@ struct SendOutboxTests {
     await settle()
   }
 
-  private let transient = OpenCodeClientError(message: "The server returned HTTP 503.", statusCode: 503)
+  let transient = OpenCodeClientError(message: "The server returned HTTP 503.", statusCode: 503)
 
   @Test
   func deletingASendBeingRetriedMeansItsNeverPostedAgain() async {
@@ -521,10 +521,10 @@ struct SendOutboxTests {
   // MARK: A failed send in an idle session
 
   @Test
-  func anIdleSessionHeldByAFailedSendIsntWorkingAndRetryKeepsTheOrder() async {
+  func anIdleSessionWithAFailedSendDeliversLaterSendsAndRetriesCleanly() async {
     let posts = Posts([])
     var state = SessionFeature.State(server: server, session: session)
-    state.draft = "Use the staging bucket"
+    state.draft = "first"
     let first = first
     let store = store(state, posts: posts) { id, attempt throws(OpenCodeClientError) in
       if id == first, attempt == 1 { throw OpenCodeClientError(message: "The server returned HTTP 400.", statusCode: 400) }
@@ -533,20 +533,20 @@ struct SendOutboxTests {
     await store.send(.sendTapped)
     await store.receive(\.promptFailed)
     #expect(!store.state.isRunning)
-    await type("Then check the share extension", into: store)
+    await type("second", into: store)
     await store.send(.sendTapped)
-    #expect(!store.state.isRunning, "Nothing goes until Retry or Delete, so nothing is working")
+    #expect(store.state.isRunning, "The new send moves immediately")
     #expect(store.state.items.map(\.id) == [first, second])
-    #expect(store.state.deliveryNotes == [second: .waiting])
-    await settle()
-    #expect(posts.value.map(\.id) == [first])
+    #expect(store.state.deliveryNotes.isEmpty)
+    await waitForAdmission(of: [second], in: store)
+    #expect(posts.value.map(\.id) == [first, second])
+    #expect(store.state.failedSends.ids == [first])
 
     await store.send(.failedSendRetryTapped(first))
-    #expect(store.state.items.map(\.id) == [first, second], "The retried bubble keeps its place")
     #expect(store.state.isRunning)
     await waitForAdmission(of: [first, second], in: store)
-    #expect(posts.value.map(\.id) == [first, first, second])
-    #expect(store.state.items.map(\.id) == [first, second])
+    #expect(posts.value.map(\.id) == [first, second, first])
+    #expect(store.state.failedSends.isEmpty)
     await store.skipInFlightEffects()
   }
 

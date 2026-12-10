@@ -14,7 +14,7 @@ roles on `Motion` (a `MotionRole`):
 - **`microIn`** and **`microOut`**: a glyph, badge, pill or chip arriving and leaving.
 - **`swap`**: text, a number, an icon or a state changing in place. The old one leaves on the
   frame the new one arrives.
-- **`layout`** and **`collapse`**: a resize, reflow, row insert or disclosure, opening and closing.
+- **`layout`** and **`collapse`**: a resize, reflow or row insert, opening and closing (inline transcript disclosures use their own snappier `TunableSpring` pair in `TranscriptTunables`, `DisclosureMotion`).
 - **`panelOpen`** and **`panelClose`**: glass growing from its control and folding back.
 - **`surface`**: a full-screen change, such as a push, the media viewer or a mode change.
 - **`release`**: a dragged surface let go, critically damped and carrying the finger's velocity.
@@ -54,8 +54,7 @@ The shared pieces built on the roles:
 
 - **Press:** `.openCodePressStyle()` (or `.motionPressEffect(_:)`) in SwiftUI and
   `MotionPress.apply(isPressed:to:reduceMotion:)` in UIKit.
-- **Presence and transitions** (`PresenceGate.swift`): `MotionPresence` / `.motionPresence(isOpen:role:)`
-  keeps a leaving view mounted until Core Animation reports it removed;
+- **Presence and transitions** (`PresenceGate.swift`):
   `.motionMicroTransition()`, `.motionSwapTransition()`, `.motionRollTransition(_:)` and
   `MotionSwap` for things that come and go or change in place; `UIKitPresenceGate` for UIKit
   shows and hides that a later one can catch.
@@ -72,16 +71,14 @@ The values live in `MotionConstants.swift` as tunables, one per line so `bun scr
 bake` can rewrite them, and the Tuning Panel lists them in its Motion group (Springs, Fades,
 Geometry, Ambient) on every screen. Developer › Playgrounds › Motion shows one live example of
 each role. Read the values there; a table copied into this doc is a second source of truth that
-`bake` can't update. A few deprecated aliases (`Motion.legacyPanelOpen`, `fadeStandard`,
-`fadeFast`, `reducedFade`, `reducedFadeAnimation`) keep today's numbers for screens that haven't
-moved to the roles yet.
+`bake` can't update.
 
 ---
 
 ## 2. The 7 Golden Rules
 
 1. **No literal timings or curves at call sites.**
-   Use a role: `Motion.<role>.animation(reduceMotion: reduceMotion)` (or its UIKit, Core Animation or `SpringSolver` form, §1). Only the signature moments (Send, photo flight, call connect and hang-up, Catch Up's finish, the agent reply reveal, Welcome and onboarding) declare their own `TunableSpring`s, in their feature's `*Tunables` enum; everything else tunes the role.
+   Use a role: `Motion.<role>.animation(reduceMotion: reduceMotion)` (or its UIKit, Core Animation or `SpringSolver` form, §1). Only the signature moments (Send, photo flight, call connect and hang-up, Catch Up's finish, the agent reply reveal, inline transcript disclosures, and onboarding) declare their own `TunableSpring`s, in their feature's `*Tunables` enum; everything else tunes the role.
 2. **One analytical velocity-preserving spring solver (`SpringSolver`).**
    Custom 1D/2D drivers (`PhotoFlights`, `DrawerSpring`, transcript followers) step through `SpringSolver` (`OpenCode/Core/Motion/SpringSolver.swift`), parameterized by `(duration, bounce)` or `(omega, zeta)`. Never use fixed-step Euler loops or restart a curve with $v_0 = 0$ on mid-flight reversal (`retarget(to:preservingVelocity:)`).
 3. **120 Hz `targetTimestamp` display links (`MotionDisplayLink`).**

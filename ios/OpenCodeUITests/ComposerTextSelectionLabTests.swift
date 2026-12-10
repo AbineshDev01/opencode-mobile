@@ -33,7 +33,7 @@ final class ComposerTextSelectionLabTests: SessionLabUITestCase {
   /// Focuses the composer with a draft of a few lines, under the cap.
   private func startWithDraft() async throws -> XCUIElement {
     try await start(
-      mode: "long", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "long",
       launchArguments: interfaceStyleArguments("dark") + ["-lab-drawer-keyboard-trace"]
     )
     let field = answerField(named: "Message")

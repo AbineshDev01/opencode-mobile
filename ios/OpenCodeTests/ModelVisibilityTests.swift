@@ -106,7 +106,6 @@ struct ModelVisibilityTests {
     let state = sessionState(ModelVisibility(hiddenModelIDs: [mini.id, basalt.id]), experiment: false)
     defer { reset(state) }
     #expect(state.pickerModels == catalog)
-    #expect(state.filteredModels == catalog)
     #expect(state.hiddenModelCount == 0)
     #expect(onePickerSections(state).flatMap(\.models) == catalog)
   }
@@ -118,16 +117,17 @@ struct ModelVisibilityTests {
     let store = TestStore(initialState: state) { SessionFeature() } withDependencies: {
       $0.openCodeClient.modelCatalog = { _, _ in OpenCodeModelCatalog(models: models, defaultModel: nil) }
     }
-    #expect(store.state.filteredModels == [cirrus, mini], "Today")
+    #expect(store.state.pickerModels == [cirrus, mini])
     #expect(onePickerSections(store.state).flatMap(\.models) == [cirrus, mini], "One Picker")
     #expect(store.state.hiddenModelCount == 2)
 
     await store.send(.showAllModelsToggled) { $0.showsAllModels = true }
-    #expect(store.state.filteredModels == catalog)
+    #expect(store.state.pickerModels == catalog)
+    #expect(onePickerSections(store.state).flatMap(\.models) == catalog)
     #expect(store.state.hiddenModelCount == 2, "Show Fewer keeps the count")
 
     await store.send(.modelListClosed) { $0.showsAllModels = false }
-    #expect(store.state.filteredModels == [cirrus, mini])
+    #expect(store.state.pickerModels == [cirrus, mini])
   }
 
   /// Every model hidden and no current model: the list is empty but Show
@@ -137,18 +137,19 @@ struct ModelVisibilityTests {
     defer { reset(state) }
     state.currentModel = nil
     #expect(state.currentModelInfo == nil)
-    #expect(state.filteredModels.isEmpty)
+    #expect(state.pickerModels.isEmpty)
     #expect(onePickerSections(state).isEmpty)
     #expect(state.hiddenModelCount == catalog.count, "The empty state gives way to Show All")
     state.showsAllModels = true
-    #expect(state.filteredModels == catalog)
+    #expect(state.pickerModels == catalog)
   }
 
   @Test func staleOnlyShowChoicesNeverEmptyThePickers() {
     var state = sessionState(ModelVisibility(mode: .onlyShow, shownModelIDs: ["opencode/retired-model"]))
     defer { reset(state) }
     state.currentModel = nil
-    #expect(state.filteredModels == catalog)
+    #expect(state.pickerModels == catalog)
+    #expect(onePickerSections(state).flatMap(\.models) == catalog)
     #expect(state.hiddenModelCount == 0)
   }
 
@@ -246,8 +247,9 @@ struct ModelVisibilityTests {
     await store.send(.task) { $0.isLoading = true }
     await store.receive(\.modelsLoaded) {
       $0.isLoading = false
-      $0.loadError = failure.localizedDescription
+      $0.loadError = failure.message
     }
+    #expect(store.state.loadError?.contains("OpenCodeClientError") == false)
     #expect(store.state.staleEntries.isEmpty)
   }
 

@@ -171,6 +171,12 @@ nonisolated struct DeferredRetries<Payload> {
     order.removeAll { $0 == key }
   }
 
+  mutating func reset() {
+    entries.removeAll()
+    order.removeAll()
+    retries.removeAll()
+  }
+
   /// Another try when the path comes back, unless its retries are spent: then it is forgotten.
   mutating func retry(_ key: String) -> Bool {
     let attempts = retries[key, default: 0]
@@ -229,10 +235,29 @@ final class LinkPreviewStore {
   private var pathTask: Task<Void, Never>?
   /// Bumped for a row when its metadata arrives. A reloaded row's view
   /// values are otherwise unchanged, so SwiftUI would keep its old body.
+  private var generation = 0
   private var revisions: [String: Int] = [:]
   private var targetsByEntry: [String: (blocks: [OpenCodeMarkdownBlock], targets: [LinkPreviewTarget])] = [:]
   private var presentations: [String: LinkPreviewRowPresentation] = [:]
   private let memoryWarning = MemoryWarningObserver()
+
+  func reset() {
+    generation &+= 1
+    results.removeAll()
+    resultExpires.removeAll()
+    bitmaps.removeAll()
+    supplied.removeAll()
+    suppliedIcons.removeAll()
+    waiting.removeAll()
+    icons.removeAll()
+    waitingIcons.removeAll()
+    deferredLinks.reset()
+    deferredIcons.reset()
+    iconRetryExpires.removeAll()
+    revisions.removeAll()
+    targetsByEntry.removeAll()
+    presentations.removeAll()
+  }
 
   func presentation(for row: String) -> LinkPreviewRowPresentation {
     if let existing = presentations[row] { return existing }
@@ -396,8 +421,10 @@ final class LinkPreviewStore {
     let isLoading = waiting[key] != nil
     waiting[key, default: []].insert(row)
     guard !isLoading else { return }
+    let generation = self.generation
     Task { [client, now] in
       let result = await client.load(target)
+      guard self.generation == generation else { return }
       let rows = self.waiting.removeValue(forKey: key) ?? []
       if result == .deferred {
         self.deferredLinks.record(key, payload: target, rows: rows)
@@ -462,8 +489,10 @@ final class LinkPreviewStore {
     let isLoading = waitingIcons[domain] != nil
     waitingIcons[domain, default: []].formUnion(rows)
     guard !isLoading else { return }
+    let generation = self.generation
     Task { [client, now] in
       let result = await client.loadIcon(domain)
+      guard self.generation == generation else { return }
       let waitingRows = self.waitingIcons.removeValue(forKey: domain) ?? []
       if result == .deferred {
         self.iconRetryExpires[domain] = now() + 30

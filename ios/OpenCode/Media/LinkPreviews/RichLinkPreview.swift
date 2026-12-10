@@ -232,11 +232,7 @@ nonisolated enum LinkPreviewArtwork {
 
   /// Whether the header names an image, without decoding its pixels.
   static func isImage(_ data: Data) -> Bool {
-    guard data.count <= 2 << 20,
-          let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-          let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-    else { return false }
-    return (properties[kCGImagePropertyPixelWidth] as? Int ?? 0) > 0 && (properties[kCGImagePropertyPixelHeight] as? Int ?? 0) > 0
+    data.count <= 2 << 20 && ImageDownsampling.pixelSize(of: data) != nil
   }
 
 #if DEBUG
@@ -248,13 +244,7 @@ nonisolated enum LinkPreviewArtwork {
 #if DEBUG
     decodes?.add(1)
 #endif
-    guard data.count <= 2 << 20,
-          let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
-    return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-      kCGImageSourceCreateThumbnailFromImageAlways: true,
-      kCGImageSourceCreateThumbnailWithTransform: true,
-      kCGImageSourceThumbnailMaxPixelSize: pixels,
-      kCGImageSourceShouldCacheImmediately: true,
-    ] as CFDictionary)
+    guard data.count <= 2 << 20 else { return nil }
+    return ImageDownsampling.decode(data, maxPixelSize: pixels)
   }
 }

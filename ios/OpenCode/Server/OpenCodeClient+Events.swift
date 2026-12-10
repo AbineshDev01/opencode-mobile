@@ -975,8 +975,8 @@ nonisolated extension OpenCodeClient {
       guard let sessionID = envelope.data?.sessionID else { return nil }
       return .messageInvalidated(sessionID: sessionID)
     case "permission.asked", "form.created":
-      guard let id = envelope.data?.sessionID ?? envelope.data?.form?.sessionID, id != "global" else { return nil }
-      return .attentionChanged(askedSessionID: id)
+      guard let id = envelope.data?.sessionID ?? envelope.data?.form?.sessionID else { return nil }
+      return .attentionChanged(askedSessionID: id == "global" ? nil : id)
     case "permission.replied", "form.replied", "form.cancelled":
       guard envelope.data?.sessionID != nil else { return nil }
       return .attentionChanged(askedSessionID: nil)

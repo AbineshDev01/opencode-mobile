@@ -1,8 +1,8 @@
 #!/bin/zsh
 # Run the non-visual cache/scope measurements inside a simulator lease.
 set -euo pipefail
-: "${SIM_UDID:?Run through hivemind on mini or ios-devbox}"
-: "${SIM_DD:?Run through hivemind on mini or ios-devbox}"
+: "${SIM_UDID:?Run through hivemind on mini}"
+: "${SIM_DD:?Run through hivemind on mini}"
 mkdir -p .lab-output/perf-cache
 tests=(-only-testing:OpenCodeTests/TranscriptCachePersistenceTests
   -only-testing:OpenCodeTests/DotScopeSimulationTests

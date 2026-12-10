@@ -107,4 +107,50 @@ extension PhotoFlightTests {
     gate.continuation.finish()
     #expect(flights.reservedAttachments.isEmpty)
   }
+
+  @MainActor @Test func squareCaptureFrameCentersInsideFullScreenAndSmallContainers() {
+    #expect(PlusCameraPresentation.squareCaptureFrame(in: .zero, inset: 20) == .zero)
+    let fullScreen = CGRect(x: 0, y: 0, width: 440, height: 956)
+    #expect(
+      PlusCameraPresentation.squareCaptureFrame(in: fullScreen, inset: 20)
+        == CGRect(x: 20, y: 278, width: 400, height: 400)
+    )
+    let small = CGRect(x: 10, y: 20, width: 60, height: 90)
+    let smallFrame = PlusCameraPresentation.squareCaptureFrame(in: small, inset: 20)
+    #expect(small.contains(smallFrame))
+    #expect(smallFrame.width == 60 && smallFrame.height == 60)
+  }
+
+  @MainActor @Test func launchUsesFallbackWindowWhenAnchorWindowIsDetached() throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.windows.first(where: \.isKeyWindow)
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = UIViewController()
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      oldKey?.makeKey()
+    }
+
+    let flights = PhotoFlights()
+    defer { flights.reset() }
+    let detachedAnchor = UIView()
+    flights.anchor = detachedAnchor
+    flights.composer(CGRect(x: 12, y: 700, width: 376, height: 56))
+
+    let captureFrame = PlusCameraPresentation.squareCaptureFrame(in: window.bounds, inset: 20)
+    let droppedID = UUID()
+    flights.source("camera-dropped", .init(frame: captureFrame, radius: 24, isEphemeral: true))
+    flights.launch([(photo: "camera-dropped", attachment: droppedID)])
+    #expect(!flights.isFlying)
+    #expect(flights.source("camera-dropped") == nil, "Ephemeral source must retire when no window is available")
+
+    let flownID = UUID()
+    flights.source("camera-flown", .init(frame: captureFrame, radius: 24, isEphemeral: true))
+    flights.launch([(photo: "camera-flown", attachment: flownID)], fallbackWindow: window)
+    #expect(flights.isFlying)
+    #expect(flights.flights.count == 1)
+    #expect(flights.hidesAttachment(flownID))
+  }
 }

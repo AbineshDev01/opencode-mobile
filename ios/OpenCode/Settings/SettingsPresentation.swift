@@ -68,21 +68,11 @@ struct SettingsPresentation: ViewModifier {
             .opacity(reducedMotion ? progress : 1)
         }
       }
-      // Show Welcome, over Settings. Not a cover: pairing's scanner and
-      // server form present from the root, over it.
-      .overlay {
-        ZStack {
-          if let welcome = store.scope(state: \.welcome, action: \.welcome.presented) {
-            WelcomeView(store: welcome)
-              .accessibilityAddTraits(.isModal)
-              .transition(.opacity)
-          }
-        }
-        .animation(Motion.swap.animation(store.welcome != nil ? .enter : .exit, reduceMotion: reducedMotion), value: store.welcome != nil)
-      }
+#if !APP_STORE
       .fullScreenCover(item: $store.scope(state: \.onboardingPlayground, action: \.onboardingPlayground)) { playground in
         OnboardingPlaygroundView(store: playground)
       }
+#endif
       .onChange(of: store.isSettingsShown, initial: true) { _, shown in
         shown ? present() : dismiss()
       }

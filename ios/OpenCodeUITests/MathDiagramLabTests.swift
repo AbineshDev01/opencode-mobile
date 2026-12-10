@@ -5,10 +5,7 @@ import XCTest
 @MainActor
 final class MathDiagramLabTests: SessionLabUITestCase {
   private func startLab(_ appearance: String) async throws {
-    try await start(
-      mode: "math-diagrams", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(appearance)
-    )
+    try await start(mode: "math-diagrams", launchArguments: interfaceStyleArguments(appearance))
   }
 
   private func diagram(_ type: String) -> XCUIElement {

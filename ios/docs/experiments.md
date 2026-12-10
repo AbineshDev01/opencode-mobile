@@ -19,8 +19,7 @@ default, so they can be tried on a phone before Kit decides.
   all off (`ExperimentalFeatures.testValue`).
 - A switch can leave Experimental for another Settings page with no group (`nil` in its
   `row`; `ExperimentalGroup.features` skips it, All Experiments leaves it alone). It keeps its
-  case and `experimental-<name>` key, so saved choices and test overrides carry over:
-  `welcomePreview` in Settings › Developer › Playgrounds (with Show Welcome).
+  case and `experimental-<name>` key, so saved choices and test overrides carry over.
 - An experiment that ships for everyone loses its case and switch; its key goes in
   `ExperimentalFeature.retiredKeys`, which launch clears (`removeRetiredSwitches`).
 
@@ -29,8 +28,7 @@ default, so they can be tried on a phone before Kit decides.
 Settings › Experimental (`ExperimentalSettingsView`, OC-475, D-113) leads with **All
 Experiments** in its own section, then one open section per `ExperimentalGroup`, in order:
 **Composer**, **Calls**, **Drawer**, and **Transcript**. There's no catch-all group: each
-experiment goes in the area it changes. A group with one row has no header (today
-Transcript's In-App Browser, last). Rows are a stock `Toggle` with the symbol in a tinted
+experiment goes in the area it changes. A group with one row has no header. Rows are a stock `Toggle` with the symbol in a tinted
 rounded tile (`SettingsIcon`), the title, and the summary on one line when there is one.
 Headers are the group's name alone. The Settings root row shows “N On”, or “All On” while All
 Experiments is on.
@@ -84,8 +82,10 @@ There are no style menus: every experiment is one switch. Two menus were folded 
 | Case | What it does | Spec |
 | --- | --- | --- |
 | `inAppBrowser` | Opens public web links in a page pushed over the session | Below |
+| `nativeMermaid` | Streams and draws Mermaid diagrams natively with Rune’s engine (`RuneMermaidKit` + CoreGraphics `Canvas` + vector PDF viewer), replacing Pele/`WKWebView` while on | [transcript.md](transcript.md#mermaid-mermaidrenderer--experimental-nativemermaidcard) |
 | `agentSelection` | Not part of All Experiments. An agent chip beside the model chip lists the server's primary agents (`GET /api/agent`, primary or all, not hidden); a pick is remembered per session and applied with `POST /api/session/{id}/agent` just before the next send; Settings › Sessions › Default Agent picks what new sessions start with (OC-511) | [composer.md](composer.md#agent-selection-experimental-agentselection-oc-511) |
 | `hideModels` | Settings › Models chooses which of this server’s models One Picker lists, with Show All at its foot (OC-510) | [composer.md](composer.md#hide-unused-models-experimental-hidemodels-oc-510) |
+| `shareSheetDictation` | The composer's dictation in `OpenCodeShare`: the same mic (hold to talk and let go to send, slide up to lock, slide left or × to cancel, tap for hands-free), the warm-pearl `DotScopeView` bar, and on-device `SpeechAnalyzer` words kept out of the draft until Stop or Send; mirrored to the App Group defaults (`ShareDictationSettings`) | [system-integrations.md](system-integrations.md#share-extension-opencodeshare-d-38) |
 | `backgroundCallIntent` | The Background Call App Shortcut (Action button) starts the call with the app left in the background, in the Dynamic Island and Lock Screen; off, it opens the app like Start Voice Call | [system-integrations.md](system-integrations.md#intents-and-quick-actions) |
 | `inboxSidebar` | The drawer lists sessions as an inbox: one item per session with its project and Needs your input, Working, or the latest reply; Needs your input first, then unread, then newest; swipe to Mark as Read or Archive; Select ticks several sessions to Mark as Read or Unread, Archive, Delete, Mute or Select All at once; an Archived row under Catch Up opens the server's archived sessions to search, open, Unarchive or Delete (OC-598) | [Below](#inbox-sidebar-oc-598) |
 | `sessionLiveActivity` | A send from this phone starts a Live Activity for its run: Working with the agent's step and a timer, Needs your input, then Done with the reply's opening line or Failed, ending 4 minutes after it settles; tapping opens the session (OC-576) | [system-integrations.md](system-integrations.md#session-live-activity-experimental-oc-576) |
@@ -96,59 +96,25 @@ There are no style menus: every experiment is one switch. Two menus were folded 
 
 ## Graduated features
 
-One Picker (t785, [composer.md](composer.md#model-picker)) is the model picker for everyone
-(2026-11-07): the plain Model sheet and its Thinking menu are deleted, and the switch is
-gone. Its saved `experimental-one-picker` key, with the Model Picker menu's
-`experimental-model-picker` and the older New Model Picker and Custom Model Picker switches,
-is cleared at launch (`retiredKeys`); the launch migration that moved those into One Picker
-is removed.
+These shipped to everyone, so their Experimental cases, switches and off branches are
+gone; `ExperimentalFeature.retiredKeys` clears their saved keys at launch.
 
-Logo Loading (OC-446) is replaced by the always-on delayed, still mark and crossfade
-(OC-516, [transcript.md](transcript.md#row-types)). Its switch, rocking shader and wipe are removed.
-
-Drag from Transcript (OC-407, [transcript.md](transcript.md#drag-from-transcript-oc-407)),
-Edit Messages (Revert to Here, OC-438, [transcript.md](transcript.md#revert-to-here-oc-438)),
-Image Previews (OC-273, R-72), Open Links in Apps, Link Icons (OC-348, D-68, [media.md](media.md#link-previews)),
-Cold Launch (OC-525, replacing Launch Bloom OC-427), Match Playing Audio for Dictation (OC-447), and Keep Dictation
-Audio Ready (now Smart Dictation Audio's adaptive hold, [composer.md](composer.md#dictation))
-now ship for everyone. Their experimental cases, Settings switches, and off branches are removed.
-OpenCode Console voice graduated too, then was removed: GPT-Live uses the phone's OpenAI key
-or a server's ([voice.md](voice.md#engines-and-settings)).
-Server Voice (OC-440, t381, [voice.md](voice.md#voice-provider-server-voice-and-gemini-live-oc-440))
-ships for everyone: calls can run on a server's keys through
-`POST /api/experimental/voice/session`, Gemini Live is a provider, and Settings › Voice
-always has the Voice Provider row and page for GPT-Live and Realtime. Its case, switch and
-phone-key-only off path are removed, and a saved `experimental-server-voice` key is cleared
-at launch. Automatic keeps its order (the connected server, this iPhone's key, then another
-ready saved server), so a phone with its own OpenAI key and a server with one now calls
-through the server unless the person picks Your OpenAI Account › Use for Calls.
-Media References (t570) ship for everyone: the app always sends
-`X-OpenCode-Capabilities: experimental-media-uri` and the server's `experimental.media_blob`
-config decides whether images arrive by hash or inline ([media.md](media.md#media-references)).
-Its case, switch, and off branches are removed; a stale `experimental-media-references` key is ignored.
-New Plus Menu (OC-354, [composer.md](composer.md#plus-menu-oc-354)), Composer Autocomplete
-(OC-441, [composer.md](composer.md#composer-autocomplete-oc-441)), Server Flow (OC-582,
-[drawer-and-settings.md](drawer-and-settings.md#server-flow-oc-582)) and Project Icons
-(OC-419) ship for everyone (p217); their switches are gone and their saved keys are cleared
-at launch. Server Flow's, Autocomplete's, Project Icons' and the old + menu's off paths are
-removed. Welcome Preview (t485) moved to Settings › Developer ›
-Playgrounds, beside Show Welcome. Call Tray (OC-401) and the Model Picker's Sheet and Grow
-from Composer were deleted.
-Image Link Previews (OC-501, [media.md](media.md#image-links)), Living Orb (OC-489, D-129,
-[voice.md](voice.md#living-orb-oc-489)) and the New Messages Divider (OC-486,
-[transcript.md](transcript.md#coming-back-to-a-session)) ship for everyone; their switches
-are gone (the divider's was in Settings › Sessions) and their saved keys, with the
-call-style migration's markers, are cleared at launch. Every call floats in the orb: the
-standard call bar, its scrolling captions and the call-style migration are removed, and the
-divider's off path is gone.
-Open Links from Calls and Audio in Calls ([voice.md](voice.md#open-link-requests),
-[voice.md](voice.md#audio-in-calls)) ship for everyone (p217): the phone always offers
-`ios_voice_open_url`, `ios_voice_play_audio` and `ios_voice_audio_control`, and every call
-attaches its audio player. A link still opens only after the person taps Open. Server Details left
-Experimental for a row in Settings › Developer, with no switch. Their saved keys are cleared
-at launch.
-The Onboarding Playground (OC-351, D-72) now lives in **Settings › Developer ›
-Playgrounds** ([tuning.md](tuning.md#playgrounds-no-server-needed)) alongside the Transcript, Session List, and Composer playgrounds.
+- **Pickers:** One Picker is the model picker: the plain Model sheet, its Thinking menu
+  and the Model Picker menu (including New and Custom Model Picker) are deleted.
+  Composer Autocomplete, the New Plus Menu and Project Icons ship too.
+- **Transcript and media:** Logo Loading is the always-on delayed, still mark and
+  crossfade; Drag from Transcript, Edit Messages, Image Previews, Image Link Previews,
+  Link Icons, the New Messages Divider and Open Links in Apps ship for everyone.
+- **Launch, dictation and sync:** Cold Launch (replacing Launch Bloom), Match Playing
+  Audio for Dictation, Keep Dictation Audio Ready (now Smart Dictation Audio), Server
+  Flow and Media References are always on; the app always sends
+  `X-OpenCode-Capabilities: experimental-media-uri`.
+- **Calls:** Server Voice, Living Orb, Open Links from Calls and Audio in Calls ship for
+  everyone; the standard call bar, its scrolling captions, Call Tray and the call-style
+  migration are removed. OpenCode Console voice was removed too.
+- **Moved or retired:** The Onboarding Playground lives in Settings › Developer › Playgrounds
+  ([tuning.md](tuning.md#playgrounds-no-server-needed)); Server Details is a Settings › Developer
+  row; Welcome Preview (`welcome-preview`) was retired after Resonance shipped.
 
 ## Inbox Sidebar (OC-598)
 
@@ -343,6 +309,13 @@ session handling.
 - Lab: the `browser` checkpoint links local `/lab/page/*` pages
   (`OPENCODE_LAB_BROWSER_LOOPBACK=1` allows loopback in DEBUG). `BrowserLabTests` covers
   push and back through history, Ask with the reply capsule, and the link menu.
+
+## Media Carousel (`media-carousel`)
+
+Off by default in **Settings › Experimental › Transcript** (`ExperimentalFeature.mediaCarousel`, `joinsAll: true`). When off, multi-image tool outputs, agent image galleries, and `FullscreenViewer` keep their exact shipped layouts and animations.
+
+- **Inline horizontal carousel (`MediaCarouselStrip`, `OpenCode/Media/MediaCarousel.swift`):** When enabled and a `ToolImageMosaic` or `AgentImageGallery` batch has `>= 2` images (single images keep their normal layout), images render in a lazy full-bleed horizontal `ScrollView` (keyed by a stable `stripID` so reused cells never inherit another carousel's scroll offset) aligned flush to `TranscriptMetrics.contentGutter` on card 1 while subsequent cards peek edge-to-edge. Every card shares a uniform height (`260 pt` default, tunable via `MediaCarouselTunables`), with width derived from aspect ratio clamped to `[140 pt, min(viewportWidth * 0.78, 300 pt)]`, `12 pt` continuous corners, subtle hairline border, `960 px` tool-card thumbnail decodes, no `+N` truncation, and full native zoom-flight transitions into `FullscreenViewer`. Horizontal scrolling notifies `AgentImageVisibility.shared.setNeedsUpdate()` so off-screen agent images scrolling in from the right wake up and load immediately.
+- **Fullscreen bottom filmstrip scrubber (`MediaFilmstripScrubber`, `OpenCode/Media/MediaFilmstripScrubber.swift`):** In `FullscreenViewer` with `>= 2` pages and controls visible (including while pinch-zoomed), a centered horizontal thumbnail filmstrip floats above the bottom bar. The active thumbnail centers with a crisp white outline and extra side breathing gaps; swiping pages, tapping thumbnails, or scrubbing directly across the strip stays in two-way sync, playing `.selection` haptics via `@Dependency(\.haptics)` on both filmstrip taps (`filmstripTapped`) and deduplicated scrub boundary crossings (`filmstripScrubbed`). Thumbnails prefer compact memory-cached thumbnails (`MediaReferenceResolver.cachedThumbnail`, `SessionMediaTileLoader.cached`, `AgentImagePreviews`) before falling back to `page.image`, and run off-main-actor thumbnail decoding or in-project `SessionMediaTileLoader.load` only while idle (`!isScrubbing`). `MediaFilmstripTouchView` restricts hit-testing via `point(inside:with:)` to the rendered thumbnail extent so empty side margins pass taps and dismiss/zoom drags through, while `MediaPresentation.swift` (`gestureRecognizer(_:shouldReceive:)`) excludes filmstrip touches from `dismissPan`.
 
 ## Cold Launch (OC-525; replaces Launch Bloom, OC-427)
 

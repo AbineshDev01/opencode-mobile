@@ -59,17 +59,12 @@ struct SelectedTranscriptCancellationTests {
 
   private func tapUncached(_ session: OpenCodeSession, in store: TestStoreOf<HomeFeature>) async {
     await store.send(.sessionTapped(session.id)) {
-      let transition = $0.detailGeneration
       $0.$lastViewedSessionIDs.withLock { $0[self.server.persistenceID] = session.id }
-      $0.markReadLocally(session)
-      $0.selectedTranscriptFetch = .init(sessionID: session.id, transition: transition)
+      var detail = $0.makeDetail(for: session, externalTranscript: true)
+      detail.awaitsInitialViewReceipt = true
+      $0.sessionDetail = detail
+      $0.selectedTranscriptFetch = .init(sessionID: session.id, transition: $0.detailGeneration)
     }
-    await store.receive(.sessionNavigationReady(session.id)) {
-      $0.sessionDetail = $0.makeDetail(for: session, externalTranscript: true)
-      let transition = $0.detailGeneration
-      $0.selectedTranscriptFetch?.transition = transition
-    }
-    await store.receive(.viewAcknowledged(sessionID: session.id, idle: session.idleMilliseconds ?? 1_000))
   }
 
   private func receiveUncachedTranscript(
@@ -79,9 +74,12 @@ struct SelectedTranscriptCancellationTests {
   ) async {
     await store.receive(.selectedTranscriptResponse(sessionID: sessionID, .success(items))) {
       $0.selectedTranscriptFetch = nil
+      // `_cachedTranscriptSnapshots` is `@Shared`, so TestStore observes the write
+      // performed synchronously by the chained `.acceptedTranscriptUpdated`.
+      let savedCache = $0.transcriptCache
       $0.publishTranscript(sessionID: sessionID, items: items)
       $0.persistTranscriptCache(including: sessionID)
-      $0.setSeenWatermark(SessionSeenWatermark(itemID: items.last?.id, viewedMilliseconds: 1_000), for: sessionID)
+      $0.transcriptCache = savedCache
     }
     await store.receive(.sessionDetail(.presented(.transcriptResponse(sessionID: sessionID, .success(items))))) {
       $0.sessionDetail?.initialTranscriptRequestIsExternal = false
@@ -89,7 +87,9 @@ struct SelectedTranscriptCancellationTests {
       $0.sessionDetail?.isLoading = false
       $0.sessionDetail?.items = items
     }
-    await store.receive(.sessionDetail(.presented(.acceptedTranscriptUpdated(sessionID: sessionID, items: items))))
+    await store.receive(.sessionDetail(.presented(.acceptedTranscriptUpdated(sessionID: sessionID, items: items)))) {
+      $0.publishTranscript(sessionID: sessionID, items: items)
+    }
   }
 
   private func receiveDrainedRefresh(
@@ -101,7 +101,7 @@ struct SelectedTranscriptCancellationTests {
     remaining.remove(id)
     let expectedRemaining = remaining
     await store.receive(.cachedTranscriptRefreshed(sessionID: id, items: freshItems)) {
-      $0.refreshingTranscripts = expectedRemaining
+      $0.backgroundTranscriptReads = Dictionary(uniqueKeysWithValues: expectedRemaining.map { ($0, .delayed) })
       $0.transcriptReadAt[id] = Date(timeIntervalSince1970: 500)
       $0.noteUnopenedCopy(sessionID: id)
       $0.publishTranscript(sessionID: id, items: freshItems)
@@ -140,7 +140,6 @@ struct SelectedTranscriptCancellationTests {
     let reads = Reads()
     let store = store(reads)
     await store.send(.sessionTapped("slow"))
-    await store.receive(\.sessionNavigationReady)
     #expect(store.state.sessionDetail?.session?.id == "slow")
     #expect(await eventually { reads.started.value == 1 })
 
@@ -201,10 +200,10 @@ struct SelectedTranscriptCancellationTests {
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     await store.send(.sessionTapped("slow"))
-    await store.receive(\.sessionNavigationReady)
     await store.receive(\.selectedTranscriptResponse)
-    #expect(store.state.transcriptCache["slow"]?.map(\.id) == ["u1"])
     #expect(store.state.selectedTranscriptFetch == nil)
+    await store.receive(\.sessionDetail.acceptedTranscriptUpdated)
+    #expect(store.state.transcriptCache["slow"]?.map(\.id) == ["u1"])
     await store.skipInFlightEffects(strict: false)
   }
 
@@ -301,8 +300,7 @@ struct SelectedTranscriptCancellationTests {
       $0.noticeReadiness = .settled
     }
     await store.send(.drawerRowPressed("other")) {
-      $0.refreshingTranscripts = ["other"]
-      $0.fetchingTranscripts = ["other"]
+      $0.backgroundTranscriptReads = ["other": .fetching()]
     }
     #expect(await eventually {
       Set(startedTranscripts.value) == ["uncached", "other"] && startedAncestry.value == 1
@@ -311,8 +309,7 @@ struct SelectedTranscriptCancellationTests {
     // 2. Tapping cached "home" cancels in-flight prefetch, cached refresh, and
     // active ancestry immediately, recording "other" in `dirtyCachedTranscriptIDs`.
     await store.send(.sessionTapped("home")) {
-      $0.refreshingTranscripts = []
-      $0.fetchingTranscripts = []
+      $0.backgroundTranscriptReads = [:]
       $0.dirtyCachedTranscriptIDs = ["other"]
       $0.$lastViewedSessionIDs.withLock { $0[server.persistenceID] = "home" }
       $0.markReadLocally(homeSession)
@@ -327,15 +324,13 @@ struct SelectedTranscriptCancellationTests {
     // refresh on "home": it cancels "other" and sets `isInitialTranscriptInFlight`.
     await store.send(.drawerRowPressed("other")) {
       $0.dirtyCachedTranscriptIDs = []
-      $0.refreshingTranscripts = ["other"]
-      $0.fetchingTranscripts = ["other"]
+      $0.backgroundTranscriptReads = ["other": .fetching()]
     }
     #expect(await eventually {
       startedTranscripts.value.filter { $0 == "other" }.count == 2
     })
     await store.send(.sessionDetail(.presented(.refreshRequested(.reconnect)))) {
-      $0.refreshingTranscripts = []
-      $0.fetchingTranscripts = []
+      $0.backgroundTranscriptReads = [:]
       $0.dirtyCachedTranscriptIDs = ["other"]
       $0.sessionDetail?.nextRefreshID = 1
       $0.sessionDetail?.refresh = .init(id: 1, reason: .reconnect)
@@ -355,7 +350,7 @@ struct SelectedTranscriptCancellationTests {
     await store.send(.sessionDrawerArrived(isOpen: true)) {
       $0.isDrawerOpen = true
     }
-    #expect(store.state.refreshingTranscripts.isEmpty)
+    #expect(store.state.backgroundTranscriptReads.isEmpty)
     #expect(store.state.dirtyCachedTranscriptIDs == ["other"])
     #expect(startedTranscripts.value == ["uncached", "other", "other", "home"])
 
@@ -373,7 +368,7 @@ struct SelectedTranscriptCancellationTests {
       $0.sessionDetail?.initialTranscriptIsFresh = true
       $0.sessionDetail?.items = refreshedItems
       $0.dirtyCachedTranscriptIDs = []
-      $0.refreshingTranscripts = ["other"]
+      $0.backgroundTranscriptReads = ["other": .delayed]
       $0.$cachedTranscriptSnapshots.withLock {
         $0.replaceEntries(for: server.persistenceID, with: [
           .init(serverID: server.persistenceID, sessionID: "home", updatedAt: homeSession.updatedAt, items: refreshedItems),
@@ -394,7 +389,7 @@ struct SelectedTranscriptCancellationTests {
     // and active ancestry; subagent push cancels a newly started cached refresh.
     await store.send(.catchUpTapped) {
       $0.isDrawerOpen = false
-      $0.refreshingTranscripts = []
+      $0.backgroundTranscriptReads = [:]
       $0.catchUp = HomeFeature.CatchUp(queue: ["other", "uncached"], returnSessionID: "home", returnComposer: .init())
       $0.openCatchUpCard()
     }
@@ -409,15 +404,13 @@ struct SelectedTranscriptCancellationTests {
     }
 
     await store.send(.drawerRowPressed("other")) {
-      $0.refreshingTranscripts = ["other"]
-      $0.fetchingTranscripts = ["other"]
+      $0.backgroundTranscriptReads = ["other": .fetching()]
     }
     #expect(await eventually {
       startedTranscripts.value.filter { $0 == "other" }.count == 4
     })
     await store.send(.sessionDetail(.presented(.delegate(.openSubagent(childSession))))) {
-      $0.refreshingTranscripts = []
-      $0.fetchingTranscripts = []
+      $0.backgroundTranscriptReads = [:]
       $0.dirtyCachedTranscriptIDs = ["other"]
       $0.pushSubagent(childSession)
       $0.syncTranscriptCover()
@@ -582,12 +575,10 @@ struct SelectedTranscriptCancellationTests {
     #expect(!store.state.isInitialTranscriptInFlight)
     let cachedItems: [OpenCodeTranscriptItem] = [.userText(id: "cached-1", text: "cached")]
     await store.send(.drawerRowPressed("cached")) {
-      $0.refreshingTranscripts = ["cached"]
-      $0.fetchingTranscripts = ["cached"]
+      $0.backgroundTranscriptReads = ["cached": .fetching()]
     }
     await store.receive(.cachedTranscriptRefreshed(sessionID: "cached", items: cachedItems)) {
-      $0.refreshingTranscripts = []
-      $0.fetchingTranscripts = []
+      $0.backgroundTranscriptReads = [:]
       $0.transcriptReadAt["cached"] = Date(timeIntervalSince1970: 100)
       $0.noteUnopenedCopy(sessionID: "cached")
       $0.publishTranscript(sessionID: "cached", items: cachedItems)
@@ -800,10 +791,10 @@ struct SelectedTranscriptCancellationTests {
       sessionID: "s1",
       events: [.textDelta(messageID: "m1", ordinal: 0, delta: "A")]
     ))) {
-      $0.refreshingTranscripts = ["s1"]
+      $0.backgroundTranscriptReads = ["s1": .delayed]
     }
     await store.send(.sessionDetail(.presented(.refreshRequested(.open)))) {
-      $0.refreshingTranscripts = []
+      $0.backgroundTranscriptReads = [:]
       $0.dirtyCachedTranscriptIDs = ["s1"]
       $0.sessionDetail?.nextRefreshID = 1
       $0.sessionDetail?.refresh = .init(id: 1, reason: .open)
@@ -837,7 +828,7 @@ struct SelectedTranscriptCancellationTests {
       $0.sessionDetail?.refresh = nil
       $0.sessionDetail?.initialTranscriptIsFresh = true
       $0.dirtyCachedTranscriptIDs = []
-      $0.refreshingTranscripts = Set(expectedDirty)
+      $0.backgroundTranscriptReads = Dictionary(uniqueKeysWithValues: expectedDirty.map { ($0, .delayed) })
     }
     await store.receive(.sessionDetail(.presented(.acceptedTranscriptUpdated(sessionID: "home", items: homeFresh))))
 
@@ -849,7 +840,7 @@ struct SelectedTranscriptCancellationTests {
     }
     #expect(refreshedOrder.value == expectedDirty)
     #expect(store.state.dirtyCachedTranscriptIDs.isEmpty)
-    #expect(store.state.refreshingTranscripts.isEmpty)
+    #expect(store.state.backgroundTranscriptReads.isEmpty)
   }
 
   /// Reopening the session already on screen (such as from a notification,
@@ -923,8 +914,7 @@ struct SelectedTranscriptCancellationTests {
       $0.noticeReadiness = .settled
     }
     await store.send(.drawerRowPressed("cached")) {
-      $0.refreshingTranscripts = ["cached"]
-      $0.fetchingTranscripts = ["cached"]
+      $0.backgroundTranscriptReads = ["cached": .fetching()]
     }
     #expect(await eventually { ancestryStarts.value == 1 && cachedStarts.value == 1 })
 
@@ -940,7 +930,7 @@ struct SelectedTranscriptCancellationTests {
     }
     #expect(ancestryCancels.value == 0)
     #expect(cachedCancels.value == 0)
-    #expect(store.state.refreshingTranscripts == ["cached"])
+    #expect(store.state.backgroundTranscriptReads == ["cached": .fetching()])
     #expect(store.state.dirtyCachedTranscriptIDs.isEmpty)
 
     // 3. Both in-flight background reads finish normally.
@@ -952,8 +942,7 @@ struct SelectedTranscriptCancellationTests {
     let freshCached: [OpenCodeTranscriptItem] = [.userText(id: "cached-1", text: "Fresh cached")]
     Self.release(cachedGate)
     await store.receive(.cachedTranscriptRefreshed(sessionID: "cached", items: freshCached)) {
-      $0.refreshingTranscripts = []
-      $0.fetchingTranscripts = []
+      $0.backgroundTranscriptReads = [:]
       $0.transcriptReadAt["cached"] = Date(timeIntervalSince1970: 200)
       $0.noteUnopenedCopy(sessionID: "cached")
       $0.publishTranscript(sessionID: "cached", items: freshCached)
@@ -1042,7 +1031,7 @@ struct SelectedTranscriptCancellationTests {
     #expect(!store.state.isInitialTranscriptInFlight)
     #expect(!store.state.isConnected)
     #expect(store.state.dirtyCachedTranscriptIDs == ["s1", "s2"])
-    #expect(store.state.refreshingTranscripts.isEmpty)
+    #expect(store.state.backgroundTranscriptReads.isEmpty)
 
     // 3. `snapshotRefreshed` marks the connection `.connected` (even with unchanged
     // `updatedAt` timestamps) and drains ["s1", "s2"] behind `!isInitialTranscriptInFlight`.
@@ -1050,7 +1039,7 @@ struct SelectedTranscriptCancellationTests {
       $0.noticeReadiness = .listed
       $0.connectionStatus = .connected
       $0.dirtyCachedTranscriptIDs = []
-      $0.refreshingTranscripts = ["s1", "s2"]
+      $0.backgroundTranscriptReads = ["s1": .delayed, "s2": .delayed]
       $0.$sessionReadDates.withLock {
         $0[initial.sessionKey("home")] = home.updatedAt
         $0[initial.sessionKey("s1")] = s1.updatedAt
@@ -1074,6 +1063,6 @@ struct SelectedTranscriptCancellationTests {
     }
     #expect(refreshedOrder.value == ["s1", "s2"])
     #expect(store.state.dirtyCachedTranscriptIDs.isEmpty)
-    #expect(store.state.refreshingTranscripts.isEmpty)
+    #expect(store.state.backgroundTranscriptReads.isEmpty)
   }
 }

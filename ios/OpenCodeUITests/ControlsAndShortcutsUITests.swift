@@ -10,8 +10,7 @@ import XCTest
 final class ControlsAndShortcutsUITests: SessionLabUITestCase {
   func testThePageListsTheControlsAndShowsASample() async throws {
     continueAfterFailure = false
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments("dark") + ["-tuning-enabled", "NO"])
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark") + ["-tuning-enabled", "NO"])
     try await openDrawer()
     tapDrawerFooter(button("Settings"))
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))

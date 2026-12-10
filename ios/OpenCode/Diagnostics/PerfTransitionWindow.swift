@@ -131,7 +131,7 @@ enum PerfTransitionWindow {
 }
 
 @MainActor
-private final class PerfTransitionLink: NSObject {
+private final class PerfTransitionLink {
   fileprivate static let shared = PerfTransitionLink()
 
   private var link: CADisplayLink?
@@ -147,10 +147,11 @@ private final class PerfTransitionLink: NSObject {
         link.isPaused = false
       }
     } else {
-      let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-      link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-      link.add(to: .main, forMode: .common)
-      self.link = link
+      link = DisplayLinkTarget.link(
+        preferredFrameRateRange: CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+      ) { [weak self] link in
+        self?.tick(link)
+      }
     }
   }
 
@@ -176,7 +177,7 @@ private final class PerfTransitionLink: NSObject {
     tracker.noteCommitted(at: CACurrentMediaTime())
   }
 
-  @objc private func tick(_ link: CADisplayLink) {
+  private func tick(_ link: CADisplayLink) {
     for sample in tracker.tick(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp) {
       LabMarks.post(event: "perf_\(sample.name)", ["ms": sample.firstFrameMs])
       LabMarks.post(event: "perf_\(sample.name)_stall", ["ms": sample.maxStallMs])

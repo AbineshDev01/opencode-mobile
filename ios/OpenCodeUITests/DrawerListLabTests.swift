@@ -289,7 +289,7 @@ final class DrawerListCompareTests: SessionLabUITestCase {
   }
 
   private func openDrawerUnpinned(_ title: String) async throws -> XCUIElement {
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 12])
     tap(button("Open sessions"))
     let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'drawer-session-row-' AND label BEGINSWITH %@", title)).firstMatch

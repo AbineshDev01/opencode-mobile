@@ -33,7 +33,7 @@ final class TranscriptSelectionLabTests: SessionLabUITestCase {
 
   private func startMarkdown(_ appearance: String = "dark") async throws -> XCUIElement {
     try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "markdown",
       launchArguments: interfaceStyleArguments(appearance) + ["-lab-drawer-keyboard-trace"]
     )
     let item = text(containing: "Keep the composer reachable")
@@ -157,10 +157,7 @@ final class TranscriptSelectionLabTests: SessionLabUITestCase {
   }
 
   private func startFar() async throws {
-    try await start(
-      mode: "far", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark") + ["-lab-drawer-keyboard-trace"]
-    )
+    try await start(mode: "far", launchArguments: interfaceStyleArguments("dark") + ["-lab-drawer-keyboard-trace"])
     let end = text(containing: "Far reply 14 ends here")
     XCTAssertTrue(end.waitForExistence(timeout: 10))
     try await waitUntilStill([end])

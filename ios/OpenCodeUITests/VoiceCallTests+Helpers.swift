@@ -62,13 +62,7 @@ extension VoiceResumeLabTests {
     environment["OPENCODE_LAB_VOICE_MUTE_OUTPUT"] = "1"
     environment["OPENCODE_LAB_VOICE_ROTATE_AFTER"] = ProcessInfo.processInfo.environment["ROTATE_AFTER"] ?? "12"
     environment["OPENCODE_LAB_VOICE_SOUND_LOG"] = logPath
-    try await start(
-      mode: "markdown",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"),
-      environment: environment
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"), environment: environment)
     try await Task.sleep(for: .seconds(1.5))
     startCallFromDrawer()
     XCTAssertTrue(callOrb.waitForExistence(timeout: 8))

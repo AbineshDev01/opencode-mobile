@@ -20,8 +20,7 @@ final class VoicePanelLayoutLabTests: SessionLabUITestCase {
 
   func testCardOverSubagentsAndKeyboard() async throws {
     let appearance = LabCompare.appearance ?? ProcessInfo.processInfo.environment["LAB_APPEARANCE"] ?? "dark"
-    try await start(mode: "background-work", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(appearance))
+    try await start(mode: "background-work", launchArguments: interfaceStyleArguments(appearance))
     let capsule = app.buttons["background-activity"]
     XCTAssertTrue(capsule.waitForExistence(timeout: 8))
     _ = try await fixture(path: "/lab/background-work", body: ["counts": [1, 0]])
@@ -79,8 +78,7 @@ final class VoicePanelLayoutLabTests: SessionLabUITestCase {
   /// card to the orb, which rests above that keyboard, still reachable, and
   /// back where it was once the search is cancelled.
   func testDrawerSearchKeepsTheOrbAboveTheKeyboard() async throws {
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "intro", launchArguments: interfaceStyleArguments("dark"))
     startCallFromDrawer()
     XCTAssertTrue(orb.waitForExistence(timeout: 8))
     try await Task.sleep(for: .seconds(2.5))

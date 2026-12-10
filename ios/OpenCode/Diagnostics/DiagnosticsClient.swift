@@ -67,7 +67,9 @@ nonisolated extension DiagnosticsClient: DependencyKey {
     isMotionWatchActive: { MotionWatch.shared.isActive },
     setMotionWatchEnabled: { MotionWatch.shared.setEnabled($0) },
     developerModeChanged: { on in
+#if !APP_STORE
       TuningOverlay.shared.accessChanged()
+#endif
       MotionWatch.shared.accessChanged()
       if on {
         @Dependency(\.voiceCallLog) var voiceCallLog

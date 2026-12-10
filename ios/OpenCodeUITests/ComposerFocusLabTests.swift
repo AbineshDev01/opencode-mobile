@@ -31,10 +31,7 @@ final class ComposerFocusLabTests: SessionLabUITestCase {
     let arguments = interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-focus-trace"]
       + (reduceMotion ? ["-lab-reduce-motion", "YES"] : []) + extra
     // A running session: Stop holds Send's place and the mic sits beside it.
-    try await start(
-      mode: "tool-running", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: arguments, environment: environment
-    )
+    try await start(mode: "tool-running", launchArguments: arguments, environment: environment)
     XCTAssertTrue(message.waitForExistence(timeout: 10))
     try await waitUntilStill([composer])
     // Warm the keyboard once so its first show isn't a cold one.

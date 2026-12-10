@@ -1,6 +1,13 @@
 import ComposableArchitecture
 import SwiftUI
 import UIKit
+
+private struct DrawerArchivedTrigger: Equatable {
+  var visible: Bool
+  var connected: Bool
+  var serverID: String
+}
+
 extension HomeView {
 
   /// The drawer, the root of a navigation stack, so the Archived page
@@ -165,6 +172,18 @@ extension HomeView {
       if DrawerTimeReveal.isTraced { DrawerRevealTrace(reveal: timeReveal) }
       if DrawerPinDrag.isTraced { DrawerPinDragTraceView(pinDrag: pinDrag) }
       #endif
+    }
+    .onChange(
+      of: DrawerArchivedTrigger(
+        visible: isDrawerVisible,
+        connected: store.hasConnected,
+        serverID: store.server.persistenceID
+      ),
+      initial: true
+    ) { _, trigger in
+      if trigger.visible, trigger.connected {
+        store.send(.inboxSidebar(.archived(.listRequested)))
+      }
     }
   }
 

@@ -9,8 +9,8 @@ struct MermaidDiagram: Sendable {
 }
 
 nonisolated enum MermaidRenderError: Error, Equatable {
-  /// Mermaid rejected the source (a syntax error): the same every time, so
-  /// it's the only failure that's cached.
+  /// Mermaid rejected both the unmodified source and its `MermaidRepair`
+  /// fallback: deterministic, so it's the only failure that's cached.
   case invalidDiagram
   /// The page went away mid-render (a timeout, or the web content process
   /// ending under memory pressure or in the background): worth a retry.
@@ -49,14 +49,14 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
   private var idle: Task<Void, Never>?
   /// Renders queued or under way.
   private var pending = 0
+  private let memoryWarning = MemoryWarningObserver()
 
   /// Whether the offscreen web view (and its web content process) is up.
   var hasWebView: Bool { webView != nil }
 
   override init() {
     super.init()
-    // The center keeps the observer; the renderer lives as long as the app.
-    _ = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+    memoryWarning.start(queue: .main) { [weak self] in
       MainActor.assumeIsolated { self?.purge() }
     }
   }
@@ -108,15 +108,38 @@ final class MermaidRenderer: NSObject, WKNavigationDelegate {
 
   /// Sharp when zoomed: as many pixels as the viewer can use, within a
   /// 4096-pixel side and 16 megapixels.
+  nonisolated static func viewerSize(natural: CGSize, scale: CGFloat, screen: CGSize) -> CGSize? {
+    let safeScale = max(scale, 1)
+    let longest = max(natural.width, natural.height) * safeScale
+    guard longest > 0 else { return nil }
+    let wanted = max(longest * 3, max(screen.width, screen.height) * safeScale * 2)
+    var factor = min(wanted, 4096) / longest
+    let area = natural.width * natural.height * safeScale * safeScale * factor * factor
+    if area > 16_000_000 { factor *= (16_000_000 / area).squareRoot() }
+    return CGSize(
+      width: max((natural.width * factor).rounded(), 1),
+      height: max((natural.height * factor).rounded(), 1)
+    )
+  }
+
+  /// Active foreground window scene, for full-screen diagram rasterization.
+  static var activeWindowScene: UIWindowScene? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+  }
+
+  /// Active foreground window screen size, for full-screen diagram rasterization.
+  static var activeScreenSize: CGSize {
+    activeWindowScene?.screen.bounds.size ?? CGSize(width: 440, height: 956)
+  }
+
+  /// Sharp when zoomed: as many pixels as the viewer can use, within a
+  /// 4096-pixel side and 16 megapixels.
   func viewerImage(source: String, theme: MermaidTheme, scale: CGFloat, screen: CGSize) async throws -> UIImage {
     let diagram = try await diagram(source: source, theme: theme)
-    let natural = diagram.size
-    let longest = max(natural.width, natural.height) * scale
-    let wanted = max(longest * 3, max(screen.width, screen.height) * scale * 2)
-    var factor = min(wanted, 4096) / longest
-    let area = natural.width * natural.height * scale * scale * factor * factor
-    if area > 16_000_000 { factor *= (16_000_000 / area).squareRoot() }
-    let size = CGSize(width: (natural.width * factor).rounded(), height: (natural.height * factor).rounded())
+    guard let size = Self.viewerSize(natural: diagram.size, scale: scale, screen: screen) else {
+      throw MermaidRenderError.imageFailed
+    }
     return try await rasterized(diagram, theme: theme, size: size, scale: scale)
   }
 

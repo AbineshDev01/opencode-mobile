@@ -78,10 +78,7 @@ final class ModelSwitchLabTests: SessionLabUITestCase {
     // `TEST_RUNNER_MODEL_SWITCH_APPEARANCE=light` runs it in light.
     let appearance = LabCompare.isRecording ? nil : ProcessInfo.processInfo.environment["MODEL_SWITCH_APPEARANCE"] ?? "dark"
     do {
-      try await start(
-        mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-        launchArguments: appearance.map(interfaceStyleArguments) ?? []
-      )
+      try await start(mode: "markdown", launchArguments: appearance.map(interfaceStyleArguments) ?? [])
       // Long enough to see each rule land above its message before the reply.
       _ = try await fixture(path: "/lab/reply-delay", body: ["ms": 4000])
       let message = answerField(named: "Message")

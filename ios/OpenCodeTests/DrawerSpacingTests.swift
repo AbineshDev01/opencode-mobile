@@ -322,6 +322,7 @@ struct DrawerSpacingTests {
     }
   }
 
+#if !APP_STORE
   @Test func thePanelAppliesAPreset() async {
     let tuning = TuningStore(defaults: nil)
     tuning.setEnabled(true)
@@ -339,4 +340,5 @@ struct DrawerSpacingTests {
     await store.send(.presetSelected(key: "drawer.spacing", index: 9))
     #expect(tuning.overrides.isEmpty)
   }
+#endif
 }

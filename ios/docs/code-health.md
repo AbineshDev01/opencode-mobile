@@ -30,23 +30,6 @@ bun scripts/code-health.ts pass finish [--unchecked <path>…] [--finding "<text
   `--take-over` only when the owner is gone; the record notes it. `pass start <area> --take-over` replaces an
   abandoned pass.
 
-## Importing hand-written records
-
-Records used to be committed by hand under `docs/code-health/passes/` on main. `correct-check` now rejects
-that folder, so a branch still carrying one gets parked. Move its records over, then delete the folder there:
-
-```sh
-git fetch anomaly
-bun scripts/code-health.ts import <branch or ref or file>…   # --dry-run lists what it would add
-```
-
-From main's tip `import` takes every record; from a branch only the ones it adds or edits, since the rest it
-inherited from main; from an older commit already on main nothing. It normalizes each record to the schema below
-(object findings become text, extra keys and misfiled skip reasons fold into `notes`, directory scopes get a
-trailing `/`), validates it, and publishes it. A record already on the branch is skipped, matched on date, kind,
-area, files, findings and resolved, so it's safe to run more than once and in either order. A recorded head that
-isn't on the source is kept with its `headPatch` if this clone has it, so the report finds the train's copy.
-
 ## The record
 
 ```json

@@ -23,18 +23,27 @@ final class PlusCameraPresentation {
     }
   }
 
+  static func squareCaptureFrame(
+    in container: CGRect,
+    inset: CGFloat = PlusCameraTunables.captureInset.value
+  ) -> CGRect {
+    guard container.width > 0, container.height > 0 else { return .zero }
+    let minSide = min(container.width, container.height)
+    let side = min(minSide, max(minSide - inset * 2, PhotoFlights.slotSide))
+    return CGRect(
+      x: container.midX - side / 2,
+      y: container.midY - side / 2,
+      width: side,
+      height: side
+    )
+  }
+
   func captureSourceFrame(
     fallback: CGRect = .zero,
     inset: CGFloat = PlusCameraTunables.captureInset.value
   ) -> CGRect {
     if expanded, viewport.width > 0, viewport.height > 0 {
-      let side = max(min(viewport.width, viewport.height) - inset * 2, PhotoFlights.slotSide)
-      return CGRect(
-        x: viewport.midX - side / 2,
-        y: viewport.midY - side / 2,
-        width: side,
-        height: side
-      )
+      return Self.squareCaptureFrame(in: viewport, inset: inset)
     }
     if tile != .zero { return tile }
     return fallback

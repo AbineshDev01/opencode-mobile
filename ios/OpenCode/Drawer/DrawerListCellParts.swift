@@ -105,24 +105,25 @@ final class DrawerListActivityRing: UIView {
 struct DrawerProjectTileStyle: Equatable {
   var cornerRadius: CGFloat = DrawerTunables.projectIconCornerRadius.value
   var highlight: Double = DrawerTunables.projectIconHighlight.value
+  var imageHighlight: Double = DrawerTunables.projectIconImageHighlight.value
   var edgeOpacity: Double = DrawerTunables.projectIconEdgeOpacity.value
   var shadow: Double = DrawerTunables.projectIconShadow.value
 }
 
-/// The 20 × 20 pt project tile leading a drawer row (OC-419): the
-/// project's icon (full-bleed or padded on a neutral backing) or the initial
-/// on its palette colour, lit as glass (OC-578, D-137): a specular highlight
-/// from the top, a 0.5 pt white edge that fades toward the bottom, and a soft
-/// contact shadow. The lighting is one cached bitmap shared by every tile of
-/// a size, and the tile rasterizes, so scrolling never re-renders it.
-/// Increase Contrast swaps the edge for a solid 1 pt palette border; Reduce
-/// Transparency drops the highlight. Loads through `ProjectIconClient`, cached first.
+/// The project tile leading a drawer or picker row (OC-419): the project's
+/// icon (full-bleed or padded on a neutral backing) or its initial on its
+/// palette colour, clipped once to an Apple `.continuous` squircle with a
+/// subtle top linear sheen on letter tiles, a single-pixel hairline ring
+/// (`palette.border` on letter tiles; adaptive light/dark ring on images), and
+/// nearest-neighbor integer pixel snapping for `crispEdges` pixel art.
+/// Increase Contrast widens the ring to 1 pt `palette.border`; Reduce
+/// Transparency drops the sheen. Loads through `ProjectIconClient`, cached first.
 final class DrawerListProjectTile: UIView {
   private let surface = UIView()
   private let initial = UILabel()
   private let image = UIImageView()
   private let lighting = CALayer()
-  private let border = CAShapeLayer()
+  private let ring = CALayer()
   private let contactShadow = CALayer()
   private let ambientShadow = CALayer()
   private var project: OpenCodeProject?
@@ -137,6 +138,8 @@ final class DrawerListProjectTile: UIView {
     didSet { if increasedContrast != oldValue { render() } }
   }
   private(set) var side: CGFloat = 20
+
+  override var intrinsicContentSize: CGSize { CGSize(width: side, height: side) }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -159,10 +162,9 @@ final class DrawerListProjectTile: UIView {
     surface.addSubview(image)
     lighting.contentsGravity = .resize
     surface.layer.addSublayer(lighting)
-    border.fillColor = nil
-    border.lineWidth = 1
-    surface.layer.addSublayer(border)
-    layer.shouldRasterize = true
+    ring.cornerCurve = .continuous
+    ring.masksToBounds = false
+    layer.addSublayer(ring)
     registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (view: Self, _) in view.render() }
     NotificationCenter.default.addObserver(self, selector: #selector(reduceTransparencyChanged), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
   }
@@ -182,12 +184,13 @@ final class DrawerListProjectTile: UIView {
   }
 
   func configure(project: OpenCodeProject, server: OpenCodeServer, muted: Bool, side: CGFloat, style: DrawerProjectTileStyle) {
-    let lookChanged = side != self.side || style != self.style
+    let sideChanged = side != self.side
+    let lookChanged = sideChanged || style != self.style
     self.side = side
     self.style = style
+    if sideChanged { invalidateIntrinsicContentSize() }
     alpha = muted ? 0.65 : 1
-    // The same project and look draws nothing again: a re-layout would
-    // throw away the rasterized tile (a row's selection or status changed).
+    // A selection/status-only change does not reload the image.
     guard self.project != project || self.server != server else {
       if lookChanged { render() }
       return
@@ -232,25 +235,48 @@ final class DrawerListProjectTile: UIView {
       image.isHidden = false
       image.image = icon.image
       image.contentMode = icon.backing == .fullBleed ? .scaleAspectFill : .scaleAspectFit
+      let filter: CALayerContentsFilter = icon.isCrispEdges ? .nearest : .linear
+      image.layer.magnificationFilter = filter
+      image.layer.minificationFilter = filter
       surface.backgroundColor = switch icon.backing {
-      case .fullBleed: palette.background
-      case .paddedDark: ProjectAvatarPalette.hex(0x161618)
-      case .paddedLight: dark ? ProjectAvatarPalette.hex(0xf2f2f7) : ProjectAvatarPalette.hex(0xe5e5ea)
+      case .fullBleed:
+        if icon.hasTransparentCorners {
+          icon.edgeBackdropColor(isDark: dark)
+            ?? (dark ? ProjectAvatarPalette.hex(0x161618) : ProjectAvatarPalette.hex(0xe5e5ea))
+        } else {
+          .clear
+        }
+      case .paddedDark:
+        ProjectAvatarPalette.hex(0x161618)
+      case .paddedLight:
+        dark ? ProjectAvatarPalette.hex(0xf2f2f7) : ProjectAvatarPalette.hex(0xe5e5ea)
       }
     } else {
       image.isHidden = true
       image.image = nil
+      image.layer.magnificationFilter = .linear
+      image.layer.minificationFilter = .linear
       initial.isHidden = false
       initial.text = project.initial
       initial.textColor = palette.foreground
       surface.backgroundColor = palette.background
     }
-    border.isHidden = !increasedContrast
-    border.strokeColor = palette.border.cgColor
+    let scale = max(traitCollection.displayScale, 1)
+    if increasedContrast {
+      ring.isHidden = false
+      ring.borderWidth = max(1, scale.rounded()) / scale
+      ring.borderColor = palette.border.cgColor
+    } else {
+      ring.isHidden = true
+      ring.borderWidth = 0
+      ring.borderColor = nil
+    }
     // Shadows read less on black, so dark mode deepens them.
+    let hasShadow = style.shadow > 0
+    layer.shouldRasterize = hasShadow
     let depth = Float(style.shadow) * (dark ? 1.5 : 1)
-    contactShadow.shadowOpacity = min(0.3 * depth, 1)
-    ambientShadow.shadowOpacity = min(0.14 * depth, 1)
+    contactShadow.shadowOpacity = hasShadow ? min(0.3 * depth, 1) : 0
+    ambientShadow.shadowOpacity = hasShadow ? min(0.14 * depth, 1) : 0
     setNeedsLayout()
   }
 
@@ -264,31 +290,67 @@ final class DrawerListProjectTile: UIView {
     layer.rasterizationScale = scale
     surface.frame = bounds
     surface.layer.cornerRadius = radius
-    let outline = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
-    contactShadow.frame = bounds
-    contactShadow.shadowPath = outline
-    contactShadow.shadowOffset = CGSize(width: 0, height: 0.5 * k)
-    contactShadow.shadowRadius = 0.5 * k
-    ambientShadow.frame = bounds
-    ambientShadow.shadowPath = outline
-    ambientShadow.shadowOffset = CGSize(width: 0, height: 1.5 * k)
-    ambientShadow.shadowRadius = 1.75 * k
+    if style.shadow > 0 {
+      let outline = UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath
+      contactShadow.frame = bounds
+      contactShadow.shadowPath = outline
+      contactShadow.shadowOffset = CGSize(width: 0, height: 0.5 * k)
+      contactShadow.shadowRadius = 0.5 * k
+      ambientShadow.frame = bounds
+      ambientShadow.shadowPath = outline
+      ambientShadow.shadowOffset = CGSize(width: 0, height: 1.5 * k)
+      ambientShadow.shadowRadius = 1.75 * k
+    } else {
+      contactShadow.shadowPath = nil
+      ambientShadow.shadowPath = nil
+    }
     initial.font = DrawerListFonts.monospacedDigits(.systemFont(ofSize: (side * 0.55).rounded(), weight: .semibold))
     initial.frame = bounds
-    let inset: CGFloat = icon.map { $0.backing == .fullBleed ? 0 : (side * 0.15).rounded() } ?? 0
-    image.frame = bounds.insetBy(dx: inset, dy: inset)
-    // Images carry their own detail, so they take a softer highlight.
-    let highlight = UIAccessibility.isReduceTransparencyEnabled ? 0 : style.highlight * (icon == nil ? 1 : 0.6)
+    if let icon, icon.isCrispEdges, icon.crispPixelSize > 0 {
+      image.frame = Self.snappedCrispFrame(side: side, scale: scale, gridSize: icon.crispPixelSize, fullBleed: icon.backing == .fullBleed)
+    } else {
+      let inset: CGFloat = icon.map { $0.backing == .fullBleed ? 0 : (side * 0.15).rounded() } ?? 0
+      image.frame = bounds.insetBy(dx: inset, dy: inset)
+    }
+    let rawHighlight = icon == nil ? style.highlight : style.imageHighlight
+    let highlight = UIAccessibility.isReduceTransparencyEnabled ? 0 : rawHighlight
     lighting.frame = bounds
     lighting.contents = ProjectTileLighting.image(.init(
-      side: side, radius: radius, scale: scale,
+      side: side,
+      radius: radius,
+      scale: scale,
       highlight: highlight,
       edgeOpacity: increasedContrast ? 0 : style.edgeOpacity
     ))?.cgImage
-    let width = border.lineWidth
-    border.frame = bounds
-    border.path = UIBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), cornerRadius: max(radius - width / 2, 0)).cgPath
+    ring.frame = bounds
+    ring.cornerRadius = radius
     CATransaction.commit()
+  }
+
+  /// Largest integer pixel multiple of `gridSize` fitting inside `side * scale` with a minimum margin,
+  /// ensuring uniform texels and zero bilinear blur on `crispEdges` pixel-art icons.
+  nonisolated static func snappedCrispFrame(side: CGFloat, scale: CGFloat, gridSize: Int, fullBleed: Bool = false) -> CGRect {
+    guard side > 0, scale > 0, gridSize > 0 else {
+      return CGRect(x: 0, y: 0, width: side, height: side)
+    }
+    let pxSide = Int((side * scale).rounded())
+    if fullBleed {
+      // Round UP to an integer texel scale, then crop: no gaps at the clipped edge.
+      let pixels = ((pxSide + gridSize - 1) / gridSize) * gridSize
+      let origin = floor(CGFloat(pxSide - pixels) / 2) / scale
+      return CGRect(x: origin, y: origin, width: CGFloat(pixels) / scale, height: CGFloat(pixels) / scale)
+    }
+    let minPadPx = max(2, Int((scale * 1.5).rounded()))
+    let availablePx = max(pxSide - minPadPx * 2, gridSize)
+    let multiple = max(1, availablePx / gridSize)
+    let snappedPx = min(multiple * gridSize, pxSide)
+    let originPx = (pxSide - snappedPx) / 2
+    return CGRect(
+      x: CGFloat(originPx) / scale,
+      y: CGFloat(originPx) / scale,
+      width: CGFloat(snappedPx) / scale,
+      height: CGFloat(snappedPx) / scale
+    )
   }
 
   func prepareForReuse() {
@@ -310,12 +372,14 @@ final class DrawerListProjectTile: UIView {
 /// another project during a fling reuses it rather than hashing again.
 enum DrawerProjectIconRequests {
   private static var byProject: [String: ProjectIconRequest] = [:]
+  private static var memoryWarningRegistered = false
   #if DEBUG
   /// Requests made (and keys hashed), for `DrawerPerfGateTests`.
   static var made = 0
   #endif
 
   static func request(for project: OpenCodeProject, on server: OpenCodeServer) -> ProjectIconRequest? {
+    registerMemoryWarningIfNeeded()
     guard let source = project.avatarSource else { return nil }
     if let known = byProject[project.id], known.source == source, known.server == server { return known }
     guard let request = project.iconRequest(on: server) else { return nil }
@@ -327,10 +391,27 @@ enum DrawerProjectIconRequests {
     byProject[project.id] = request
     return request
   }
+
+  static func purge() {
+    byProject.removeAll()
+    ProjectTileLighting.clearCache()
+  }
+
+  private static func registerMemoryWarningIfNeeded() {
+    guard !memoryWarningRegistered else { return }
+    memoryWarningRegistered = true
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didReceiveMemoryWarningNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      MainActor.assumeIsolated { purge() }
+    }
+  }
 }
 
-/// The project tile's light, drawn once per size and look: white over the
-/// palette, so every tile shares it.
+/// The project tile's top linear sheen, drawn once per size and strength
+/// without pre-clipping so `surface.layer.masksToBounds` clips it once on the GPU.
 enum ProjectTileLighting {
   struct Key: Hashable {
     var side: CGFloat
@@ -341,6 +422,10 @@ enum ProjectTileLighting {
   }
 
   private static var cache: [Key: UIImage] = [:]
+
+  static func clearCache() {
+    cache.removeAll()
+  }
 
   static func image(_ key: Key) -> UIImage? {
     guard key.side > 0, key.highlight > 0 || key.edgeOpacity > 0 else { return nil }
@@ -383,6 +468,60 @@ enum ProjectTileLighting {
     }
     cache[key] = image
     return image
+  }
+}
+
+/// Lightweight SwiftUI bridge around `DrawerListProjectTile` for secondary project
+/// surfaces (draft project list, project picker sheet, inbox & archived rows).
+struct ProjectIconTile: View {
+  let project: OpenCodeProject
+  let server: OpenCodeServer
+  var side: CGFloat = DrawerTunables.projectIconSize.value
+  var muted: Bool = false
+  var style: DrawerProjectTileStyle = DrawerProjectTileStyle()
+
+  @Environment(\.projectIconClient) private var iconClient
+
+  var body: some View {
+    ProjectIconTileRepresentable(
+      project: project,
+      server: server,
+      side: side,
+      muted: muted,
+      style: style,
+      client: iconClient
+    )
+    .frame(width: side, height: side)
+    .fixedSize()
+  }
+}
+
+private struct ProjectIconTileRepresentable: UIViewRepresentable {
+  let project: OpenCodeProject
+  let server: OpenCodeServer
+  let side: CGFloat
+  let muted: Bool
+  let style: DrawerProjectTileStyle
+  let client: ProjectIconClient
+
+  @Environment(\.accessibilityReduceMotion) private var reducedMotion
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  func makeUIView(context: Context) -> DrawerListProjectTile {
+    let tile = DrawerListProjectTile(frame: CGRect(x: 0, y: 0, width: side, height: side))
+    tile.client = client
+    return tile
+  }
+
+  func updateUIView(_ tile: DrawerListProjectTile, context: Context) {
+    tile.client = client
+    tile.reducedMotion = reducedMotion
+    tile.increasedContrast = contrast == .increased
+    tile.configure(project: project, server: server, muted: muted, side: side, style: style)
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: DrawerListProjectTile, context: Context) -> CGSize {
+    CGSize(width: side, height: side)
   }
 }
 

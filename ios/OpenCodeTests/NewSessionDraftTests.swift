@@ -837,7 +837,7 @@ struct NewSessionDraftTests {
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in throw OpenCodeClientError(message: "Missing", statusCode: 404) }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: [], forms: []) }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     await store.send(.sendTapped)
@@ -870,7 +870,7 @@ struct NewSessionDraftTests {
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in throw OpenCodeClientError(message: "Missing", statusCode: 404) }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: [], forms: []) }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     await store.send(.sendTapped)

@@ -75,6 +75,20 @@ nonisolated struct SessionHeaderStyle: Equatable, Codable, Sendable {
     forced || (Int(osVersion.split(separator: ".").first ?? "") ?? 0) < 27
   }
 
+  /// Smoothstep canvas wash replacing `VariableBlurView` on iOS 26 App Store builds
+  /// where the private blur filter is compiled out. Stays below Increase Contrast's 0.9
+  /// while keeping scrolled controls legible (Reduce Transparency returns an opaque fade earlier).
+  static func appBlurFallbackWash(for appBlur: Resolved.AppBlur) -> Appearance {
+    Appearance(
+      opacity: 0.88,
+      fadeStart: appBlur.fadeStart,
+      fadeEnd: max(appBlur.fadeStart, appBlur.fadeEnd),
+      curve: .smoothstep,
+      blur: nil,
+      fadeIn: appBlur.fadeIn
+    )
+  }
+
   /// The backdrop and edge to draw. Distances are below the safe area.
   struct Resolved: Equatable, Sendable {
     struct SystemEdge: Equatable, Sendable {
@@ -157,6 +171,13 @@ nonisolated struct SessionHeaderStyle: Equatable, Codable, Sendable {
     var backdrop = environment.isDark ? dark : light
     backdrop.fadeStart += header
     backdrop.fadeEnd += header
+    #if APP_STORE
+    if case let .app(appBlur) = blur, backdrop.opacity == 0, backdrop.blur == nil {
+      // `VariableBlurView` is compiled out in App Store builds (`PrivateAPI`), so iOS 26
+      // gets a smoothstep canvas gradient wash over the same pocket instead of zero backdrop.
+      backdrop = Self.appBlurFallbackWash(for: appBlur)
+    }
+    #endif
     if environment.increaseContrast {
       backdrop.opacity = max(backdrop.opacity, 0.9)
       backdrop.fadeStart = max(backdrop.fadeStart, header)

@@ -30,6 +30,7 @@ extension SessionDrawerViewController {
     } else {
       sidebarAnimator?.stopAnimation(true)
       sidebarAnimator = nil
+      notifyDrawerWillHide()
       fullCardConstraints[0].constant = 0
       apply(offset: 0)
       setDrawerAvailable(false)
@@ -49,7 +50,7 @@ extension SessionDrawerViewController {
     let visible = sidebarVisible
     sidebarAnimator?.stopAnimation(true)
     sidebarAnimator = nil
-    if visible { setDrawerAvailable(true) }
+    if visible { setDrawerAvailable(true) } else { notifyDrawerWillHide() }
     drawerDimView.alpha = 0
     drawerHost.view.transform = .identity
     drawerHost.view.accessibilityElementsHidden = !visible

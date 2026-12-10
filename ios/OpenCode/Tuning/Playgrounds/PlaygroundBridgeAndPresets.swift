@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import Foundation
 import Observation
@@ -248,3 +249,4 @@ nonisolated enum ComposerPlaygroundState: String, CaseIterable, Identifiable, Se
     }
   }
 }
+#endif

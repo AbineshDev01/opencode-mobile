@@ -28,7 +28,12 @@ nonisolated enum RealtimePreflightError: Error, Equatable, LocalizedError {
   }
 
   static func transport(_ error: any Error) -> Self {
-    error is URLError ? .noConnection : .service(error.localizedDescription)
+    if error is URLError { return .noConnection }
+    AppLog.voice.error("Voice preflight transport failed: \(VoiceCallUserMessage.diagnosticSummary(for: error))")
+    if let localized = error as? any LocalizedError, let description = localized.errorDescription {
+      return .service(VoiceCallUserMessage.sanitizeDisplayMessage(description, fallback: "Couldn’t verify API key"))
+    }
+    return .service("Couldn’t verify API key")
   }
 
   private struct OpenAIErrorEnvelope: Decodable {
@@ -283,7 +288,7 @@ private actor RealtimeSocket {
           )
         )
       } catch {
-        throw RealtimeClientError.closed(error.localizedDescription)
+        throw RealtimeClientError.closed(VoiceCallUserMessage.message(for: error))
       }
       guard case let .websocket(urlString, token, _) = transport,
             let resolvedURL = URL(string: urlString)

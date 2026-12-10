@@ -35,7 +35,7 @@ final class VoiceProviderStillsTests: SessionLabUITestCase {
   func testConnectingOverTranscript() async throws {
     for appearance in ["dark", "light"] {
       try await start(
-        mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
+        mode: "markdown",
         launchArguments: arguments(appearance, extra: ["-voice-server", "connected"]),
         environment: environment(["OPENCODE_LAB_VOICE_CONNECT_DELAY": "120"])
       )
@@ -66,7 +66,7 @@ final class VoiceProviderStillsTests: SessionLabUITestCase {
 
   private func pageAndConnecting(appearance: String) async throws {
     try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "markdown",
       launchArguments: arguments(appearance),
       environment: environment(["OPENCODE_LAB_VOICE_CONNECT_DELAY": "120"])
     )
@@ -106,7 +106,7 @@ final class VoiceProviderStillsTests: SessionLabUITestCase {
   /// Choose Provider, never this iPhone's key.
   private func failure(appearance: String) async throws {
     try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "markdown",
       launchArguments: arguments(appearance, extra: ["-voice-server", "connected"]),
       environment: environment(["OPENCODE_LAB_VOICE_FAIL": Self.serverNoKeyMessage])
     )

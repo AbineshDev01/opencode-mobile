@@ -19,6 +19,7 @@ import base64
 import collections
 import copy
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -39,25 +40,27 @@ SERVICE_STATE_PATH = pathlib.Path("~/.local/state/opencode/service.json").expand
 ATTENTION_DIRECTORY_LIMIT = 8
 HOT_ROOT_LIMIT = 18
 
-# Fictional model catalog matching scripts/session-lab.py PICKER_MODELS.
-FICTIONAL_MODELS = [
-    {"id": "cirrus-4", "modelID": "cirrus-4", "providerID": "opencode", "name": "Cirrus 4",
-     "variants": ["low", "medium", "high", "max"], "context": 400_000},
-    {"id": "cirrus-4-mini", "modelID": "cirrus-4-mini", "providerID": "opencode", "name": "Cirrus 4 Mini",
-     "variants": ["low", "medium", "high"], "context": 400_000},
-    {"id": "basalt-pro", "modelID": "basalt-pro", "providerID": "opencode", "name": "Basalt Pro",
-     "variants": ["low", "medium", "high"], "context": 400_000},
-    {"id": "ember-3", "modelID": "ember-3", "providerID": "opencode", "name": "Ember 3",
-     "variants": ["minimal", "low", "medium", "high", "xhigh"], "context": 400_000},
-    {"id": "quill-coder", "modelID": "quill-coder", "providerID": "opencode", "name": "Quill Coder",
-     "variants": ["low", "medium", "high"], "context": 400_000},
-    {"id": "lumen-r1", "modelID": "lumen-r1", "providerID": "halcyon", "name": "Lumen R1",
-     "variants": ["low", "high"], "context": 400_000},
-    {"id": "tundra-70b", "modelID": "tundra-70b", "providerID": "openrouter", "name": "Tundra 70B",
-     "variants": [], "context": 200_000},
-    {"id": "wren-2", "modelID": "wren-2", "providerID": "halcyon", "name": "Wren 2",
-     "variants": [], "context": 200_000},
-]
+def _load_picker_models():
+    mod = sys.modules.get("session_lab")
+    if mod is None:
+        scripts_dir = str(pathlib.Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        spec = importlib.util.spec_from_file_location("session_lab", pathlib.Path(__file__).with_name("session-lab.py"))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["session_lab"] = mod
+        spec.loader.exec_module(mod)
+    seen = set()
+    unique = []
+    for m in mod.PICKER_MODELS:
+        key = (m["providerID"], m["modelID"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(m)
+    return unique
+
+
+FICTIONAL_MODELS = _load_picker_models()
 
 # Safe syntax/language tokens preserved on code fences and syntax-highlighted blocks.
 SAFE_CODE_LANGS = {
@@ -224,7 +227,7 @@ class WorkloadSanitizer:
                 choice = FICTIONAL_MODELS[len(self.model_map) % len(FICTIONAL_MODELS)]
                 self.model_map[key] = choice
             choice = self.model_map[key]
-        result = {"id": choice["id"], "providerID": choice["providerID"]}
+        result = {"id": choice["modelID"], "providerID": choice["providerID"]}
         variant = model_obj.get("variant")
         if isinstance(variant, str) and variant in ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"):
             result["variant"] = variant

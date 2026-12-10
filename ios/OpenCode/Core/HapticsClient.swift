@@ -105,8 +105,28 @@ nonisolated struct UINotificationFeedbackGenerator {
   init() {}
 }
 
+/// A finger on the onboarding's Resonance field, felt as a texture rather
+/// than a control: Core Haptics where the device has it (`FieldHaptics.swift`),
+/// the vocabulary's lightest feedback elsewhere. `strength` (0 … 1) is how
+/// lit the field is under the finger.
+nonisolated enum FieldHapticEvent: Equatable, Sendable {
+  /// The field is on screen: the engine (or the fallback's generators) wakes
+  /// now, so the first touch doesn't wait for it.
+  case prepare
+  /// The finger landed: a soft, low tap, and the texture wakes.
+  case touchDown(strength: Double)
+  /// It moved: the texture's intensity follows its speed (pt/s) and the light under it.
+  case drag(speed: Double, strength: Double)
+  /// It crossed a wave's crest: one fine grain.
+  case crossed(strength: Double)
+  /// It lifted: the texture fades, with a release tap if it had moved.
+  case lift(moved: Bool)
+}
+
 nonisolated struct HapticsClient: Sendable {
   var play: @MainActor @Sendable (Haptic) -> Void = { _ in }
+  /// The Resonance field's texture under a finger (`FieldHapticEvent`).
+  var field: @MainActor @Sendable (FieldHapticEvent) -> Void = { _ in }
   /// A touch that may end in `haptic` began: wake its generator so it plays without delay.
   var prepare: @MainActor @Sendable (Haptic) -> Void = { _ in }
   var voice: @MainActor @Sendable (VoiceCallHaptic) -> Void = { _ in }
@@ -117,6 +137,7 @@ nonisolated struct HapticsClient: Sendable {
 nonisolated extension HapticsClient: DependencyKey {
   static let liveValue = Self(
     play: { LiveHaptics.shared.play($0) },
+    field: { HapticsClient.liveField($0) },
     prepare: { LiveHaptics.shared.prepare($0.feedback) },
     voice: { LiveHaptics.shared.voice($0) },
     cancelPendingVoiceStart: { VoiceCallSounds.shared.cancelPendingStart() }

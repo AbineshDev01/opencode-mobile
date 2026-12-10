@@ -13,7 +13,8 @@ extension DrawerPinDrag {
       liftImage = nil
       liftTouch = nil
     }
-    guard let id = activeSessionID, let image = liftImage, let sourceView, let window = collectionView.window,
+    guard ViewVisibilityObserver.isShown(collectionView),
+          let id = activeSessionID, let image = liftImage, let sourceView, let window = collectionView.window,
           let cell = Self.cell(containing: sourceView)
     else {
       if Self.isTraced { followLiftedHost = "skip" }
@@ -25,6 +26,12 @@ extension DrawerPinDrag {
     let finger = session.location(in: window)
     // Where the finger first touched the row; without it, where it is now.
     let touch = liftTouch.map { sourceView.convert($0, to: window) } ?? finger
+    guard frame.origin.x.isFinite, frame.origin.y.isFinite, frame.width.isFinite, frame.height.isFinite,
+          finger.x.isFinite, finger.y.isFinite, touch.x.isFinite, touch.y.isFinite
+    else {
+      if Self.isTraced { followLiftedHost = "skip" }
+      return
+    }
     let lifted = DrawerLiftedRow(
       id: id,
       image: image,

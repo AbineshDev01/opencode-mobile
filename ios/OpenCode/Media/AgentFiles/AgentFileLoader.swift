@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 
 nonisolated extension OpenCodeServer {
   func fileReadRequest(_ target: AgentFileReference.Target) -> URLRequest? {
-    fileReadRequest(location: target.location, relativePath: target.relativePath)
+    if let machine = target.machine { return machineFileReadRequest(path: machine.query) }
+    return fileReadRequest(location: target.location, relativePath: target.relativePath)
   }
 }
 
@@ -16,6 +17,9 @@ nonisolated enum AgentFileError: Error, Equatable, Sendable {
   case unauthorized
   case server(Int)
   case network(String)
+
+  static let downloadFailedMessage = "Couldn’t download this file"
+  static let playbackFailedMessage = "Couldn’t play this file"
 
   var title: String {
     switch self {
@@ -131,13 +135,18 @@ nonisolated enum AgentFileLoader {
       // Headers are all the probe needs; an old server is already sending
       // the whole file.
       cancel()
-      if http.statusCode != 416, let error = AgentFileError.from(status: http.statusCode) { throw error }
+      if http.statusCode != 416, let error = AgentFileError.from(status: http.statusCode) {
+        AppLog.network.notice("File probe failed: status=\(http.statusCode)")
+        throw error
+      }
       noteContact(contact, server: server, requestURL: request.url, responseURL: http.url)
       return AgentFileProbe(response: http)
     } catch let error as AgentFileError {
       throw error
     } catch {
-      throw AgentFileError.network(error.localizedDescription)
+      if Task.isCancelled && (error is CancellationError || (error as? URLError)?.code == .cancelled) { throw CancellationError() }
+      AppLog.network.error("File probe failed: \(OpenCodeClient.logDescription(error))")
+      throw AgentFileError.network(AgentFileError.downloadFailedMessage)
     }
   }
 
@@ -183,8 +192,9 @@ nonisolated enum AgentFileLoader {
         try await transfer(request, progress)
       }
     } catch {
-      if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-      throw AgentFileError.network(error.localizedDescription)
+      if Task.isCancelled && (error is CancellationError || (error as? URLError)?.code == .cancelled) { throw CancellationError() }
+      AppLog.network.error("File download failed: \(OpenCodeClient.logDescription(error))")
+      throw AgentFileError.network(AgentFileError.downloadFailedMessage)
     }
     // Moved into the cache on success; removed on every other path.
     defer { try? FileManager.default.removeItem(at: temporary) }
@@ -193,7 +203,10 @@ nonisolated enum AgentFileLoader {
       noteContact(contact, server: server, requestURL: request.url, responseURL: http.url)
       return destination
     }
-    if let error = AgentFileError.from(status: http.statusCode) { throw error }
+    if let error = AgentFileError.from(status: http.statusCode) {
+      AppLog.network.notice("File download failed: status=\(http.statusCode)")
+      throw error
+    }
     noteContact(contact, server: server, requestURL: request.url, responseURL: http.url)
     let folder = destination.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -307,7 +320,10 @@ nonisolated final class StreamingFileLoader: NSObject, AVAssetResourceLoaderDele
   private let request: URLRequest
   private let serverPersistenceID: String?
   private let contentType: String?
+  private let lastError = Mutex<AgentFileError?>(nil)
   private let queue = DispatchQueue(label: "ai.opencode.streaming-file-loader")
+
+  var failureError: AgentFileError? { lastError.withLock { $0 } }
   /// Touched only on `queue`.
   private var loads: [Int: AVAssetResourceLoadingRequest] = [:]
   private var tasks: [ObjectIdentifier: URLSessionDataTask] = [:]
@@ -390,7 +406,10 @@ nonisolated final class StreamingFileLoader: NSObject, AVAssetResourceLoaderDele
       return
     }
     guard http.statusCode == 206 else {
-      finish(dataTask, error: AgentFileError.from(status: http.statusCode) ?? AgentFileError.server(http.statusCode))
+      let failure = AgentFileError.from(status: http.statusCode) ?? AgentFileError.server(http.statusCode)
+      lastError.withLock { $0 = failure }
+      AppLog.network.notice("File stream range rejected: status=\(http.statusCode)")
+      finish(dataTask, error: failure)
       completionHandler(.cancel)
       return
     }

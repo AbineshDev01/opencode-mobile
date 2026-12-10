@@ -50,9 +50,9 @@ struct HomeSettingsFeature {
     case motionWatchChanged(Bool)
     case touchProbeChanged(Bool)
     case voiceDemoModeChanged(Bool)
+#if !APP_STORE
     case onboardingPlaygroundOpened
-    /// Settings › Experimental › Show Welcome (Welcome Preview).
-    case welcomeOpened
+#endif
     case appThemeChanged(AppTheme)
     case appearanceColorSchemeChanged(AppearanceColorScheme)
     case returnKeySendsChanged(Bool)
@@ -68,6 +68,7 @@ struct HomeSettingsFeature {
   @Dependency(\.diagnostics) var diagnostics
   @Dependency(\.haptics) var haptics
   @Dependency(\.soundEffects) var soundEffects
+  @Dependency(\.shareInbox) var shareInbox
 
   @discardableResult
   private func setShared<Key: SharedKey>(_ key: Key.Default, to next: Key.Value) -> Bool
@@ -84,6 +85,9 @@ struct HomeSettingsFeature {
     switch feature {
     case .soundEffects:
       if ExperimentalFeature.soundEffects.isActive(on) { soundEffects.prepare() }
+      return .none
+    case .shareSheetDictation:
+      shareInbox.syncDictation(ExperimentalFeature.shareSheetDictation.isActive(on))
       return .none
     default:
       return .none
@@ -233,8 +237,10 @@ struct HomeSettingsFeature {
         setShared(.voiceDemoMode, to: on)
         return .none
 
-      case .onboardingPlaygroundOpened, .welcomeOpened:
+#if !APP_STORE
+      case .onboardingPlaygroundOpened:
         return .none
+#endif
 
       case let .appThemeChanged(next):
         guard setShared(.appTheme, to: next) else { return .none }

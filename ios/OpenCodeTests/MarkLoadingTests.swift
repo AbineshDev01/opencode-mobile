@@ -220,9 +220,9 @@ struct MarkLoadingTests {
     controller.view.frame = CGRect(x: 0, y: 0, width: 440, height: 900)
     controller.view.layoutIfNeeded()
     #expect(!controller.dataSource.snapshot().itemIdentifiers.contains(.empty))
-    #expect(controller.emptyLoadingSince == nil)
+    #expect(controller.visit.emptyLoadingSince == nil)
     await clock.advance(by: .seconds(1))
-    #expect(MarkLoadingTiming(start: controller.emptyLoadingSince).opacity(at: 1) == 0)
+    #expect(MarkLoadingTiming(start: controller.visit.emptyLoadingSince).opacity(at: 1) == 0)
     #expect(controller.markHandoff == nil)
   }
 

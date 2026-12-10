@@ -43,7 +43,14 @@ nonisolated struct VoiceBrokerTransport: Sendable {
       let status: Int = if case let .rejected(code, _) = error { code } else if error == .unsupportedRoute { 404 } else { 0 }
       throw LiveRTCRejected(status: status, message: error.localizedDescription)
     } catch {
-      throw LiveRTCRejected(status: 0, message: ServerVoiceError.formattedMessage(serverMessage: error.localizedDescription, statusCode: 0))
+      AppLog.voice.error("Server voice broker exchange failed: \(OpenCodeClient.logDescription(error))")
+      throw LiveRTCRejected(
+        status: 0,
+        message: ServerVoiceError.formattedMessage(
+          serverMessage: error is URLError ? "No connection." : (VoiceCallUserMessage.serviceReason(for: error) ?? "No connection."),
+          statusCode: 0
+        )
+      )
     }
   }
 }

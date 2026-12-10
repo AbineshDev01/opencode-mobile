@@ -104,8 +104,9 @@ final class ComposerTapZoneLabTests: SessionLabUITestCase {
 
   private func typedDraft(agents: Bool = false) async throws -> XCUIElement {
     try await start(
-      mode: "complete", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"), environment: environment(agents: agents)
+      mode: "complete",
+      launchArguments: interfaceStyleArguments("dark"),
+      environment: environment(agents: agents)
     )
     let field = answerField(named: "Message")
     XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -124,10 +125,7 @@ final class ComposerTapZoneLabTests: SessionLabUITestCase {
 
   /// A new session's empty composer rests expanded: the same zones.
   func testTapsBetweenTextAndModelFocusANewSession() async throws {
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"), environment: environment()
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"), environment: environment())
     try await openDrawer()
     tap(button("New Session"))
     XCTAssertTrue(app.buttons["All Projects"].waitForExistence(timeout: 8), "A new session's draft opened")

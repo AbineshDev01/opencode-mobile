@@ -1515,7 +1515,7 @@ resolve() {
     materialize_staged_role "$staged_dir" "$run_tag" "$role" "$ROOT" "$OUT_CACHE/src" "${res_token_arg:-}"
     return
   fi
-  if [[ -d $spec && ( -f $spec/Project.swift || -f $spec/project.yml ) ]]; then
+  if [[ -d $spec && -f $spec/Project.swift ]]; then
     local dir=${spec:A}
     local head dirty=
     head=$(git -C $dir rev-parse --short=8 HEAD 2>/dev/null || print unknown)
@@ -1556,14 +1556,14 @@ uitests_hash_of() {
     if git rev-parse --git-dir >/dev/null 2>&1; then
       {
         git rev-parse HEAD 2>/dev/null
-        git diff --binary HEAD -- OpenCode OpenCodeShare OpenCodeWidgets OpenCodeNotifications OpenCodeTests OpenCodeUITests Vendor AppIcon.icon TestPlans scripts Project.swift Package.resolved project.yml project.hotreload.yml OpenCode.xcodeproj 2>/dev/null
-        for uf in ${(0)"$(git ls-files -z --others --exclude-standard -- OpenCode OpenCodeShare OpenCodeWidgets OpenCodeNotifications OpenCodeTests OpenCodeUITests Vendor AppIcon.icon TestPlans scripts Project.swift Package.resolved project.yml project.hotreload.yml OpenCode.xcodeproj 2>/dev/null)"}; do
+        git diff --binary HEAD -- OpenCode OpenCodeShare OpenCodeWidgets OpenCodeNotifications OpenCodeTests OpenCodeUITests Vendor AppIcon.icon TestPlans scripts Project.swift Package.resolved OpenCode.xcodeproj 2>/dev/null
+        for uf in ${(0)"$(git ls-files -z --others --exclude-standard -- OpenCode OpenCodeShare OpenCodeWidgets OpenCodeNotifications OpenCodeTests OpenCodeUITests Vendor AppIcon.icon TestPlans scripts Project.swift Package.resolved OpenCode.xcodeproj 2>/dev/null)"}; do
           print -r -- "untracked:$uf"
           shasum "$uf" 2>/dev/null
         done
       } | shasum | awk '{print $1}'
     else
-      find OpenCode OpenCodeShare OpenCodeWidgets OpenCodeNotifications OpenCodeTests OpenCodeUITests Vendor AppIcon.icon TestPlans scripts Project.swift Package.resolved project.yml project.hotreload.yml OpenCode.xcodeproj -type f -print0 2>/dev/null | sort -z | xargs -0 shasum 2>/dev/null | shasum | awk '{print $1}'
+      find OpenCode OpenCodeShare OpenCodeWidgets OpenCodeNotifications OpenCodeTests OpenCodeUITests Vendor AppIcon.icon TestPlans scripts Project.swift Package.resolved OpenCode.xcodeproj -type f -print0 2>/dev/null | sort -z | xargs -0 shasum 2>/dev/null | shasum | awk '{print $1}'
     fi
   )
 }

@@ -378,7 +378,7 @@ extension SessionFeatureTests {
     let store = TestStore(initialState: state) { SessionFeature() } withDependencies: {
       $0.uuid = .incrementing
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }

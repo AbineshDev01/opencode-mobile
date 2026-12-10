@@ -49,12 +49,20 @@ struct ShellOutputView: View {
       )
     } else if !store.isLoaded {
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else if store.isRunning {
+      HStack(spacing: 8) {
+        ProgressView()
+          .controlSize(.small)
+        Text(store.isStopping ? "Stopping…" : "Waiting for output…")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+      }
+      .padding(.horizontal, 16)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .accessibilityElement(children: .combine)
     } else {
-      ContentUnavailableView(
-        store.isRunning ? "No Output Yet" : "No Output",
-        systemImage: "terminal",
-        description: store.isRunning ? Text("Output appears here as the command writes it.") : nil
-      )
+      ContentUnavailableView("No Output", systemImage: "terminal")
     }
   }
 

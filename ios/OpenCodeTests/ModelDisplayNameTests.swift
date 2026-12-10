@@ -82,7 +82,7 @@ struct ModelDisplayNameTests {
     await store.send(.modelListOpened) { $0.isLoadingModels = true }
     await store.receive(\.modelsResponse.failure) {
       $0.isLoadingModels = false
-      $0.modelsLoadError = failure.localizedDescription
+      $0.modelsLoadError = failure.message
     }
     #expect(store.state.currentModelShortName == "Opus Custom")
     await store.send(.eventStreamConnected(server)) {
@@ -256,7 +256,7 @@ struct ModelDisplayNameTests {
     responses.continuation.yield(.failure(failure))
     await store.receive(\.modelsResponse.failure) {
       $0.isLoadingModels = false
-      $0.modelsLoadError = failure.localizedDescription
+      $0.modelsLoadError = failure.message
     }
     let wake: SessionFeature.Action = foreground ? .visibilityChanged(true) : .requestsConnectionChanged(true)
     await store.send(wake) {

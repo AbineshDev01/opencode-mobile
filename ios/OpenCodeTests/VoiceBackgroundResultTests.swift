@@ -332,7 +332,7 @@ struct VoiceBackgroundResultTests {
         return rawChildStale
       }
       $0.voiceWork.relayedBackgroundReply = VoiceWorkClient.live(VoiceWorkCoordinator()).relayedBackgroundReply
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.runMessages = { _, sessionID, _ in
         #expect(sessionID == voiceSessionID)
         return OpenCodeRunMessagesPage(messages: parentUnsolicitedMessages, next: nil)
@@ -383,7 +383,7 @@ struct VoiceBackgroundResultTests {
         return rawChildStale
       }
       $0.voiceWork.relayedBackgroundReply = VoiceWorkClient.live(VoiceWorkCoordinator()).relayedBackgroundReply
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.runMessages = { _, _, _ in
         OpenCodeRunMessagesPage(messages: parentCoveredMessages, next: nil)
       }
@@ -468,7 +468,7 @@ struct VoiceBackgroundResultTests {
       $0.voiceWork.awaitIdle = { _, _ in }
       $0.voiceWork.checkSessionActive = { _, _ in false }
       $0.voiceWork.relayedBackgroundReply = VoiceWorkClient.live(VoiceWorkCoordinator()).relayedBackgroundReply
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.runMessages = { _, _, _ in
         let n = pageReads.withValue { $0 += 1; return $0 }
         // First 3 reads (initial + 150ms + 400ms): no `<subagent>` yet.

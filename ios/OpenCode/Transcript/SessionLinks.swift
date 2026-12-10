@@ -177,20 +177,15 @@ struct SessionLinkText: Equatable {
   var ids: [String]
 
   func offset(_ original: Int) -> Int {
-    InlineLinkText(text: text, edits: edits, slots: []).offset(original)
+    InlineLinkText.offset(original, edits: edits)
   }
 
   func arrivals(_ arrivals: [TranscriptTextReveal.Arrival]) -> [TranscriptTextReveal.Arrival] {
-    guard !edits.isEmpty else { return arrivals }
-    return arrivals.map { arrival in
-      var mapped = arrival
-      mapped.offset = offset(arrival.offset)
-      return mapped
-    }
+    InlineLinkText.arrivals(arrivals, edits: edits)
   }
 
   func knownLength(_ length: Int?) -> Int? {
-    edits.isEmpty ? length : nil
+    InlineLinkText.knownLength(length, edits: edits)
   }
 
   /// Nil when `text` links no session. Each link becomes a chip
@@ -321,6 +316,15 @@ struct PresentedMarkdownText {
   var knownLength: Int?
   var links: InlineLinkPresentation?
   var sessionIDs: [String]
+
+  static func decorateLinks(
+    _ text: AttributedString,
+    style: InlineLinkStyle,
+    isGrowing: Bool
+  ) -> InlineLinkText? {
+    guard style != .today, !InlineMath.contains(text) else { return nil }
+    return InlineLinkText.decorate(text, style: style, isGrowing: isGrowing)
+  }
 
   static func make(
     _ styled: AttributedString,

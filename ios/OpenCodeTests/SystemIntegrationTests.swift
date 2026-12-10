@@ -431,7 +431,6 @@ struct SystemRoutingTests {
     store.exhaustivity = .off(showSkippedAssertions: false)
     await store.send(.systemActionOpened(.session("ses_older"), startsCall: false))
     await store.receive(.sessionTapped("ses_older"))
-    await store.receive(.sessionNavigationReady("ses_older"))
     #expect(store.state.sessionDetail?.session?.id == "ses_older")
     await store.skipInFlightEffects()
   }

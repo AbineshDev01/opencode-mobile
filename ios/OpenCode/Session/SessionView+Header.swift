@@ -31,6 +31,7 @@ extension SessionView {
     sessionNotifications.setVisibleSession(shown, store.session?.id)
   }
 
+#if !APP_STORE
   func handlePlaygroundCommand(_ command: ComposerPlaygroundBridge.Command) {
     #if DEBUG
     if MotionXRay.shared.isRecording {
@@ -134,6 +135,7 @@ extension SessionView {
       store.send(.modelPickedWithLevel(model, store.rememberedLevel(for: model)))
     }
   }
+#endif
 
   func headerControls(hostsSessionMenu: Bool) -> some View {
     HStack(spacing: 10) {
@@ -215,7 +217,7 @@ extension SessionView {
         && (store.isResyncing || store.sessionSheet?.operation == .autoRenaming)
       // Auto Rename's new title waits for the breath to ease back to full;
       // another session switched in place shows its own title at once.
-      BreathingTitleHold(identity: transcriptIdentity, title: latestTitle, isBreathing: isSyncing) { title, animates in
+      BreathingTitleHold(identity: store.transcriptIdentity, title: latestTitle, isBreathing: isSyncing) { title, animates in
         let titleView = VStack(spacing: 0) {
           HStack(spacing: 4) {
             SyncingSessionTitle(
@@ -339,7 +341,6 @@ extension SessionView {
     .animation(Motion.microIn.animation(showsSessionMenu ? .enter : .exit, reduceMotion: reducedMotion), value: showsSessionMenu)
   }
 
-  /// Session actions; the rim doubles as the context gauge.
   var sessionMenuButton: some View {
     let size = HeaderBlurTunables.buttonSize.value
     return Menu {
@@ -350,13 +351,6 @@ extension SessionView {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .foregroundStyle(.primary)
         .openCodeGlassCircle(size)
-        .overlay {
-          if let fraction = store.contextFraction {
-            SessionContextRing(fraction: fraction, lineWidth: 2, trackOpacity: 0)
-              .padding(1)
-              .transition(.opacity)
-          }
-        }
     }
     .menuStyle(.button)
     .buttonStyle(.plain)
@@ -365,7 +359,6 @@ extension SessionView {
     // a corner pressed the button and fell through to the transcript.
     .contentShape(.rect)
     .accessibilityLabel("More")
-    .accessibilityValue(store.contextUsage.map { SessionContextText.accessibilityValue(tokens: $0.tokens, limit: store.contextLimit) } ?? "")
     .accessibilityShowsLargeContentViewer {
       Label("More", systemImage: "ellipsis")
     }

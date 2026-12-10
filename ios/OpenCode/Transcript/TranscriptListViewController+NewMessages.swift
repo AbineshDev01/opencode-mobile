@@ -4,7 +4,7 @@ extension TranscriptListViewController {
   /// Where the reader lands on what arrived while they were away: the New
   /// divider just under the header, or the end when everything after it fits.
   func newMessagesTarget() -> CGFloat? {
-    if revealsToEnd { return contentOffsetBounds.upperBound }
+    if visit.revealsToEnd { return contentOffsetBounds.upperBound }
     guard let divider = newMessagesDividerOffset() else { return nil }
     return min(divider, contentOffsetBounds.upperBound)
   }
@@ -13,8 +13,8 @@ extension TranscriptListViewController {
   /// or the first new row when it all fits and no divider draws.
   var newMessagesAnchor: ItemID? {
     guard let mark = configuration.newMessages else { return nil }
-    if Self.drawsNewMessagesDivider(mark, fitting: fittingNewMessages, decision: newMessagesDecision) { return .newDivider }
-    return .message(entryStableIDs[mark.entryID] ?? mark.entryID)
+    if Self.drawsNewMessagesDivider(mark, fitting: visit.fittingNewMessages, decision: visit.newMessagesDecision) { return .newDivider }
+    return .message(visit.entryStableIDs[mark.entryID] ?? mark.entryID)
   }
 
   /// Whether the list holds a row for the mark's divider: unless it fit, or
@@ -31,7 +31,7 @@ extension TranscriptListViewController {
   /// it: once, then kept through streaming, the keyboard and Show More.
   private func decideNewMessages(shows: Bool) {
     guard let mark = configuration.newMessages else { return }
-    newMessagesDecision = (mark.entryID, shows)
+    visit.newMessagesDecision = (mark.entryID, shows)
 #if DEBUG
     TranscriptMotionTrace.shared.note("new-decided", ["g": mark.generation, "shows": shows ? 1 : 0])
 #endif
@@ -42,9 +42,9 @@ extension TranscriptListViewController {
   /// app in the background, the list off screen): decided now, with the
   /// screen they read it on.
   func landOnNewMessagesIfBack(inFront: Bool = false) {
-    guard decidesNewMessagesWhenShown, configuration.newMessages != nil, inFront || isShowingToReader else { return }
+    guard visit.decidesNewMessagesWhenShown, configuration.newMessages != nil, inFront || isShowingToReader else { return }
     landOnNewMessages(inFront: true)
-    if !decidesNewMessagesWhenShown { landedNewMessages = configuration.newMessages?.generation }
+    if !visit.decidesNewMessagesWhenShown { visit.landedNewMessages = configuration.newMessages?.generation }
   }
 
   /// The offset that puts the New divider (or the first new row) just
@@ -58,7 +58,7 @@ extension TranscriptListViewController {
   /// the end (rows measured first).
   private var newMessagesFit: Bool {
     guard let mark = configuration.newMessages else { return true }
-    if let decision = newMessagesDecision, decision.entryID == mark.entryID { return !decision.shows }
+    if let decision = visit.newMessagesDecision, decision.entryID == mark.entryID { return !decision.shows }
     guard let offset = newMessagesDividerOffset() else { return false }
     let dividerHeight = newMessagesAnchor == .newDivider ? layoutFrame(for: .newDivider)?.height ?? 0 : 0
     return Self.newMessagesFit(
@@ -108,9 +108,9 @@ extension TranscriptListViewController {
 #if DEBUG
     TranscriptMotionTrace.shared.note("new-fits", ["g": generation])
 #endif
-    fittingNewMessages = generation
-    landedNewMessages = generation
-    pendingEntrances[.newDivider] = nil
+    visit.fittingNewMessages = generation
+    visit.landedNewMessages = generation
+    visit.pendingEntrances[.newDivider] = nil
     var snapshot = dataSource.snapshot()
     if snapshot.indexOfItem(.newDivider) != nil, !reduceMotion, hasSeenDivider(generation), dividerIsInView {
       startDividerLeave()
@@ -127,8 +127,10 @@ extension TranscriptListViewController {
       }
     }
     // Often reached inside the view's update: tell the store after it.
+    let changeGeneration = sessionChangeGeneration
     DispatchQueue.main.async { [weak self] in
-      self?.send(.newMessagesFit(generation: generation))
+      guard let self, self.sessionChangeGeneration == changeGeneration else { return }
+      self.send(.newMessagesFit(generation: generation))
     }
   }
 
@@ -138,7 +140,7 @@ extension TranscriptListViewController {
   func landOnNewMessages(inFront: Bool = false) {
     if TranscriptMotionTrace.isActive {
       TranscriptMotionTrace.shared.note("land-new", [
-        "laid": hasLaidOutContent ? "1" : "0", "mode": behavior.mode == .following ? "f" : "b",
+        "laid": hasLaidOutContent ? "1" : "0", "mode": visit.behavior.mode == .following ? "f" : "b",
         "scrolling": isUserScrolling ? "1" : "0", "target": newMessagesTarget().map { "\(Int($0))" } ?? "-", "end": "\(Int(contentOffsetBounds.upperBound))",
       ])
     }
@@ -146,29 +148,29 @@ extension TranscriptListViewController {
     // list's size and insets (a keyboard up as they left) aren't the ones
     // they'll read it on. Until then a following reader waits at the end.
     let decides = inFront || isShowingToReader
-    decidesNewMessagesWhenShown = !decides && configuration.newMessages != nil
+    visit.decidesNewMessagesWhenShown = !decides && configuration.newMessages != nil
     guard hasLaidOutContent, collectionView.bounds.height > 0 else {
-      landsOnNewMessagesAtFirstLayout = true
+      visit.landsOnNewMessagesAtFirstLayout = true
       return
     }
-    landsOnNewMessagesAtFirstLayout = false
+    visit.landsOnNewMessagesAtFirstLayout = false
     // Measuring moves the list itself: none of it is a layout to report.
     measuring {
       // The reader's hand holds the list: it isn't taken from them.
-      let mayMove = behavior.mode == .following && revealGlide == nil && !isUserScrolling
+      let mayMove = visit.behavior.mode == .following && visit.revealGlide == nil && !isUserScrolling
       guard mayMove else {
         // Browsing, the reader isn't at the end, but what's new may still all
         // fit on the last screen: measured where they are, unless their hand
         // holds the list (then it shows, and goes once they rest at the end).
         if decides {
-          let measurable = revealGlide == nil && !isUserScrolling
+          let measurable = visit.revealGlide == nil && !isUserScrolling
           decideNewMessages(shows: !(measurable && newMessagesFitInPlace()))
         }
         return
       }
       stopBottomSpring()
       finishGrowths()
-      prependLayoutAnchor = nil
+      visit.prependLayoutAnchor = nil
       collectionView.layoutIfNeeded()
       // Every row from the divider to the end at its real height, ending laid
       // out at the end, where all of it is on screen if it fits: estimated
@@ -200,7 +202,7 @@ extension TranscriptListViewController {
       handleBehavior(.revealEnded(atEnd: atEnd))
       if atEnd { pinToBottom() }
     }
-    if behavior.mode == .browsing {
+    if visit.behavior.mode == .browsing {
       captureBrowsingLayoutAnchor()
     }
   }
@@ -213,7 +215,7 @@ extension TranscriptListViewController {
     isApplyingSnapshot = true
     defer {
       isApplyingSnapshot = wasApplying
-      lastLayoutViewport = viewport
+      visit.lastLayoutViewport = viewport
     }
     body()
   }
@@ -257,7 +259,7 @@ extension TranscriptListViewController {
     let count = collectionView.numberOfItems(inSection: path.section)
     let screen = collectionView.bounds.height - collectionView.adjustedContentInset.bottom
     while path.item < count, let item = dataSource.itemIdentifier(for: path), let frame = layoutFrame(at: path) {
-      guard sized.contains(item) || settledHeights[item].map({ abs($0 - frame.height) < 0.5 }) == true else { return false }
+      guard sized.contains(item) || visit.settledHeights[item].map({ abs($0 - frame.height) < 0.5 }) == true else { return false }
       if !Self.newMessagesFit(dividerOffset: divider, end: frame.maxY - screen, dividerHeight: dividerHeight, overflow: overflow) {
         return true
       }
@@ -287,7 +289,7 @@ extension TranscriptListViewController {
 #if DEBUG
     TranscriptMotionTrace.shared.note("reveal-new", ["g": configuration.newMessages?.generation ?? -1])
 #endif
-    prependLayoutAnchor = nil
+    visit.prependLayoutAnchor = nil
     let height = collectionView.bounds.height
     measuring {
       var start = collectionView.contentOffset.y
@@ -300,7 +302,7 @@ extension TranscriptListViewController {
         // A divider above where the slide starts takes its height with it.
         if let divider = layoutFrame(for: .newDivider), divider.maxY <= start { start -= divider.height }
         decideNewMessages(shows: false)
-        revealsToEnd = true
+        visit.revealsToEnd = true
       } else {
         decideNewMessages(shows: true)
       }
@@ -308,8 +310,8 @@ extension TranscriptListViewController {
       collectionView.layoutIfNeeded()
       // Sizing passed over the rows without drawing them: each fades in as it
       // comes into view, the divider and rows already there at once.
-      for item in arriving { pendingEntrances[item] = nil }
-      revealArrivals = arriving
+      for item in arriving { visit.pendingEntrances[item] = nil }
+      visit.revealArrivals = arriving
       revealRowsComingIntoView()
     }
     let target = newMessagesTarget()
@@ -324,25 +326,27 @@ extension TranscriptListViewController {
     }
     let distance = target - collectionView.contentOffset.y
     let duration = NewMessagesReveal.duration(for: distance, screen: height)
-    revealGlide = JumpGlide(distance: distance, curve: .fromRest, duration: duration)
-    revealClock = 0
-    revealDeadline = AnimationTimeScale.shared.now() + duration + JumpGlide.maximumExtension + 0.5
+    visit.revealGlide = JumpGlide(distance: distance, curve: .fromRest, duration: duration)
+    visit.revealClock = 0
+    visit.revealDeadline = AnimationTimeScale.shared.now() + duration + JumpGlide.maximumExtension + 0.5
     startMotionLink()
   }
 
   /// Rows of the slide whose top has come up past the bottom of the screen
   /// fade and rise in, as new rows at the end do.
   private func revealRowsComingIntoView() {
-    guard !revealArrivals.isEmpty else { return }
+    guard !visit.revealArrivals.isEmpty else { return }
     let top = collectionView.contentOffset.y
     let bottom = top + collectionView.bounds.height
     let crossing = { [unowned self] (item: ItemID) in layoutFrame(for: item).map { $0.minY < bottom } ?? false }
     // The list makes a row's cell in its next layout: only then, and only
     // when a row needs one now.
-    if revealArrivals.contains(where: { crossing($0) && visibleCell(for: $0) == nil }) {
+    if visit.revealArrivals.contains(where: { crossing($0) && visibleCell(for: $0) == nil }) {
       collectionView.layoutIfNeeded()
     }
-    revealArrivals.removeAll { item in
+    var arrivals = visit.revealArrivals
+    visit.revealArrivals = []
+    arrivals.removeAll { item in
       guard let frame = layoutFrame(for: item) else { return true }
       guard frame.minY < bottom else { return false }
       // Waits for its cell, unless it has already gone by above.
@@ -350,31 +354,32 @@ extension TranscriptListViewController {
       RowEntrance.add(to: cell)
       return true
     }
+    visit.revealArrivals = arrivals
   }
 
   func stepReveal(timestamp: CFTimeInterval, targetTimestamp: CFTimeInterval) {
     let sample = AnimationTimeScale.shared.sample(
       timestamp: timestamp,
       targetTimestamp: targetTimestamp,
-      previousTargetTimestamp: &revealClock,
+      previousTargetTimestamp: &visit.revealClock,
       maxFrames: 2
     )
     let dt = sample.dt
-    guard var glide = revealGlide, let target = newMessagesTarget() else {
+    guard var glide = visit.revealGlide, let target = newMessagesTarget() else {
       finishReveal()
       return
     }
     let current = collectionView.contentOffset.y
     let remaining = target - current
     scrollTrace?.expectOffsetChange("reveal")
-    guard let share = glide.step(dt: dt, remaining: remaining, pixel: displayPixel, expired: sample.virtualNow > revealDeadline) else {
+    guard let share = glide.step(dt: dt, remaining: remaining, pixel: displayPixel, expired: sample.virtualNow > visit.revealDeadline) else {
       // Lands exactly, either side: the end can shrink under the slide.
       if abs(remaining) > displayPixel { moveOffset(to: target) }
       revealRowsComingIntoView()
       finishReveal()
       return
     }
-    revealGlide = glide
+    visit.revealGlide = glide
     moveOffset(to: current + remaining * share)
     revealRowsComingIntoView()
   }
@@ -382,22 +387,22 @@ extension TranscriptListViewController {
   /// The slide is over: on the end the reader follows again, and short of it
   /// they browse from the New divider with Jump to latest showing.
   func finishReveal() {
-    let revealedToEnd = revealsToEnd
+    let revealedToEnd = visit.revealsToEnd
     stopReveal()
     if revealedToEnd {
-      prependLayoutAnchor = nil
+      visit.prependLayoutAnchor = nil
       measuring {
         settleAtEnd()
       }
     }
     let atEnd = revealedToEnd || collectionView.contentOffset.y >= contentOffsetBounds.upperBound - 1
-    let wasStartingReveal = isStartingReveal
-    isStartingReveal = false
-    defer { isStartingReveal = wasStartingReveal }
+    let wasStartingReveal = visit.isStartingReveal
+    visit.isStartingReveal = false
+    defer { visit.isStartingReveal = wasStartingReveal }
     handleBehavior(.revealEnded(atEnd: atEnd))
     if atEnd {
       pinToBottom()
-    } else if behavior.mode == .browsing {
+    } else if visit.behavior.mode == .browsing {
       captureBrowsingLayoutAnchor()
     }
     checkNewMessagesPassed()
@@ -405,10 +410,10 @@ extension TranscriptListViewController {
 
   /// The reader's hand (or Jump to latest) takes over from the slide.
   func stopReveal() {
-    revealGlide = nil
-    revealClock = 0
-    revealArrivals = []
-    revealsToEnd = false
+    visit.revealGlide = nil
+    visit.revealClock = 0
+    visit.revealArrivals = []
+    visit.revealsToEnd = false
   }
 
   /// Back at the end with the New divider scrolled away above, the reader
@@ -416,30 +421,36 @@ extension TranscriptListViewController {
   /// everything under it is in front of them: it fades and closes
   /// (`NewDividerMotion`), then goes.
   func checkNewMessagesPassed() {
-    guard let mark = configuration.newMessages, passedNewMessages != mark.generation, revealGlide == nil,
-          !decidesNewMessagesWhenShown,
-          isShowingToReader, behavior.mode == .following, let frame = layoutFrame(for: .newDivider) else { return }
+    guard let mark = configuration.newMessages, visit.passedNewMessages != mark.generation, visit.revealGlide == nil,
+          !visit.decidesNewMessagesWhenShown,
+          isShowingToReader, visit.behavior.mode == .following, let frame = layoutFrame(for: .newDivider) else { return }
     let offsetY = collectionView.contentOffset.y
     let topInset = collectionView.adjustedContentInset.top
     if NewMessagesPlacement.isPassed(dividerMaxY: frame.maxY, offsetY: offsetY, topInset: topInset) {
-      passedNewMessages = mark.generation
+      visit.passedNewMessages = mark.generation
       // Often reached inside the view's update: tell the store after it.
+      let changeGeneration = sessionChangeGeneration
       DispatchQueue.main.async { [weak self] in
-        self?.send(.newMessagesPassed(generation: mark.generation))
+        guard let self, self.sessionChangeGeneration == changeGeneration else { return }
+        self.send(.newMessagesPassed(generation: mark.generation))
       }
       return
     }
-    guard !isUserScrolling, bottomSpring == nil,
+    guard !isUserScrolling, visit.bottomSpring == nil,
           NewMessagesPlacement.isOnLastScreen(
             dividerMaxY: frame.maxY, offsetY: offsetY, topInset: topInset, end: contentOffsetBounds.upperBound
           ) else { return }
-    passedNewMessages = mark.generation
+    visit.passedNewMessages = mark.generation
 #if DEBUG
     TranscriptMotionTrace.shared.note("new-read", ["g": mark.generation])
 #endif
     let generation = mark.generation
     guard !reduceMotion, dividerIsInView else {
-      DispatchQueue.main.async { [weak self] in self?.closeReadDivider(generation: generation) }
+      let changeGeneration = sessionChangeGeneration
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.sessionChangeGeneration == changeGeneration else { return }
+        self.closeReadDivider(generation: generation)
+      }
       return
     }
     startDividerLeave(reads: generation)
@@ -462,8 +473,8 @@ extension TranscriptListViewController {
     dropDividerMotion()
     let offsetBefore = collectionView.contentOffset.y
     // Its row is gone for this mark, as one that fit is.
-    fittingNewMessages = generation
-    pendingEntrances[.newDivider] = nil
+    visit.fittingNewMessages = generation
+    visit.pendingEntrances[.newDivider] = nil
     var snapshot = dataSource.snapshot()
     snapshot.deleteItems([.newDivider])
     measuring {
@@ -476,7 +487,7 @@ extension TranscriptListViewController {
       scrollTrace?.expectOffsetChange("new-close")
       setContentOffsetY(target, animated: false)
       collectionView.layoutIfNeeded()
-      if behavior.mode == .following, collectionView.contentOffset.y >= contentOffsetBounds.upperBound - 0.5 { pinToBottom() }
+      if visit.behavior.mode == .following, collectionView.contentOffset.y >= contentOffsetBounds.upperBound - 0.5 { pinToBottom() }
       CATransaction.commit()
     }
     send(.newMessagesPassed(generation: generation))

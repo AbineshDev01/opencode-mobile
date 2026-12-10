@@ -113,3 +113,15 @@ extension ArrivingText {
   }
 }
 
+nonisolated extension OpenCodeClient {
+  static let idleNow: @Sendable (OpenCodeServer, String) async throws(OpenCodeClientError) -> Void = { _, _ in }
+
+  static let neverIdle: @Sendable (OpenCodeServer, String) async throws(OpenCodeClientError) -> Void = { _, _ in
+    try? await Task.sleep(for: .seconds(3600))
+  }
+
+  static let idleNotUnderTest: @Sendable (OpenCodeServer, String) async throws(OpenCodeClientError) -> Void = { _, _ throws(OpenCodeClientError) in
+    throw OpenCodeClientError(message: "Idle wait not under test")
+  }
+}
+

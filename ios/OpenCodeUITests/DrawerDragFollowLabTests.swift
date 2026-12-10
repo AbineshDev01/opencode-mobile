@@ -105,7 +105,7 @@ final class DrawerDragFollowLabTests: SessionLabUITestCase {
 
   private func openDrawerUnpinned() async throws {
     try await start(
-      mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "intro",
       launchArguments: interfaceStyleArguments("dark") + ["-lab-pin-drag-trace", "-lab-drag-finger"]
     )
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": rowCount])

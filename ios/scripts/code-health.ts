@@ -7,13 +7,12 @@
 //   bun scripts/code-health.ts report [--json]   per-area rollup, never-covered and stalest files, open findings
 //   bun scripts/code-health.ts render            publish the report as README.md on the records branch
 //   bun scripts/code-health.ts check             validate every record (--self-test: fixture repo)
-//   bun scripts/code-health.ts import <ref|file>… [--dry-run]   move hand-written docs/code-health/passes records in
 // Areas and their scopes: scripts/code-health-areas.json. Contract: docs/code-health.md.
 
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, dirname, join } from "node:path"
+import { basename, join } from "node:path"
 
 let root = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout.trim()
 const recordsBranch = "code-health"
@@ -347,8 +346,8 @@ export function passStart(args: string[]): { record: PassRecord; test: string; r
   return { record, test: testCommand(names), replaced: previous?.owner }
 }
 
-// Code only: a branch may still carry hand-written records the train drops before landing it.
-const codePaths = () => ["--", ":/", `:(top,exclude)${legacyDir}`]
+// Historical commits on main may include retired docs/code-health/passes files; exclude them so headPatch still matches.
+const codePaths = () => ["--", ":/", ":(top,exclude)docs/code-health/passes"]
 
 function patchId(sha: string): string | undefined {
   const diff = git(["show", "--no-renames", "--no-ext-diff", "--no-color", "--format=commit %H", sha, ...codePaths()])
@@ -421,168 +420,6 @@ export function passFinish(args: string[]): { name: string; record: PassRecord; 
   )
   rmSync(draftPath())
   return { name: name!, record, warnings }
-}
-
-// --- import: hand-written records from docs/code-health/passes (main before the ledger, or open branches) ---
-
-const legacyDir = "docs/code-health/passes"
-type Legacy = { source: string; name: string; text: string; tip?: string; landed?: boolean; added?: string }
-
-function findingText(entry: unknown): string {
-  if (typeof entry === "string") return entry
-  const e = entry as Record<string, unknown>
-  const str = (v: unknown): string => (Array.isArray(v) ? v.map(str).join(", ") : typeof v === "object" && v !== null ? JSON.stringify(v) : String(v))
-  const tags = ["severity", "kind", "status"].filter((k) => e[k] != null).map((k) => str(e[k]))
-  const place = [e.path ?? e.files, e.lines].filter((v) => v != null).map(str).join(" ")
-  const body = [e.text, e.summary].find((v) => typeof v === "string") as string
-  const rest = Object.entries(e)
-    .filter(([k, v]) => v != null && !["severity", "kind", "status", "path", "files", "lines", "text", "summary"].includes(k))
-    .map(([k, v]) => `${k}: ${str(v)}`)
-  return [(tags.length ? `[${tags.join("/")}] ` : "") + (place ? `${place}: ` : "") + body, ...rest].join(" — ")
-}
-
-const isAncestor = (a: string, b: string, cwd?: string) => run(["merge-base", "--is-ancestor", a, b], { cwd }).status === 0
-
-// Each argument is a record file, or a commit. Main's tip yields every record under docs/code-health/passes; a
-// branch only the ones it adds or edits, since the rest it inherited from main. An older commit already on main
-// yields nothing: main has each of its records, or a corrected copy.
-function legacyRecords(args: string[]): Legacy[] {
-  const main = git(["rev-parse", "--verify", "-q", mainRef()], true).trim()
-  if (!main) throw new Fail(`no ${mainRef()}; git fetch ${remote()} first`)
-  const out: Legacy[] = []
-  for (const arg of args) {
-    if (existsSync(arg) && statSync(arg).isFile()) {
-      // A file committed in some worktree anchors like a ref: on that worktree's HEAD and the commit that added it.
-      const cwd = dirname(realpathSync(arg))
-      const tip = git(["rev-parse", "HEAD"], true, { cwd }).trim() || undefined
-      const added = tip && git(["log", "--diff-filter=A", "--format=%H", "-1", "HEAD", "--", basename(arg)], true, { cwd }).trim()
-      const landed = !!tip && isAncestor(tip, main)
-      out.push({ source: arg, name: basename(arg), text: readFileSync(arg, "utf8"), tip, landed, added: added || undefined })
-      continue
-    }
-    const tip = git(["rev-parse", "--verify", "-q", `${arg}^{commit}`], true).trim()
-    if (!tip) throw new Fail(`${arg} is neither a file nor a commit`)
-    const landed = isAncestor(tip, main)
-    if (landed && tip !== main) {
-      console.warn(`${arg} is already on ${remote()}/main; import ${remote()}/main instead`)
-      continue
-    }
-    const paths = landed
-      ? git(["ls-tree", "-z", "--name-only", `${tip}:${legacyDir}`], true).split("\0").map((n) => `${legacyDir}/${n}`)
-      : git(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", `${main}...${tip}`, "--", legacyDir]).split("\0")
-    for (const path of paths.filter((p) => p.endsWith(".json"))) {
-      const added = git(["log", "--diff-filter=A", "--format=%H", "-1", tip, "--", path]).trim()
-      out.push({ source: `${arg}:${path}`, name: basename(path), text: git(["show", `${tip}:${path}`]), tip, landed, added })
-    }
-  }
-  return out
-}
-
-// Brings a hand-written record to the schema: object findings become text, extra keys and misfiled skip reasons
-// fold into notes, directory scopes get their trailing slash. Anchoring when the recorded head isn't on the source:
-// a landed source uses the commit that added the record (it's on main); an unlanded one keeps the recorded head if
-// this clone has it (its headPatch finds the cherry-pick once it lands), else the report anchors on base, the fork
-// point. Throws on anything the one validator still rejects.
-export function normalizeLegacy(l: Legacy): PassRecord {
-  let old: Record<string, any>
-  try {
-    old = JSON.parse(l.text)
-    if (typeof old !== "object" || old === null || Array.isArray(old)) throw new Error("not an object")
-  } catch (e) {
-    throw new Fail(`${l.source}: invalid JSON (${(e as Error).message})`)
-  }
-  const isCommit = (sha: unknown): sha is string =>
-    typeof sha === "string" && /^[0-9a-f]{7,40}$/.test(sha) && run(["cat-file", "-e", `${sha}^{commit}`]).status === 0
-  const onTip = (sha: unknown): sha is string => isCommit(sha) && (!l.tip || isAncestor(sha, l.tip))
-  const resolve = (rev: string) => git(["rev-parse", "--verify", "-q", `${rev}^{commit}`], true).trim()
-  const head = onTip(old.head)
-    ? resolve(old.head)
-    : l.landed && l.added
-      ? l.added
-      : isCommit(old.head)
-        ? resolve(old.head)
-        : (l.added ?? "")
-  const base = onTip(old.base)
-    ? resolve(old.base)
-    : l.landed && l.added
-      ? resolve(`${l.added}^1`)
-      : l.tip
-        ? git(["merge-base", l.tip, mainRef()], true).trim()
-        : ""
-  const headPatch = head ? patchId(head) : undefined
-  const list = (v: unknown) => (Array.isArray(v) ? v : (v ?? []))
-  const files = typeof old.files === "object" && old.files !== null && !Array.isArray(old.files) ? Object.fromEntries(Object.entries(old.files).sort()) : old.files
-  const skipped = list(old.skipped)
-  const misfiled = Array.isArray(skipped) && files ? skipped.filter((s: any) => files[s?.path] !== "skipped") : []
-  const notes = [
-    old.notes,
-    old.summary,
-    old.branch && `branch: ${old.branch}`,
-    ...misfiled.map((s: any) => `${s?.path}: ${s?.reason}`),
-    head && head !== resolve(String(old.head)) && `recorded head ${old.head} isn't on ${l.source}; anchored at the commit that added this record`,
-  ]
-  const record: PassRecord = {
-    date: old.date,
-    kind: old.kind,
-    area: old.area,
-    model: old.model || "unknown",
-    owner: old.owner || "unknown",
-    base,
-    head,
-    ...(headPatch ? { headPatch } : {}),
-    scope: Array.isArray(old.scope) ? old.scope.map((p: unknown) => (typeof p === "string" && !p.endsWith("/") && !p.endsWith(".swift") ? `${p}/` : p)) : old.scope,
-    files,
-    skipped: Array.isArray(skipped) ? skipped.filter((s: any) => !misfiled.includes(s)) : skipped,
-    findings: Array.isArray(old.findings) ? old.findings.map(findingText) : list(old.findings),
-    resolved: Array.isArray(old.resolved) ? old.resolved.map(findingText) : list(old.resolved),
-    notes: notes.filter((n) => typeof n === "string" && n.trim()).join("; "),
-  }
-  const errors = validate(record)
-  if (!head || !base) errors.push("head and base must be commits in this clone (git fetch first)")
-  if (errors.length) throw new Fail(`${l.source}: ${errors.join("; ")}`)
-  return record
-}
-
-// The same pass imported from its branch and later from main resolves to different heads, so identity is content.
-const passKey = (r: PassRecord) =>
-  JSON.stringify([r.date, r.kind, r.area, Object.entries(r.files).sort(), [...r.findings].sort(), [...r.resolved].sort()])
-
-export function importRecords(args: string[]): { imported: string[]; already: string[] } {
-  const opts = parseArgs(args, [], ["dry-run"])
-  if (!opts.positional.length) throw new Fail(`usage: import <ref or file>… (e.g. anomaly/main, or a branch that adds ${legacyDir}/*.json)`)
-  if (run(["fetch", "-q", remote(), `+refs/heads/main:${mainRef()}`]).status !== 0)
-    console.warn(`warning: couldn't fetch ${remote()}/main; comparing with the last fetch`)
-  const incoming = legacyRecords(opts.positional).map((l) => ({ name: l.name, record: normalizeLegacy(l) }))
-  let already: string[] = []
-  const build = (existing: Set<string>) => {
-    const keys = new Set<string>()
-    for (const { text } of readRecords())
-      try {
-        keys.add(passKey(JSON.parse(text)))
-      } catch {}
-    already = []
-    const files: Record<string, string> = {}
-    for (const { name, record } of incoming) {
-      if (keys.has(passKey(record))) {
-        already.push(name)
-        continue
-      }
-      keys.add(passKey(record))
-      const stem = name.replace(/\.json$/, "")
-      let unique = name
-      for (let n = 2; existing.has(unique) || unique in files; n++) unique = `${stem}-${n}.json`
-      files[unique] = JSON.stringify(record, null, 2) + "\n"
-    }
-    return files
-  }
-  if (opts.flags["dry-run"]) {
-    const fetchError = fetchRecords()
-    if (fetchError) throw new Fail(`couldn't fetch ${remote()}/${recordsBranch}: ${fetchError}`)
-    const tip = git(["rev-parse", "--verify", "-q", recordsRef()], true).trim()
-    return { imported: Object.keys(build(new Set(tip ? git(["ls-tree", "-z", "--name-only", tip]).split("\0") : []))), already }
-  }
-  const imported = publish(build, "import hand-written pass records")
-  return { imported, already }
 }
 
 // --- report ---
@@ -1009,67 +846,6 @@ function selfTest(): number {
     expect("cherry-picked heads anchor on the landed commit", report.passes.length === 2 && report.passes.every((p) => p.anchor === landed), report.passes.map((p) => p.anchor))
     const a = report.files.find((f) => f.path === "OpenCode/Voice/A.swift")
     expect("report still covers good records", a?.simplify?.since === 0 && a.bucket === "fresh", a)
-
-    const legacy = {
-      date: "2026-01-01",
-      kind: "simplify",
-      area: "voice",
-      base: "0000000",
-      head: "deadbeef1",
-      scope: ["OpenCode/Voice"],
-      files: { "OpenCode/Voice/B.swift": "clean", "OpenCode/Voice/A.swift": "changed" },
-      skipped: [{ path: "OpenCode/Voice/A.swift", reason: "open branch fix/x" }],
-      findings: [{ severity: "high", path: "OpenCode/Voice/A.swift", text: "split it" }],
-      summary: "old summary",
-    }
-    write(`${legacyDir}/2026-01-01-voice-simplify.json`, JSON.stringify(legacy))
-    commit("hand-written record")
-    git(["push", "-q", "anomaly", "main"])
-    const addedOnMain = git(["rev-parse", "HEAD"]).trim()
-    expect("import --dry-run pushes nothing", importRecords(["main", "--dry-run"]).imported.length === 1 && !readRecords().some((r) => r.name.startsWith("2026-01-01")))
-    const first = importRecords(["main"])
-    const imported = JSON.parse(git(["show", `${recordsRef()}:2026-01-01-voice-simplify.json`], true) || "null")
-    expect("import publishes the record", first.imported.length === 1 && validate(imported).length === 0, first)
-    expect("import flattens findings and folds extra keys", imported?.findings[0] === "[high] OpenCode/Voice/A.swift: split it" && imported.notes.startsWith("old summary"), imported)
-    expect("import fixes directory scopes and misfiled skips", imported?.scope[0] === "OpenCode/Voice/" && imported.skipped.length === 0 && imported.notes.includes("OpenCode/Voice/A.swift: open branch fix/x"), imported)
-    expect("a landed record with a lost head anchors on the commit that added it", imported?.head === addedOnMain && imported.base === git(["rev-parse", `${addedOnMain}^`]).trim(), imported)
-    const reordered = join(root, "reordered.json")
-    writeFileSync(reordered, JSON.stringify({ ...legacy, head: addedOnMain, files: { "OpenCode/Voice/A.swift": "changed", "OpenCode/Voice/B.swift": "clean" } }))
-    const again = importRecords(["main", reordered])
-    expect("import skips records already there, whatever their key order", again.imported.length === 0 && again.already.length === 2, again)
-
-    write(`${legacyDir}/2025-12-31-voice-simplify.json`, JSON.stringify({ ...legacy, kind: "tidy" }))
-    commit("malformed hand-written record")
-    git(["push", "-q", "anomaly", "main"])
-    expect("import refuses a malformed record", throws(() => importRecords(["main"]), /kind "tidy"/) === true)
-    const malformedOnMain = git(["rev-parse", "HEAD"]).trim()
-
-    git(["checkout", "-q", "-b", "orig", "main"])
-    write("OpenCode/Tuning/T.swift", "t2\n")
-    commit("simplify T")
-    const recordedHead = git(["rev-parse", "HEAD"]).trim()
-    git(["checkout", "-q", "-b", "legacy", "main"])
-    write("OpenCode/Tuning/U.swift", "u\n")
-    commit("unrelated")
-    git(["cherry-pick", "orig"])
-    const rebasedHead = git(["rev-parse", "HEAD"]).trim()
-    const branchRecord = { ...legacy, area: "tuning", scope: ["OpenCode/Tuning/"], files: { "OpenCode/Tuning/T.swift": "changed" }, skipped: [], head: recordedHead }
-    write(`${legacyDir}/2026-01-02-tuning-simplify.json`, JSON.stringify(branchRecord))
-    commit("branch record")
-    const fromBranch = importRecords(["legacy"])
-    const tuning = JSON.parse(git(["show", `${recordsRef()}:2026-01-02-tuning-simplify.json`], true) || "null")
-    expect("a branch imports only its own records, not ones inherited from main", fromBranch.imported.join() === "2026-01-02-tuning-simplify.json", fromBranch)
-    expect("an unlanded record keeps its rebased-away head and falls back to the fork point", tuning?.head === recordedHead && tuning.headPatch === patchId(rebasedHead) && tuning.base === git(["rev-parse", "main"]).trim(), tuning)
-    git(["checkout", "-q", "main"])
-    git(["cherry-pick", rebasedHead])
-    git(["push", "-q", "anomaly", "main"])
-    const trained = buildReport().passes.find((p) => p.file === "2026-01-02-tuning-simplify.json")
-    expect("the train's landed copy anchors the imported pass", trained?.anchor === git(["rev-parse", "HEAD"]).trim(), trained)
-    const warn = console.warn
-    console.warn = () => {}
-    const stale = throws(() => importRecords([malformedOnMain]), /^$/)
-    console.warn = warn
-    expect("an older commit already on main imports nothing", stale === "no error", stale)
   } catch (e) {
     failures.push(`threw: ${(e as Error).stack}`)
   } finally {
@@ -1173,17 +949,8 @@ function main(command: string | undefined, rest: string[]): number {
     }
     case "check":
       return rest.includes("--self-test") ? selfTest() : check()
-    case "import": {
-      const { imported, already } = importRecords(rest)
-      const dry = rest.includes("--dry-run") ? "would import" : "imported"
-      for (const name of imported) console.log(`${dry} ${remote()}/${recordsBranch}:${name}`)
-      for (const name of already) console.log(`already there: ${name}`)
-      if (imported.length || already.length)
-        console.log(`Now delete ${legacyDir} from the source branch; correct-check rejects it on main.`)
-      return 0
-    }
     default:
-      console.error("usage: bun scripts/code-health.ts pass start <area> | pass finish | report [--json] | render | check [--self-test] | import <ref|file>… [--dry-run]")
+      console.error("usage: bun scripts/code-health.ts pass start <area> | pass finish | report [--json] | render | check [--self-test]")
       return 2
   }
 }

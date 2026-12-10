@@ -245,25 +245,79 @@ nonisolated struct OpenCodePairingLink: Equatable, Sendable {
     return validatedLink(code: code, rawURLs: rawURLs, name: name)
   }
 
+  /// Maximum display length for a pairing link's suggested server name.
+  static let maximumNameLength = 64
+
+  /// Strips control characters, newlines, and Unicode bidi directional formatting
+  /// scalars, collapses internal whitespace runs, trims edges, and caps length at
+  /// `maximumNameLength` characters. Returns nil when nothing remains.
+  static func sanitizeName(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    var scalars = String.UnicodeScalarView()
+    var lastWasSpace = true
+    for scalar in raw.unicodeScalars {
+      if isBidiFormatting(scalar) { continue }
+      if CharacterSet.whitespacesAndNewlines.contains(scalar) {
+        if !lastWasSpace {
+          scalars.append(" ")
+          lastWasSpace = true
+        }
+        continue
+      }
+      if CharacterSet.controlCharacters.contains(scalar) { continue }
+      scalars.append(scalar)
+      lastWasSpace = false
+    }
+    let collapsed = String(scalars).trimmingCharacters(in: .whitespaces)
+    guard !collapsed.isEmpty else { return nil }
+    let capped = String(collapsed.prefix(maximumNameLength)).trimmingCharacters(in: .whitespaces)
+    return capped.isEmpty ? nil : capped
+  }
+
+  private static func isBidiFormatting(_ scalar: UnicodeScalar) -> Bool {
+    switch scalar.value {
+    case 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069: true
+    default: false
+    }
+  }
+
   /// A blank `name` counts as none.
   private static func validatedLink(code: String, rawURLs: [String], name: String?) -> Self? {
     let addresses = rawURLs.map(normalizedOrigin)
     guard !addresses.isEmpty, !addresses.contains(nil) else { return nil }
     var seen: Set<String> = []
     let origins = addresses.compactMap { $0 }.filter { seen.insert($0).inserted }
-    let name = name?.trimmingCharacters(in: .whitespacesAndNewlines)
     return Self(
-      origin: origins[0], code: code, alternateOrigins: Array(origins.dropFirst()), name: name?.isEmpty == false ? name : nil
+      origin: origins[0], code: code, alternateOrigins: Array(origins.dropFirst()), name: sanitizeName(name)
     )
+  }
+
+  /// Harmless link-sharing and tracking query parameter names allowed (and
+  /// discarded) on `/auth/connect/<code>` pairing links. Unknown parameters are
+  /// rejected to stay consistent with `decodeDeepLink`.
+  private static let allowedLinkQueryParameters: Set<String> = [
+    "ref", "s", "si", "fbclid", "gclid", "igsh",
+  ]
+
+  private static func isAllowedLinkQueryParameter(_ name: String) -> Bool {
+    let lower = name.lowercased()
+    return lower.hasPrefix("utm_") || allowedLinkQueryParameters.contains(lower)
   }
 
   private static func decodeLink(_ text: String) -> Self? {
     guard var link = URLComponents(string: text) else { return nil }
-    let parts = link.path.split(separator: "/", omittingEmptySubsequences: false)
+    var trimmedPath = link.path
+    while trimmedPath.count > 1 && trimmedPath.hasSuffix("/") { trimmedPath.removeLast() }
+    let parts = trimmedPath.split(separator: "/", omittingEmptySubsequences: false)
     guard parts.count == 4, parts[0].isEmpty, parts[1] == "auth", parts[2] == "connect",
           isCode(String(parts[3]))
     else { return nil }
+    if let queryItems = link.queryItems,
+       !queryItems.allSatisfy({ isAllowedLinkQueryParameter($0.name) }) {
+      return nil
+    }
     link.path = ""
+    link.query = nil
     guard let address = link.string.flatMap(normalizedOrigin) else { return nil }
     return Self(origin: address, code: String(parts[3]))
   }

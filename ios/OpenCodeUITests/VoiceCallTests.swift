@@ -22,7 +22,7 @@ final class VoiceCallTests: SessionLabUITestCase {
   /// then focused, then typed with Send, each held still.
   func testComposerGlyphsCompare() async throws {
     guard LabCompare.isRecording else { throw XCTSkip("Recorded by scripts/lab-compare.sh") }
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "markdown")
     let send = app.buttons["Send message"]
     XCTAssertTrue(send.waitForExistence(timeout: 8))
     let message = answerField(named: "Message")
@@ -51,7 +51,7 @@ final class VoiceCallTests: SessionLabUITestCase {
       ("light-ax3", interfaceStyleArguments("light") + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
     ]
     for run in runs {
-      try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: run.arguments)
+      try await start(mode: "markdown", launchArguments: run.arguments)
       let plus = app.descendants(matching: .any)["attachment-menu-button"]
       // Empty, the trailing control is the dimmed Send (no call in the composer).
       let empty = app.buttons["Send message"]
@@ -80,7 +80,7 @@ final class VoiceCallTests: SessionLabUITestCase {
   /// cross-faded: the stills should show the same ×.
   func testComposerCloseGlyphStills() async throws {
     for (name, arguments) in [("motion", [String]()), ("reduce-motion", ["-lab-reduce-motion", "YES"])] {
-      try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("light") + arguments)
+      try await start(mode: "markdown", launchArguments: interfaceStyleArguments("light") + arguments)
       let plus = app.descendants(matching: .any)["attachment-menu-button"]
       XCTAssertTrue(plus.waitForExistence(timeout: 8))
       tap(plus)
@@ -100,7 +100,7 @@ final class VoiceCallTests: SessionLabUITestCase {
   /// `markSyncEnd()` and records on a build without the guard too.
   func testRaiseToTalkNeverInterruptsDictation() async throws {
     labDictation = true
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "intro", launchArguments: interfaceStyleArguments("dark"))
     let dismissReport = app.buttons["Dismiss report banner"]
     if dismissReport.exists { tap(dismissReport) }
     let mic = app.buttons["Dictate message"]
@@ -150,10 +150,7 @@ final class VoiceCallTests: SessionLabUITestCase {
   /// `-lab-haptic-caption` shows each one the app plays at the top.
   func testHapticsTour() async throws {
     try XCTSkipUnless(ProcessInfo.processInfo.environment["HAPTICS_TOUR"] == "1")
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark") + ["-lab-haptic-caption"]
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark") + ["-lab-haptic-caption"])
     func beat(_ seconds: Double = 1.6) async throws { try await Task.sleep(for: .seconds(seconds)) }
     // The drawer stays open under the call: its Call button starts each one.
     tap(button("Open sessions"))
@@ -203,7 +200,7 @@ final class VoiceCallTests: SessionLabUITestCase {
 
   func testCallStartsFromTheDrawer() async throws {
     for appearance in ["dark", "light"] {
-      try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments(appearance))
+      try await start(mode: "markdown", launchArguments: interfaceStyleArguments(appearance))
       // The composer keeps dictation only: a dimmed Send in its place, no call.
       let send = app.buttons["Send message"]
       XCTAssertTrue(send.waitForExistence(timeout: 5))
@@ -257,7 +254,7 @@ final class VoiceCallTests: SessionLabUITestCase {
   /// Mid-run, a call from the drawer leaves the run going; Stop (no call
   /// of its own now) still stops on a tap.
   func testACallMidRunKeepsTheRunGoing() async throws {
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "long", launchArguments: interfaceStyleArguments("dark"))
     XCTAssertTrue(app.staticTexts["Detail 12"].waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/live-tool", body: ["durationMs": 15000])
     let stop = app.buttons["Stop"]
@@ -282,7 +279,7 @@ final class VoiceCallTests: SessionLabUITestCase {
   /// A call from the drawer over a new session: starting it creates an
   /// empty session in the chosen project, and the call goes on there.
   func testCallStartsFromANewSession() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"))
     tap(button("Open sessions"))
     tap(button("New Session"))
     let allProjects = app.buttons["All Projects"]
@@ -307,7 +304,7 @@ final class VoiceCallTests: SessionLabUITestCase {
   /// covers the call button, so a lab trigger stands in.
   func testCallClosesTheBackgroundWorkPanel() async throws {
     try await start(
-      mode: "background-work", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "background-work",
       launchArguments: interfaceStyleArguments("dark") + ["-lab-glass-trace"]
     )
     let capsule = app.buttons["background-activity"]
@@ -355,8 +352,9 @@ final class VoiceCallTests: SessionLabUITestCase {
       environment["OPENCODE_LAB_VOICE_CONNECT_DELAY"] = "2.1"
       environment["OPENCODE_LAB_VOICE_SOUND_LOG"] = logPath
       try await start(
-        mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-        launchArguments: interfaceStyleArguments(appearance), environment: environment
+        mode: "markdown",
+        launchArguments: interfaceStyleArguments(appearance),
+        environment: environment
       )
       // The drawer stays open: its Call button starts the call and takes it back.
       tap(button("Open sessions"))
@@ -487,8 +485,9 @@ final class VoiceCallTests: SessionLabUITestCase {
       environment["OPENCODE_LAB_VOICE_ENGINE_DELAY"] = "0.3"
       environment["OPENCODE_LAB_VOICE_CONNECT_DELAYS"] = "0.1,0.5,0.9,3.0"
       try await start(
-        mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-        launchArguments: interfaceStyleArguments(appearance), environment: environment
+        mode: "markdown",
+        launchArguments: interfaceStyleArguments(appearance),
+        environment: environment
       )
 
       let dismissReport = app.buttons["Dismiss report banner"]
@@ -519,10 +518,7 @@ final class VoiceCallTests: SessionLabUITestCase {
     guard let script = ProcessInfo.processInfo.environment["VOICE_SCRIPT"] else { throw XCTSkip("No VOICE_SCRIPT") }
     var environment = launchEnvironment
     environment["OPENCODE_LAB_VOICE_SCRIPT"] = script
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"), environment: environment
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"), environment: environment)
     try await Task.sleep(for: .seconds(2))
     startCallFromDrawer()
     let started = Date()
@@ -580,10 +576,7 @@ final class VoiceResumeLabTests: SessionLabUITestCase {
     var environment = launchEnvironment
     environment["OPENCODE_LAB_LIVE_URL"] = url
     environment["OPENCODE_LAB_VOICE_MUTE_OUTPUT"] = "1"
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"), environment: environment
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"), environment: environment)
     try await Task.sleep(for: .seconds(1.5))
     startCallFromDrawer()
     XCTAssertTrue(callOrb.waitForExistence(timeout: 8))
@@ -615,10 +608,7 @@ final class VoiceResumeLabTests: SessionLabUITestCase {
     environment["OPENCODE_LAB_VOICE_MUTE_OUTPUT"] = "1"
     environment["OPENCODE_LAB_VOICE_SOUND_LOG"] = logPath
     if let preroll = runner["PREROLL_MS"] { environment["OPENCODE_LAB_VOICE_PREROLL_MS"] = preroll }
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"), environment: environment
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"), environment: environment)
     try await Task.sleep(for: .seconds(1.5))
     startCallFromDrawer()
     XCTAssertTrue(callOrb.waitForExistence(timeout: 8))

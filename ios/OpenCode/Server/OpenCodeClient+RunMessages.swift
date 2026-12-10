@@ -82,9 +82,8 @@ nonisolated extension OpenCodeClient {
           metadata = try? c.decodeIfPresent([String: OpenCodeJSONValue].self, forKey: .metadata)
         }
       }
-      struct Cursor: Decodable { var next: String? }
       var data: [Message]
-      var cursor: Cursor?
+      var cursor: MessagesPayload.Cursor?
     }
     let payload = try decoded(Payload.self, from: data, describing: "transcript")
     let messages = payload.data.reversed().map { message in

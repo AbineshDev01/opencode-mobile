@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import SwiftUI
 
@@ -46,6 +47,7 @@ struct OnboardingPlaygroundView: View {
     }
     .task { store.send(.task) }
     .onAppear { OnboardingTunables.register() }
+    .accessibilityAction(.escape) { store.send(.closeTapped) }
     .tuningContext(.onboardingPlayground)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("onboarding-playground")
@@ -153,7 +155,7 @@ private struct OnboardingPages: View {
   }
 
   private func welcome(_ on: Bool) -> some View {
-    OnboardingPageLayout(isActive: on, id: "welcome") {
+    OnboardingPageLayout(isActive: on, id: "welcome", onClose: closeWhenControlsHidden) {
       Text("opencode")
         .font(.custom("BerkeleyMonoVariable-Regular", size: 44, relativeTo: .largeTitle).weight(.bold))
         .accessibilityLabel("OpenCode")
@@ -285,16 +287,20 @@ private struct OnboardingPages: View {
     }
   }
 
+  private var closeWhenControlsHidden: (() -> Void)? {
+    store.controlsHidden ? { store.send(.closeTapped) } : nil
+  }
+
   private func failed(_ on: Bool) -> some View {
     let wrongCode = store.failedWith == .wrongCode
-    return OnboardingPageLayout(isActive: on, id: "failed", title: "Pairing", onBack: { store.send(.backTapped) }) {
+    return OnboardingPageLayout(isActive: on, id: "failed", title: "Pairing", onBack: { store.send(.backTapped) }, onClose: closeWhenControlsHidden) {
       VStack(spacing: 10) {
         Text(wrongCode ? "Couldn’t read that\npairing code" : "Couldn’t connect\nto your server")
           .font(.largeTitle.bold())
           .contentTransition(.opacity)
           .entrance(on, 0)
         Text(wrongCode
-             ? "Run opencode pair --remote again, then scan the new code."
+             ? "Open Settings › Pairing in OpenCode Desktop or run opencode pair --remote, then scan the new code."
              : "Check that OpenCode is running on your computer, then try again.")
           .foregroundStyle(.secondary)
           .contentTransition(.opacity)
@@ -322,6 +328,7 @@ private struct OnboardingPageLayout<Top: View, Centre: View, Below: View, Footer
   let id: String
   var title: String?
   var onBack: (() -> Void)?
+  var onClose: (() -> Void)?
   @ViewBuilder var top: Top
   @ViewBuilder var centre: Centre
   @ViewBuilder var below: Below
@@ -339,6 +346,14 @@ private struct OnboardingPageLayout<Top: View, Centre: View, Below: View, Footer
             .accessibilityIdentifier("onboarding-back-\(id)")
         }
         Spacer()
+        if let onClose {
+          Button("Close", systemImage: "xmark", action: onClose)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.large)
+            .accessibilityIdentifier("onboarding-close-\(id)")
+        }
       }
       .overlay {
         if let title {
@@ -600,3 +615,4 @@ private extension View {
     }
   }
 }
+#endif

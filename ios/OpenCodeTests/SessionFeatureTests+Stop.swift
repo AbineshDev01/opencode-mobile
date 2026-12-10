@@ -341,7 +341,7 @@ extension SessionFeatureTests {
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
@@ -375,7 +375,7 @@ extension SessionFeatureTests {
       }
       $0.openCodeClient.isSessionActive = { _, _ in true }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.getSession = { _, _ in testSession() }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in

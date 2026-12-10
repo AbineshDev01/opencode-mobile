@@ -7,7 +7,7 @@ nonisolated extension WhatsNewShipped {
       "Turning All Experiments off puts back the switches you had before.",
       "Experiments that ask for a permission stay a choice of their own.",
       "Autocomplete, the plus menu’s photo sheet, the new server switch and project icons are now on for everyone.",
-      "One Picker and Living Orb are plain switches, and Call Tray is gone.",
+      "One Picker and Living Orb are on for everyone, and the old call tray is gone.",
     ],
     example: "Open Settings › Experimental and switch on All Experiments",
     tryIt: .open(.experimental)

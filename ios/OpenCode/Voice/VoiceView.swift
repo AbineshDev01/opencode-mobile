@@ -110,25 +110,6 @@ final class ComposerExpansionReach {
 final class ComposerExpansionDrawn {
   nonisolated deinit {}  // swiftlang/swift#88036; see ConnectionMonitor
   var reach: CGFloat = 0
-  /// Runs once, just after the frame where the glass first draws growth:
-  /// work that would hold that frame back waits for it (`afterFirstGrowth`).
-  private var pending: [() -> Void] = []
-
-  func afterFirstGrowth(_ work: @escaping () -> Void) {
-    pending.append(work)
-  }
-
-  func cancelPending() {
-    pending = []
-  }
-
-  fileprivate func grew(_ reach: CGFloat) {
-    guard reach > 0.5, !pending.isEmpty else { return }
-    let work = pending
-    pending = []
-    // Read inside a view's update: run after it.
-    DispatchQueue.main.async { work.forEach { $0() } }
-  }
   #if DEBUG
   /// `-lab-expansion-latency`: when the panel was asked to open, and how long
   /// until its glass first drew any growth (ms), for UI tests.
@@ -188,7 +169,6 @@ private struct DrawnReach: View, Animatable {
 
   var body: some View {
     drawn?.reach = reach
-    drawn?.grew(reach)
     #if DEBUG
     drawn?.drew(reach)
     #endif
@@ -498,7 +478,7 @@ struct VoiceCallFailure: View {
   let store: StoreOf<VoiceFeature>
   let message: String
 
-  private var isMicrophoneDenied: Bool { message == VoiceAudioError.microphoneDenied.errorDescription }
+  private var isMicrophoneDenied: Bool { VoiceCallUserMessage.isMicrophoneDenied(message: message) }
 
   var body: some View {
     if let diagnosis = store.failureDiagnosis {
@@ -521,7 +501,7 @@ struct VoiceCallFailure: View {
         Spacer(minLength: 0)
         VoiceFailureCloseButton { store.send(.endPressed) }
       }
-      Text(message)
+      Text(VoiceCallUserMessage.sanitizeDisplayMessage(message))
         .font(.footnote)
         .foregroundStyle(.secondary)
         .textSelection(.enabled)

@@ -1,3 +1,4 @@
+import Sharing
 import SwiftUI
 
 /// What a block's named files show (Image Previews, for everyone):
@@ -102,6 +103,8 @@ nonisolated struct AgentImagePlan: Equatable {
 
   /// Read from the session's own location, which is already running.
   static func isInside(_ target: AgentFileReference.Target, directory: String?) -> Bool {
+    // A machine file starts no location, so it loads like one in the project.
+    if target.machine != nil { return true }
     guard let directory else { return false }
     return target.location == directory || target.location == AgentFileReference.normalized(directory)
   }
@@ -206,6 +209,7 @@ struct AgentImageGallery: View {
   /// The height last laid out, for this gallery's place (a reused cell's
   /// state belongs to another).
   @State private var laidOut: (place: String, height: CGFloat)?
+  @Shared(.experimental(.mediaCarousel)) private var mediaCarouselExperiment
   private var previews: AgentImagePreviews { .shared }
 
   var body: some View {
@@ -320,27 +324,54 @@ struct AgentImageGallery: View {
     case let .run(indices):
       let run = indices.compactMap { index in files[index].target(in: directory).map { (files[index], $0) } }
       let batch = run.first.flatMap { batchOf[$0.1.absolutePath] }.map { batches[$0] }
-      let outer = TranscriptMetrics.cardCornerRadius
-      let inner = run.count == 1 ? outer : AgentImageTunables.innerRadius.value
-      AgentImageBentoLayout(
-        // The shapes it was decided for, whatever arrived since: nothing in it moves.
-        aspects: run.map { file, target in batch?.aspect(of: target.absolutePath) ?? AgentImagePlan.aspect(of: previews.entry(key(target)).size, guessing: file) },
-        spacing: AgentImageTunables.gutter.value,
-        loneMaxHeight: AgentImagePlan.loneMaxHeight
-      ) {
-        ForEach(Array(run.enumerated()), id: \.element.0.id) { n, item in
-          tile(item.0, target: item.1, radius: inner, pixelsNotBefore: AgentImagePreviews.pixelsNotBefore(batch, index: n))
+      if ExperimentalFeature.mediaCarousel.isActive(mediaCarouselExperiment), run.count >= 2 {
+        let carouselItems = run.map { CarouselAgentImage(file: $0.0, target: $0.1) }
+        let stripID = "\(place)|\(indices.first ?? 0)"
+        MediaCarouselStrip(
+          stripID: stripID,
+          items: carouselItems,
+          aspect: { _, item in
+            batch?.aspect(of: item.target.absolutePath)
+              ?? AgentImagePlan.aspect(of: previews.entry(key(item.target)).size, guessing: item.file)
+          }
+        ) { n, item, _, cornerRadius in
+          tile(
+            item.file,
+            target: item.target,
+            radius: cornerRadius,
+            pixelsNotBefore: AgentImagePreviews.pixelsNotBefore(batch, index: n),
+            fillsCard: true,
+            borderColor: Color.primary.opacity(0.08)
+          )
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agent-image-carousel")
+      } else {
+        let aspects = run.map { file, target in
+          batch?.aspect(of: target.absolutePath) ?? AgentImagePlan.aspect(of: previews.entry(key(target)).size, guessing: file)
+        }
+        let outer = TranscriptMetrics.cardCornerRadius
+        let inner = run.count == 1 ? outer : AgentImageTunables.innerRadius.value
+        AgentImageBentoLayout(
+          // The shapes it was decided for, whatever arrived since: nothing in it moves.
+          aspects: aspects,
+          spacing: AgentImageTunables.gutter.value,
+          loneMaxHeight: AgentImagePlan.loneMaxHeight
+        ) {
+          ForEach(Array(run.enumerated()), id: \.element.0.id) { n, item in
+            tile(item.0, target: item.1, radius: inner, pixelsNotBefore: AgentImagePreviews.pixelsNotBefore(batch, index: n))
+          }
+        }
+        // Its outer corners are a card's; inside, tiles meet at small ones.
+        .clipShape(.rect(cornerRadius: outer, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: outer, style: .continuous)
+            .strokeBorder(Color(.separator).opacity(0.6), lineWidth: 0.5)
+            .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agent-image-gallery")
       }
-      // Its outer corners are a card's; inside, tiles meet at small ones.
-      .clipShape(.rect(cornerRadius: outer, style: .continuous))
-      .overlay {
-        RoundedRectangle(cornerRadius: outer, style: .continuous)
-          .strokeBorder(Color(.separator).opacity(0.6), lineWidth: 0.5)
-          .allowsHitTesting(false)
-      }
-      .accessibilityElement(children: .contain)
-      .accessibilityIdentifier("agent-image-gallery")
     case let .notFound(index):
       let file = files[index]
       AgentImageStatusCard(file: file, status: .notFound)
@@ -359,7 +390,7 @@ struct AgentImageGallery: View {
       .accessibilityHint("Loads the image")
       .accessibilityIdentifier("agent-image-outside")
     case let .cards(indices):
-      AgentFileCards(files: indices.map { files[$0] }, onOpen: onOpenFile)
+      AgentFileCards(files: indices.map { files[$0] }, server: server, directory: directory, onOpen: onOpenFile)
         .background {
           ZStack {
             // An image whose read failed keeps its marker, so it's read again.
@@ -388,7 +419,20 @@ struct AgentImageGallery: View {
     }
   }
 
-  private func tile(_ file: AgentFileReference, target: AgentFileReference.Target, radius: CGFloat, pixelsNotBefore: TimeInterval) -> some View {
+  private struct CarouselAgentImage: Identifiable {
+    let file: AgentFileReference
+    let target: AgentFileReference.Target
+    var id: String { file.id }
+  }
+
+  private func tile(
+    _ file: AgentFileReference,
+    target: AgentFileReference.Target,
+    radius: CGFloat,
+    pixelsNotBefore: TimeInterval,
+    fillsCard: Bool = false,
+    borderColor: Color = Color(.separator).opacity(0.6)
+  ) -> some View {
     let sighting = sighting(target)
     let entry = previews.entry(sighting.key)
     // Off screen a tile holds no pixels: only the cache keeps them.
@@ -403,7 +447,8 @@ struct AgentImageGallery: View {
     } label: {
       AgentImageTile(
         mediaID: sighting.mediaID, image: image, loadedAt: entry.loadedAt,
-        aspect: entry.size.map { $0.width / max($0.height, 1) }, radius: radius, pixelsNotBefore: pixelsNotBefore
+        aspect: entry.size.map { $0.width / max($0.height, 1) }, radius: radius,
+        pixelsNotBefore: pixelsNotBefore, fillsCard: fillsCard, borderColor: borderColor
       )
       // The marker under the tile's fade, so the motion trace sees what's drawn.
       .background { marker(target) }
@@ -451,6 +496,8 @@ private struct AgentImageTile: View {
   let aspect: CGFloat?
   var radius: CGFloat = JustifiedImageRows.cornerRadius
   var pixelsNotBefore: TimeInterval = 0
+  var fillsCard: Bool = false
+  var borderColor: Color = Color(.separator).opacity(0.6)
 
   var body: some View {
     GeometryReader { proxy in
@@ -461,19 +508,24 @@ private struct AgentImageTile: View {
           let aspect = aspect ?? image.size.width / max(image.size.height, 1)
           AgentImagePixels(
             mediaID: mediaID, image: image, loadedAt: loadedAt,
-            fitsWhole: AgentImageBento.fits(proxy.size, aspect: aspect), radius: radius, notBefore: pixelsNotBefore
+            fitsWhole: !fillsCard && AgentImageBento.fits(proxy.size, aspect: aspect), radius: radius, notBefore: pixelsNotBefore
           )
         } else {
           AgentImageWaiting()
         }
       }
       .frame(width: proxy.size.width, height: proxy.size.height)
+      .background {
+        if fillsCard, image == nil {
+          Color.clear.mediaZoomSource(id: mediaID, cornerRadius: radius)
+        }
+      }
     }
     .clipShape(.rect(cornerRadius: radius, style: .continuous))
     .overlay {
       // Keeps a white image's edge visible on a white transcript.
       RoundedRectangle(cornerRadius: radius, style: .continuous)
-        .strokeBorder(Color(.separator).opacity(0.6), lineWidth: 0.5)
+        .strokeBorder(borderColor, lineWidth: 0.5)
     }
   }
 }

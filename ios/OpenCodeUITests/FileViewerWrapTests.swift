@@ -11,7 +11,7 @@ final class FileViewerWrapTests: SessionLabUITestCase {
   private var unwrap: XCUIElement { app.buttons["Don’t Wrap Lines"] }
 
   private func startLab() async throws {
-    try await start(mode: "files", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "files", launchArguments: interfaceStyleArguments("dark"))
     XCTAssertTrue(codeLink.waitForExistence(timeout: 10))
   }
 
@@ -62,7 +62,7 @@ final class FileViewerWrapTests: SessionLabUITestCase {
   }
 
   func testLargeJSONFileOpensAndScrolls() async throws {
-    try await start(mode: "large-json-file", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "large-json-file", launchArguments: interfaceStyleArguments("dark"))
 
     // Upload a ~1.5 MB minified JSON fixture to the lab server's file store.
     let entries = (0..<12_000).map { i in

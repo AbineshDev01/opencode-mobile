@@ -48,8 +48,6 @@ struct AllExperimentsTests {
       #expect(!ExperimentalFeature.agentSelection.joinsAll, "the agent chip is only for those who ask for it")
       #expect(!ExperimentalFeature.backgroundCallIntent.joinsAll)
       #expect(!ExperimentalFeature.shareScreenWithAgents.joinsAll)
-      #expect(!ExperimentalFeature.welcomePreview.joinsAll, "switches outside the pane aren't in it")
-      #expect(!on(.welcomePreview))
       #expect(log.value == ["sound.prepare"], "Sound Effects preloads as All turns it on")
       #expect(Shared(.allExperiments).wrappedValue)
     }

@@ -518,7 +518,7 @@ struct VoiceFeature {
       case .endingAfterGoodbye: "Ending…"
       case .ended: "Ended"
       case .dropped: "Call ended"
-      case let .failed(message): message
+      case let .failed(message): VoiceCallUserMessage.statusBarMessage(for: message)
       }
     }
   }
@@ -881,7 +881,7 @@ struct VoiceFeature {
         return .send(.start)
 
       case let .callEvent(.serviceError(message)):
-        return finish(&state, phase: .failed(message))
+        return finish(&state, phase: .failed(VoiceCallUserMessage.sanitizeDisplayMessage(message, didConnect: true)))
 
       case let .callEnded(errorMessage):
         guard !state.phase.isTerminal else { return .none }

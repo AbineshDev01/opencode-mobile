@@ -24,7 +24,7 @@ nonisolated enum MotionRole: String, CaseIterable, Sendable {
   case microOut
   /// Text, a number, an icon or a state changes in place: out and in on the same frame.
   case swap
-  /// A resize, reflow, row insert or disclosure opening.
+  /// A resize, reflow or row insert (inline transcript disclosures use `DisclosureMotion`).
   case layout
   /// The same, closing.
   case collapse
@@ -70,11 +70,6 @@ nonisolated enum MotionCurve: Equatable, Sendable {
   var bounce: Double {
     if case let .spring(_, bounce) = self { return bounce }
     return 0
-  }
-
-  var isSpring: Bool {
-    if case .spring = self { return true }
-    return false
   }
 
   /// `(ω, ζ)` for `SpringSolver`. An ease steps as a critically damped
@@ -201,25 +196,14 @@ extension MotionRole {
     animations: @escaping () -> Void,
     completion: ((Bool) -> Void)? = nil
   ) {
-    let curve = curve(phase, reduceMotion: reduceMotion)
-    let delay = reduceMotion ? 0 : delay
-    let options = options.union([.beginFromCurrentState, .allowUserInteraction])
-    switch curve {
-    case let .spring(duration, bounce):
-      UIView.animate(
-        springDuration: duration,
-        bounce: bounce,
-        initialSpringVelocity: reduceMotion ? 0 : velocity,
-        delay: delay,
-        options: options,
-        animations: animations,
-        completion: completion
-      )
-    case let .easeOut(duration):
-      UIView.animate(withDuration: duration, delay: delay, options: options.union(.curveEaseOut), animations: animations, completion: completion)
-    case let .easeInOut(duration):
-      UIView.animate(withDuration: duration, delay: delay, options: options.union(.curveEaseInOut), animations: animations, completion: completion)
-    }
+    curve(phase, reduceMotion: reduceMotion).animate(
+      reduceMotion: reduceMotion,
+      velocity: velocity,
+      delay: delay,
+      options: options,
+      animations: animations,
+      completion: completion
+    )
   }
 
   /// UIKit timing for an interruptible transition: `UISpringTimingParameters`
@@ -242,6 +226,62 @@ extension MotionRole {
       duration: curve(phase, reduceMotion: reduceMotion).duration,
       timingParameters: timingParameters(phase, reduceMotion: reduceMotion, initialVelocity: initialVelocity)
     )
+  }
+}
+
+extension TunableSpring {
+  /// `UIView.animate` on this spring (`Motion.reduced` when `reduceMotion` is
+  /// true). Starts from the drawn state and keeps taking touches. `velocity`
+  /// is relative (`MotionRelease.relativeVelocity`).
+  func animate(
+    reduceMotion: Bool,
+    velocity: CGFloat = 0,
+    delay: Double = 0,
+    options: UIView.AnimationOptions = [],
+    animations: @escaping () -> Void,
+    completion: ((Bool) -> Void)? = nil
+  ) {
+    let curve: MotionCurve = reduceMotion
+      ? MotionRole.reduced.curve()
+      : .spring(duration: duration.value, bounce: bounce.value)
+    curve.animate(
+      reduceMotion: reduceMotion,
+      velocity: velocity,
+      delay: delay,
+      options: options,
+      animations: animations,
+      completion: completion
+    )
+  }
+}
+
+private extension MotionCurve {
+  func animate(
+    reduceMotion: Bool,
+    velocity: CGFloat,
+    delay: Double,
+    options: UIView.AnimationOptions,
+    animations: @escaping () -> Void,
+    completion: ((Bool) -> Void)?
+  ) {
+    let delay = reduceMotion ? 0 : delay
+    let options = options.union([.beginFromCurrentState, .allowUserInteraction])
+    switch self {
+    case let .spring(duration, bounce):
+      UIView.animate(
+        springDuration: duration,
+        bounce: bounce,
+        initialSpringVelocity: reduceMotion ? 0 : velocity,
+        delay: delay,
+        options: options,
+        animations: animations,
+        completion: completion
+      )
+    case let .easeOut(duration):
+      UIView.animate(withDuration: duration, delay: delay, options: options.union(.curveEaseOut), animations: animations, completion: completion)
+    case let .easeInOut(duration):
+      UIView.animate(withDuration: duration, delay: delay, options: options.union(.curveEaseInOut), animations: animations, completion: completion)
+    }
   }
 }
 

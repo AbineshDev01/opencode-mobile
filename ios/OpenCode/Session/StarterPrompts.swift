@@ -15,6 +15,14 @@ extension SessionFeature.State {
     "What changed here recently?",
   ]
 
+  /// The first computer's ready session when no project folder exists yet
+  /// (a brand-new home-folder or 0-project server with no sessions).
+  static let firstHomeSessionStarters = [
+    "Help me get set up with OpenCode",
+    "What can you help me with?",
+    "Help me organize a list or plan",
+  ]
+
   /// Once there's something to send, the starter prompts retire for good:
   /// erasing it doesn't bring them back.
   var composingRetiresStarterPrompts: Bool {
@@ -28,6 +36,7 @@ struct StarterPromptList: View {
   var prompts: [String]
   var onPick: (String) -> Void
   @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 22
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: StarterPromptTunables.headerGap.value) {
@@ -47,12 +56,15 @@ struct StarterPromptList: View {
             Text(prompt)
               .font(.body)
               .foregroundStyle(.primary)
-              .lineLimit(1)
+              .multilineTextAlignment(.leading)
+              .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+              .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
           }
           // The bubble lines up with the project folders and the composer's +.
           .padding(.leading, 17)
           .padding(.trailing, 16)
+          .padding(.vertical, 6)
           .frame(minHeight: 44)
           .openCodeTapTarget()
         }

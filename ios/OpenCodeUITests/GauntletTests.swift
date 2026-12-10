@@ -1072,7 +1072,8 @@ final class GauntletTests: GauntletUITestCase {
     func ready(_ index: Int) -> Bool {
       switch index {
       case 9: return app.buttons["background-activity"].exists && app.buttons["background-activity"].label == "1 subagent · 1 shell"
-      case 8: return app.buttons["queued-messages"].exists && (app.buttons["session-menu"].value as? String ?? "").contains("80%")
+      // Session 8's context seeding is asserted through the lab marks below.
+      case 8: return app.buttons["queued-messages"].exists
       case 7: return app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Working")).firstMatch.exists
       default: return requestDock.exists
       }
@@ -1102,9 +1103,7 @@ final class GauntletTests: GauntletUITestCase {
         if !baseline { XCTAssertTrue(immediate, "Known session chrome must precede revalidation") }
         try await waitUntil(timeout: 15) { ready(index) }
         let settledMs = Int(Date().timeIntervalSince(start) * 1000)
-        let move = app.buttons["move-to-background"].exists
-        if index == 7 { XCTAssertFalse(move, "Hidden while MoveToBackground.showsManualAction is off") }
-        let report = "session=\(index) round=\(round) readyImmediate=\(immediate) firstMs=\(firstMs) settledMs=\(settledMs) move=\(move) title=\(title.label) titleFrame=\(title.frame)"
+        let report = "session=\(index) round=\(round) readyImmediate=\(immediate) firstMs=\(firstMs) settledMs=\(settledMs) title=\(title.label) titleFrame=\(title.frame)"
         let attachment = XCTAttachment(string: report)
         attachment.name = "chrome-measurement-\(round)-\(index)"
         attachment.lifetime = .keepAlways
@@ -1212,18 +1211,6 @@ final class GauntletTests: GauntletUITestCase {
     XCTAssertTrue((output.value as? String ?? "").hasSuffix("Process exited with code 1\n"), "The last bytes arrive after the exit")
     XCTAssertFalse(app.buttons["shell-output-stop"].exists)
     capture("shell-output-exited-\(appearance)")
-  }
-
-  func testMoveToBackgroundIsNotOfferedForABlockingShell() async throws {
-    try await connectDrawer()
-    tap(drawerRow(id(9)))
-    XCTAssertTrue(answerField(named: "Message").waitForExistence(timeout: 5))
-    _ = try await act("shell-tool-start", ["sessionID": id(9), "text": "bun run build --watch"])
-    try await Task.sleep(for: .seconds(4))
-    XCTAssertFalse(app.descendants(matching: .any)["move-to-background"].exists, "Hidden: steering moves the work instead")
-    XCTAssertFalse(app.buttons["background-activity"].exists, "Foreground work is not background work")
-    capture("no-move-to-background-\(appearance)")
-    _ = try await act("shell-end", ["sessionID": id(9)])
   }
 
   func testOpeningUnreadSessionClearsDrawerIndicatorWithoutFixtureAction() async throws {

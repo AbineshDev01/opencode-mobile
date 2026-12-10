@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -9,9 +10,10 @@ nonisolated enum SessionRowMenuItem: Equatable, Sendable {
   /// Multiple Windows (iPad): the session in a window of its own.
   case openInNewWindow
   case pin(isPinned: Bool)
+  case rename
   case read(isUnread: Bool)
-  case mute(isMuted: Bool)
-  case hide(isHidden: Bool)
+  /// Shown only for sessions still recorded in legacy `hidden-sessions.json`.
+  case unhide
   case archive
   case delete
 
@@ -19,9 +21,9 @@ nonisolated enum SessionRowMenuItem: Equatable, Sendable {
     switch self {
     case .openInNewWindow: "Open in New Window"
     case let .pin(isPinned): isPinned ? "Unpin" : "Pin"
+    case .rename: "Rename"
     case let .read(isUnread): isUnread ? "Mark as Read" : "Mark as Unread"
-    case let .mute(isMuted): isMuted ? "Unmute" : "Mute"
-    case let .hide(isHidden): isHidden ? "Unhide" : "Hide"
+    case .unhide: "Unhide"
     case .archive: "Archive"
     case .delete: "Delete"
     }
@@ -31,9 +33,9 @@ nonisolated enum SessionRowMenuItem: Equatable, Sendable {
     switch self {
     case .openInNewWindow: "macwindow.badge.plus"
     case let .pin(isPinned): isPinned ? "pin.slash" : "pin"
+    case .rename: "pencil"
     case let .read(isUnread): isUnread ? "envelope.open" : "envelope.badge"
-    case let .mute(isMuted): isMuted ? "bell" : "bell.slash"
-    case let .hide(isHidden): isHidden ? "eye" : "eye.slash"
+    case .unhide: "eye"
     case .archive: "archivebox"
     case .delete: "trash"
     }
@@ -46,9 +48,9 @@ nonisolated enum SessionRowMenuItem: Equatable, Sendable {
     switch self {
     case .openInNewWindow: nil
     case .pin: .togglePin(session.id)
+    case .rename: .renameSessionTapped(session.id)
     case let .read(isUnread): isUnread ? .markRead(session.id) : .markUnread(session.id)
-    case .mute: .toggleMute(session.id)
-    case .hide: .toggleHidden(session.id)
+    case .unhide: .unhideSession(session.id)
     case .archive: .inboxSidebar(.archiveTapped(sessionID: session.id, title: session.title))
     case .delete: .deleteSessionTapped(session.id)
     }
@@ -62,9 +64,11 @@ extension HomeFeature.State {
     var items: [SessionRowMenuItem] = []
     if let isPinned { items.append(.pin(isPinned: isPinned)) }
     items += [
+      .rename,
       .read(isUnread: isUnread(session)),
-      .mute(isMuted: isMuted(session.id)),
-      .hide(isHidden: isHidden(session.id)),
+    ]
+    if isHidden(session.id) { items.append(.unhide) }
+    items += [
       .archive,
       .delete,
     ]
@@ -127,5 +131,59 @@ struct SessionRowMenuItems: View {
         }
       }
     }
+  }
+}
+
+/// An in-flight rename prompt for a session row (`SessionRowMenu`).
+/// Keyed by `id` so the alert's `@State` draft stays outside the value that
+/// dismissal clears (`RenameSessionAlertModifier`), matching
+/// `RenameServerAlertModifier`.
+nonisolated struct SessionRenamePrompt: Equatable, Sendable {
+  let id: UUID
+  var sessionID: String
+  var originalTitle: String
+}
+
+private struct RenameSessionAlertModifier: ViewModifier {
+  let prompt: SessionRenamePrompt?
+  let onCancel: () -> Void
+  let onRename: (String, String) -> Void
+  @State private var edited: (id: UUID, text: String)?
+
+  private func currentDraft(for current: SessionRenamePrompt) -> String {
+    edited?.id == current.id ? (edited?.text ?? current.originalTitle) : current.originalTitle
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .alert(
+        "Rename Session",
+        isPresented: Binding(
+          get: { prompt != nil },
+          set: { if !$0, prompt != nil { onCancel() } }
+        ),
+        presenting: prompt
+      ) { current in
+        TextField(
+          "Title",
+          text: Binding(
+            get: { currentDraft(for: current) },
+            set: { edited = (current.id, $0) }
+          )
+        )
+        .submitLabel(.done)
+        Button("Cancel", role: .cancel) {}
+        Button("Rename") { onRename(current.sessionID, currentDraft(for: current)) }
+      }
+  }
+}
+
+extension View {
+  func renameSessionAlert(
+    _ prompt: SessionRenamePrompt?,
+    onCancel: @escaping () -> Void,
+    onRename: @escaping (String, String) -> Void
+  ) -> some View {
+    modifier(RenameSessionAlertModifier(prompt: prompt, onCancel: onCancel, onRename: onRename))
   }
 }

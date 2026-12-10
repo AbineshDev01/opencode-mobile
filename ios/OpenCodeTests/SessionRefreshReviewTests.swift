@@ -482,7 +482,8 @@ struct SharedLocationTests {
     await store.send(.locationTapped)
     await store.receive(\.locationResponse)
     #expect(store.state.pendingLocation == nil)
-    #expect(store.state.locationError == LocationClientError.denied.localizedDescription)
+    #expect(store.state.locationError == .denied)
+    #expect(store.state.locationError?.localizedDescription == LocationClientError.denied.localizedDescription)
   }
 
   @MainActor @Test func locationSnapshotIsInertInTestsAndInjectable() async {

@@ -1,13 +1,6 @@
 import ComposableArchitecture
 import Foundation
 
-/// The Working line's manual Move to Background action (and its VoiceOver
-/// action). Off for now: a steer moves blocking work on its own (Move to
-/// Background When Steering), so offering it too adds nothing.
-enum MoveToBackground {
-  static let showsManualAction = false
-}
-
 @Reducer
 struct SessionFeature {
   static let initialFetchLimit = 30
@@ -88,6 +81,10 @@ struct SessionFeature {
     var isLoading: Bool
     var initialTranscriptRequestIsExternal = false
     var initialTranscriptIsFresh = false
+    /// An uncached open defers its `POST /view` receipt until the first
+    /// transcript frame renders so `GET /message` keeps the connection and a
+    /// failed load never marks the session viewed.
+    @ObservationStateIgnored var awaitsInitialViewReceipt = false
     /// `PerfTimeline`'s revision of the last REST window applied, carried to
     /// the transcript so it can report that window rendered. Always nil
     /// unless measuring.
@@ -533,26 +530,17 @@ struct SessionFeature {
       return nil
     }
 
-    /// Whether the Working line offers Move to Background at all.
-    var offersManualMoveToBackground = MoveToBackground.showsManualAction
-    /// The foreground work that has blocked the run long enough to offer moving it.
-    var movableWorkKey: String?
-    /// Work already moved (or being moved) from here; never offered again.
+    /// Work already moved (or being moved) from here; never moved twice.
     var movedWorkKeys: Set<String> = []
     /// Work a steering send has claimed to move before it's posted, by the
     /// send's message ID. A claim the send never acts on (moved to the queue,
     /// deleted, stopped) is released, so the work can be moved again.
     var autoBackgroundClaims: [String: String] = [:]
 
-    /// A quiet line under a send waiting behind one that failed. A send
-    /// being tried again shows nothing: it reads as sent until it fails for
-    /// good (its retries are in the app log).
-    var deliveryNotes: [String: DeliveryNote] {
-      guard !failedSends.isEmpty else { return [:] }
-      var notes: [String: DeliveryNote] = [:]
-      for (id, prompt) in promptStates where prompt.admission == .sent { notes[id] = .waiting }
-      return notes
-    }
+    /// Delivery notes for pending sends. Failed sends no longer block later
+    /// sends in the lane, and a send being retried reads as sent until it
+    /// fails for good (its retries are in the app log).
+    var deliveryNotes: [String: DeliveryNote] { [:] }
 
     /// The newest finished compaction in this screen's session.
     var completedCompactionMark: VoiceFeature.State.CompactionMark? {
@@ -746,9 +734,7 @@ struct SessionFeature {
     case stopFinished(id: String, failure: String?)
     case shellOutputTapped(String)
     case shellOutput(PresentationAction<ShellOutputFeature.Action>)
-    case backgroundHintElapsed(String)
-    case moveToBackgroundTapped
-    case moveToBackgroundFinished(sessionID: String, key: String, OpenCodeClientError?, isAutomatic: Bool = false)
+    case moveToBackgroundFinished(sessionID: String, key: String, OpenCodeClientError?)
     /// A send's delivery ended: its claim, if it never moved the work, lapses.
     case autoBackgroundClaimLapsed(messageID: String, requestEpoch: Int)
     case composerAttachments(ComposerAttachmentsFeature.Action)
@@ -960,14 +946,7 @@ struct SessionFeature {
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
-      if let reduce = bodyCache.reduce {
-        return reduce(&state, action)
-      }
-      let built = builtBody
-      let reduce: (inout State, Action) -> Effect<Action> = { state, action in
-        built._reduce(into: &state, action: action)
-      }
-      bodyCache.reduce = reduce
+      let reduce = bodyCache.reduce ?? bodyCache.install { builtBody }
       return reduce(&state, action)
     }
   }

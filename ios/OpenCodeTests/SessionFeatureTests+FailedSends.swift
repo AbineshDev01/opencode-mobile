@@ -40,7 +40,7 @@ extension SessionFeatureTests {
       }
       $0.openCodeClient.modelCatalog = { _, _ in .init(models: [], defaultModel: nil) }
       // The reply's wait isn't part of these tests.
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
     }
   }
 

@@ -423,14 +423,20 @@ actor VoiceDelegatorWorkspace {
         default: answers[key] = .string("\(value)")
         }
       }
-      try await client.replyForm(server, session.id, formID, answers)
+      try await Self.performFormAction(client: client, server: server, session: session, formID: formID) { ownerID, dir throws(OpenCodeClientError) in
+        try await client.replyForm(server, ownerID, formID, answers, directory: dir)
+      }
       await effects.settledRequest(session.id)
       await effects.note("Answered a question in “\(session.title)”.")
       return Self.json(["answered": formID, "session": session.title])
 
     case "dismiss_question":
       let session = try await target(arguments)
-      try await client.cancelForm(server, session.id, try Self.string(arguments, "form_id"), Self.note(arguments))
+      let formID = try Self.string(arguments, "form_id")
+      let note = Self.note(arguments)
+      try await Self.performFormAction(client: client, server: server, session: session, formID: formID) { ownerID, dir throws(OpenCodeClientError) in
+        try await client.cancelForm(server, ownerID, formID, note, directory: dir)
+      }
       await effects.settledRequest(session.id)
       await effects.note("Dismissed a question in “\(session.title)”.")
       return Self.json(["dismissed": true])
@@ -1090,6 +1096,27 @@ actor VoiceDelegatorWorkspace {
       }
       group.cancelAll()
       return end
+    }
+  }
+
+  private static func performFormAction(
+    client: OpenCodeClient,
+    server: OpenCodeServer,
+    session: OpenCodeSession,
+    formID: String,
+    _ send: (String, String) async throws(OpenCodeClientError) -> Void
+  ) async throws(OpenCodeClientError) {
+    do throws(OpenCodeClientError) {
+      try await send(session.id, session.directory)
+    } catch {
+      guard error.statusCode == 404, !error.isLocationMissing,
+            let pending = try? await client.familyPendingRequests(server, [session.id], session.directory),
+            let form = pending.forms.first(where: { $0.id == formID }),
+            form.sessionID != session.id
+      else {
+        throw error
+      }
+      try await send(form.sessionID, form.locationDirectory ?? session.directory)
     }
   }
 

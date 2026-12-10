@@ -7,7 +7,7 @@ import Synchronization
 /// A location shared from the composer's + menu: one fix and its nearest
 /// address. It travels as a tagged block at the top of the prompt's text,
 /// readable by the agent as-is, and the transcript draws it as a card.
-nonisolated struct SharedLocation: Equatable, Sendable {
+nonisolated struct SharedLocation: Codable, Equatable, Sendable {
   var latitude: Double
   var longitude: Double
   /// Horizontal accuracy in meters, when known.

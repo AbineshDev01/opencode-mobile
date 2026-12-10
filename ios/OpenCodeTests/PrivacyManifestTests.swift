@@ -61,6 +61,8 @@ struct PrivacyManifestTests {
     #expect(
       reasonsByCategory(in: shareManifest) == [
         "NSPrivacyAccessedAPICategoryFileTimestamp": Set(["C617.1", "3B52.1"]),
+        // CA92.1: the dictation scope's own `UserDefaults.standard` flag (`DotScopeRenderer`).
+        "NSPrivacyAccessedAPICategoryUserDefaults": Set(["CA92.1", "1C8F.1"]),
       ]
     )
 

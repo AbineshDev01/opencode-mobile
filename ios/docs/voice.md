@@ -115,8 +115,6 @@ session: Continue starts the call, Not Now or a swipe ends it with `.cancel`).
   same scoping, and a goodbye to someone else doesn't end the call (`VoiceLayLowTests`).
 - Play GPT-Live audio through `PlaybackScheduler`'s growing pre-roll; never schedule it
   straight on arrival.
-- Try voice changes in `packages/voice-lab` (a browser call against a real V2 server,
-  reading prompts, tools, and timings from the Swift sources) before a phone build.
 
 ## Living Orb (OC-489)
 

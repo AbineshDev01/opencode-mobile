@@ -1,0 +1,216 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -41,11 +41,7 @@
+     "raster-images",
+ ]
+ memmap-fonts = ["usvg/memmap-fonts"]
+-raster-images = [
+-    "gif",
+-    "image-webp",
+-    "dep:zune-jpeg",
+-]
++raster-images = []
+ svgz = ["usvg/svgz"]
+ system-fonts = ["usvg/system-fonts"]
+ text = ["usvg/text"]
+@@ -79,13 +75,7 @@
+ [dependencies.bytemuck]
+ version = "1.16"
+ 
+-[dependencies.gif]
+-version = "0.14.1"
+-optional = true
+ 
+-[dependencies.image-webp]
+-version = "0.2.4"
+-optional = true
+ 
+ [dependencies.log]
+ version = "0.4"
+@@ -107,9 +97,6 @@
+ version = "0.50.0"
+ default-features = false
+ 
+-[dependencies.zune-jpeg]
+-version = "0.5.9"
+-optional = true
+ 
+ [dev-dependencies.once_cell]
+ version = "1.21"
+--- a/src/image.rs
++++ b/src/image.rs
+@@ -55,119 +55,38 @@
+ 
+ #[cfg(feature = "raster-images")]
+ mod raster_images {
+-    use crate::OptionLog;
+-    use std::io::Cursor;
++    use std::{cell::RefCell, collections::HashMap, sync::Arc};
+     use usvg::ImageRendering;
+ 
+-    fn decode_raster(image: &usvg::ImageKind) -> Option<tiny_skia::Pixmap> {
+-        match image {
+-            usvg::ImageKind::SVG(_) => None,
+-            usvg::ImageKind::JPEG(data) => {
+-                decode_jpeg(data).log_none(|| log::warn!("Failed to decode a JPEG image."))
+-            }
+-            usvg::ImageKind::PNG(data) => {
+-                decode_png(data).log_none(|| log::warn!("Failed to decode a PNG image."))
+-            }
+-            usvg::ImageKind::GIF(data) => {
+-                decode_gif(data).log_none(|| log::warn!("Failed to decode a GIF image."))
+-            }
+-            usvg::ImageKind::WEBP(data) => {
+-                decode_webp(data).log_none(|| log::warn!("Failed to decode a WebP image."))
+-            }
+-        }
++    // The bridge interns sanitized PNGs by SHA-256 before tree construction.
++    // Retaining each Arc here prevents pointer reuse; this cache lives for one render.
++    type Entry = (Arc<Vec<u8>>, Arc<tiny_skia::Pixmap>);
++    thread_local! { static CACHE: RefCell<Option<HashMap<usize, Entry>>> = const { RefCell::new(None) }; }
++
++    pub(crate) fn with_cache<R>(f: impl FnOnce() -> R) -> R {
++        struct Reset;
++        impl Drop for Reset { fn drop(&mut self) { CACHE.with(|cache| *cache.borrow_mut() = None); } }
++        // Recursive vector images share the outer render's cache.
++        if CACHE.with(|cache| cache.borrow().is_some()) { return f(); }
++        CACHE.with(|cache| *cache.borrow_mut() = Some(HashMap::new()));
++        let _reset = Reset;
++        f()
+     }
+ 
+-    fn decode_png(data: &[u8]) -> Option<tiny_skia::Pixmap> {
+-        tiny_skia::Pixmap::decode_png(data).ok()
+-    }
+-
+-    fn decode_jpeg(data: &[u8]) -> Option<tiny_skia::Pixmap> {
+-        use zune_jpeg::zune_core::colorspace::ColorSpace;
+-        use zune_jpeg::zune_core::options::DecoderOptions;
+-
+-        let cursor = Cursor::new(data);
+-        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
+-        let mut decoder = zune_jpeg::JpegDecoder::new_with_options(cursor, options);
+-        decoder.decode_headers().ok()?;
+-        let output_cs = decoder.output_colorspace()?;
+-
+-        let img_data = {
+-            let data = decoder.decode().ok()?;
+-            match output_cs {
+-                ColorSpace::RGBA => data,
+-                _ => return None,
++    fn decode_raster(image: &usvg::ImageKind) -> Option<Arc<tiny_skia::Pixmap>> {
++        // ImageIO already decoded and converted every permitted input to a bounded PNG.
++        let usvg::ImageKind::PNG(data) = image else { return None; };
++        let key = Arc::as_ptr(data) as usize;
++        CACHE.with(|cache| {
++            let mut cache = cache.borrow_mut();
++            if let Some((_, pixels)) = cache.as_ref().and_then(|c| c.get(&key)) {
++                return Some(Arc::clone(pixels));
+             }
+-        };
+-
+-        let info = decoder.info()?;
+-
+-        let size = tiny_skia::IntSize::from_wh(info.width as u32, info.height as u32)?;
+-        tiny_skia::Pixmap::from_vec(img_data, size)
+-    }
+-
+-    fn decode_gif(data: &[u8]) -> Option<tiny_skia::Pixmap> {
+-        let mut decoder = gif::DecodeOptions::new();
+-        decoder.set_color_output(gif::ColorOutput::RGBA);
+-        let mut decoder = decoder.read_info(data).ok()?;
+-        let first_frame = decoder.read_next_frame().ok()??;
+-
+-        let size = tiny_skia::IntSize::from_wh(
+-            u32::from(first_frame.width),
+-            u32::from(first_frame.height),
+-        )?;
+-
+-        let (w, h) = size.dimensions();
+-        let mut pixmap = tiny_skia::Pixmap::new(w, h)?;
+-        rgba_to_pixmap(&first_frame.buffer, &mut pixmap);
+-        Some(pixmap)
+-    }
+-
+-    fn decode_webp(data: &[u8]) -> Option<tiny_skia::Pixmap> {
+-        let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(data)).ok()?;
+-        let mut first_frame = vec![0; decoder.output_buffer_size()?];
+-        decoder.read_image(&mut first_frame).ok()?;
+-
+-        let (w, h) = decoder.dimensions();
+-        let mut pixmap = tiny_skia::Pixmap::new(w, h)?;
+-
+-        if decoder.has_alpha() {
+-            rgba_to_pixmap(&first_frame, &mut pixmap);
+-        } else {
+-            rgb_to_pixmap(&first_frame, &mut pixmap);
+-        }
+-
+-        Some(pixmap)
+-    }
+-
+-    fn rgb_to_pixmap(data: &[u8], pixmap: &mut tiny_skia::Pixmap) {
+-        use rgb::FromSlice;
+-
+-        let mut i = 0;
+-        let dst = pixmap.data_mut();
+-        for p in data.as_rgb() {
+-            dst[i + 0] = p.r;
+-            dst[i + 1] = p.g;
+-            dst[i + 2] = p.b;
+-            dst[i + 3] = 255;
+-
+-            i += tiny_skia::BYTES_PER_PIXEL;
+-        }
+-    }
+-
+-    fn rgba_to_pixmap(data: &[u8], pixmap: &mut tiny_skia::Pixmap) {
+-        use rgb::FromSlice;
+-
+-        let mut i = 0;
+-        let dst = pixmap.data_mut();
+-        for p in data.as_rgba() {
+-            let a = p.a as f64 / 255.0;
+-            dst[i + 0] = (p.r as f64 * a + 0.5) as u8;
+-            dst[i + 1] = (p.g as f64 * a + 0.5) as u8;
+-            dst[i + 2] = (p.b as f64 * a + 0.5) as u8;
+-            dst[i + 3] = p.a;
+-
+-            i += tiny_skia::BYTES_PER_PIXEL;
+-        }
++            if cache.as_ref().is_some_and(|c| c.len() >= 16) { return None; }
++            let pixels = Arc::new(tiny_skia::Pixmap::decode_png(data).ok()?);
++            if let Some(cache) = cache.as_mut() { cache.insert(key, (Arc::clone(data), Arc::clone(&pixels))); }
++            Some(pixels)
++        })
+     }
+ 
+     pub(crate) fn render_raster(
+@@ -191,7 +110,7 @@
+         };
+ 
+         let pattern = tiny_skia::Pattern::new(
+-            raster.as_ref(),
++            raster.as_ref().as_ref(),
+             tiny_skia::SpreadMode::Pad,
+             quality,
+             1.0,
+@@ -205,3 +124,6 @@
+         Some(())
+     }
+ }
++
++#[cfg(feature = "raster-images")]
++pub(crate) use raster_images::with_cache;
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -39,6 +39,9 @@
+     let max_bbox = max_filter_bbox(pixmap.width(), pixmap.height());
+ 
+     let ctx = render::Context { max_bbox };
++    #[cfg(feature = "raster-images")]
++    image::with_cache(|| render::render_nodes(tree.root(), &ctx, transform, pixmap));
++    #[cfg(not(feature = "raster-images"))]
+     render::render_nodes(tree.root(), &ctx, transform, pixmap);
+ }
+ 

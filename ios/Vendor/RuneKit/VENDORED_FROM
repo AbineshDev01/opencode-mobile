@@ -1,0 +1,6 @@
+Rune commit b4f1410a8
+Sources: crates/rune-mermaid/src, crates/rune-image/src/svg/{budget,css}.rs
+Staged read-only from this exact commit by scripts/build-rune-kit.sh.
+resvg 0.50.0 crate SHA-256: 77bb4b284cf8a5c8ae721594af53387fb755d2196fddb32b2acfb4fa9251fa0c
+resvg-png-cache.patch: PNG-only raster-images; per-render shared-Arc decode cache (16 entries).
+All masks, clips, filters and blend modes use upstream resvg compositing unchanged.

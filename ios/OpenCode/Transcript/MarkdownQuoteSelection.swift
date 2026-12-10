@@ -49,7 +49,7 @@ struct QuoteSelectionBlockSource {
     case let .code(code):
       guard Self.hasNonWhitespace(code.source) else { return nil }
       self.kind = kind
-    case .divider, .pullRequest, .files, .image, .table, .math, .mermaid:
+    case .divider, .pullRequest, .files, .image, .table, .math, .mermaid, .streamingMermaid:
       return nil
     }
   }
@@ -78,7 +78,7 @@ struct QuoteSelectionBlockSource {
     case let .code(code):
       guard MarkdownQuote.blockquote(from: code.source) != nil else { return nil }
       return MarkdownQuote.fencedCode(code.source, language: code.language)
-    case .divider, .pullRequest, .files, .image, .table, .math, .mermaid:
+    case .divider, .pullRequest, .files, .image, .table, .math, .mermaid, .streamingMermaid:
       return nil
     }
   }

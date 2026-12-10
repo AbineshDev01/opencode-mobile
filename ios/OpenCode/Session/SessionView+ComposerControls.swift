@@ -99,11 +99,11 @@ extension SessionView {
   /// dictating, + comes back as the recording's ×, as in the composer.
   func answerLeadingControls(_ bar: RequestBar, recording: Bool, fading: Animation) -> some View {
     let xFade = recording
-      ? Motion.fadeStandard.easeOut(
+      ? Motion.swapInDuration.easeOut(
         delay: reducedMotion ? 0 : Motion.contentDelay.value,
         reduceMotion: reducedMotion
       )
-      : Motion.fadeFast.easeOut(reduceMotion: reducedMotion)
+      : Motion.swapOutDuration.easeOut(reduceMotion: reducedMotion)
     return ZStack {
       attachmentButton
         // Hidden until a recording starts: then it fades in as the ×. The
@@ -149,6 +149,8 @@ extension SessionView {
       switch bar {
       case let .decline(verb):
         Button {
+          (scrollEdgeBridge.sendTransition.input as? ImagePasteTextView)?
+            .finishInputSessionForProgrammaticSend(keepingFocus: false)
           messageFieldFocused = false
           store.send(.sendTapped, animation: requestMotion)
         } label: {
@@ -179,6 +181,8 @@ extension SessionView {
         // Settled on the server already: nothing more can send (× clears it).
         let settled = store.dockRequestID.flatMap { store.requestDock.requestFailures[$0] }?.isSettled == true
         Button {
+          (scrollEdgeBridge.sendTransition.input as? ImagePasteTextView)?
+            .finishInputSessionForProgrammaticSend(keepingFocus: !bar.isLast)
           if bar.isLast { messageFieldFocused = false }
           store.send(.sendTapped, animation: requestMotion)
         } label: {
@@ -292,6 +296,7 @@ extension SessionView {
   private func holdToDictateButton(@ViewBuilder label: () -> some View) -> some View {
     HoldToDictateButton(
       isEnabled: store.dictationHold?.isLocked != true,
+      onTouchDown: { DictationLatency.touchDown(uptime: $0) },
       onBegan: { beginDictationHold() },
       onDrag: { dictationDrag = $0 },
       onArmed: { store.send(.micPressArmed($0)) },
@@ -409,7 +414,7 @@ extension SessionView {
 
       Button {
         messageFieldFocused = true
-        store.send(.dictationSendTapped)
+        sendDictation(.steer)
       } label: {
         ComposerControlLabel(
           systemImage: "arrow.up",

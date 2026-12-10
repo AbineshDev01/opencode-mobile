@@ -158,7 +158,7 @@ extension SessionFeature.State {
         // searching for overlap and the final page reports a false conflict.
         || (earlierHistory != .exhausted && !isLoading
           && ((!hasRenderedFirstContentFrame
-            && (earlierHistory != .unknownEdge || items.isEmpty || (refresh == nil && items.count >= SessionFeature.initialFetchLimit)))
+            && (earlierHistory != .unknownEdge || items.isEmpty || (items.count >= SessionFeature.initialFetchLimit && refresh == nil)))
             || initialTranscriptIsFresh)
           && !(items.isEmpty && initialTranscriptIsFresh && earlierHistory == .unknownEdge))
     }
@@ -167,8 +167,8 @@ extension SessionFeature.State {
     var isTranscriptLoading: Bool {
       isLoading || isLoadingEarlier
         || (!initialTranscriptIsFresh
-          && (refresh != nil || initialTranscriptRequestIsExternal || (!isDraft && nextRefreshID == 0 && loadError == nil))
-          && items.isEmpty)
+          && items.isEmpty
+          && (refresh != nil || initialTranscriptRequestIsExternal || (!isDraft && nextRefreshID == 0 && loadError == nil)))
     }
 
     /// Whether the empty-session placeholder may be shown.

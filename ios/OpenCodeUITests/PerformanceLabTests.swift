@@ -383,7 +383,7 @@ final class PerformanceVoiceLabTests: SessionLabUITestCase {
   }
 
   func testIdleTranscript() async throws {
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "long")
     measureSteadyState()
   }
 
@@ -423,7 +423,7 @@ final class PerformanceVoiceLabTests: SessionLabUITestCase {
   }
 
   private func startCall() async throws {
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "long")
     startCallFromDrawer()
     XCTAssertTrue(callOrb.waitForExistence(timeout: 5))
     try await Task.sleep(for: .seconds(3))

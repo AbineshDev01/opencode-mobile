@@ -4,59 +4,56 @@ import ScrawlKit
 import Sharing
 import SwiftUI
 
-#if APP_STORE
-/// The App Store build has no recorder (docs/releasing.md#app-store-build):
-/// screens still name themselves, for the voice screenshot's summary only.
+/// Names screens on top (`VisibleScreen`, for voice screenshots; in non-App Store
+/// builds also recorded with fixed screen/context tags, never message text,
+/// session titles, addresses, credentials, or pairing codes).
 extension View {
   func screenName(_ name: String) -> some View {
     modifier(VisibleScreenTag(name: name))
   }
 
+#if APP_STORE
   func screenContext(_ key: String, _ value: String?) -> some View { self }
+#else
+  func screenContext(_ key: String, _ value: String?) -> some View {
+    modifier(ScrawlContextTag(key: key, value: value))
+  }
+
+  func scrawlAppContext() -> some View {
+    modifier(ScrawlAppContext())
+  }
+#endif
 }
 
 private struct VisibleScreenTag: ViewModifier {
   let name: String
+#if !APP_STORE
+  @Environment(\.isTuningPlayground) private var isTuningPlayground
+#endif
   @State private var token = UUID()
 
   func body(content: Content) -> some View {
-    content
+#if !APP_STORE
+    if isTuningPlayground {
+      content
+    } else {
+      track(content.scrawlScreen(name))
+    }
+#else
+    track(content)
+#endif
+  }
+
+  private func track(_ view: some View) -> some View {
+    view
       .onAppear { VisibleScreen.set(name, token: token, promote: true) }
       .onChange(of: name) { _, name in VisibleScreen.set(name, token: token, promote: false) }
       .onDisappear { VisibleScreen.set(nil, token: token, promote: false) }
   }
 }
-#else
-/// What Scrawl recordings say about where they were made: the screen on top
-/// (`.screenName`) and a few app values (`.scrawlAppContext`). ScrawlKit sends
-/// them only from a paired device. Never message text, session titles,
-/// addresses, credentials, or pairing codes: screens are fixed names, and
-/// sessions go by ID.
-extension View {
-  /// Names this screen in Scrawl recordings while it's visible; the most
-  /// recently shown one wins. Playgrounds name themselves, so the real
-  /// screens they host stay quiet.
-  func screenName(_ name: String) -> some View {
-    modifier(ScrawlScreenTag(name: name))
-  }
 
-  /// A context value for Scrawl recordings while this view is visible (nil
-  /// leaves it to enclosing views). Quiet inside playgrounds, like
-  /// `screenName`.
-  func screenContext(_ key: String, _ value: String?) -> some View {
-    modifier(ScrawlContextTag(key: key, value: value))
-  }
-
-  /// App-wide values: Developer Mode and the experiments turned on.
-  func scrawlAppContext() -> some View {
-    modifier(ScrawlAppContext())
-  }
-}
-
-#endif
-
-/// The screen `.screenName` names on top now, as Scrawl sees it, for the
-/// voice delegator's screenshots: the most recently shown one still visible.
+/// The screen `.screenName` names on top now, for the voice delegator's
+/// screenshots: the most recently shown one still visible.
 @MainActor
 enum VisibleScreen {
   private static var screens: [(token: UUID, name: String)] = []
@@ -79,23 +76,6 @@ enum VisibleScreen {
 }
 
 #if !APP_STORE
-private struct ScrawlScreenTag: ViewModifier {
-  let name: String
-  @Environment(\.isTuningPlayground) private var isTuningPlayground
-  @State private var token = UUID()
-
-  func body(content: Content) -> some View {
-    if isTuningPlayground {
-      content
-    } else {
-      content.scrawlScreen(name)
-        .onAppear { VisibleScreen.set(name, token: token, promote: true) }
-        .onChange(of: name) { _, name in VisibleScreen.set(name, token: token, promote: false) }
-        .onDisappear { VisibleScreen.set(nil, token: token, promote: false) }
-    }
-  }
-}
-
 private struct ScrawlContextTag: ViewModifier {
   let key: String
   let value: String?

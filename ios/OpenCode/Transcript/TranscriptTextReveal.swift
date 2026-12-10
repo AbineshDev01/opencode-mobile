@@ -127,6 +127,12 @@ final class TranscriptTextReveal {
     growingItem = nil
   }
 
+  func reset() {
+    records.removeAll()
+    growingItem = nil
+    grownArrivals = 0
+  }
+
   /// The reply stopped growing: its text lets go of the line hold, so it
   /// renders as settled text does.
   func settle(item itemID: String) {
@@ -234,7 +240,7 @@ final class TranscriptTextReveal {
     case .divider: return (8, 1)
     case .files: return (9, 1)
     case .math: return (10, 1)
-    case .mermaid: return (11, 1)
+    case .mermaid, .streamingMermaid: return (11, 1)
     }
   }
 }

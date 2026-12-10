@@ -12,31 +12,27 @@ enum PlusInteractionTrace {
 
   private static var interaction = ""
   private static let observers: Void = {
-    for command in ["open", "outside", "close", "selection", "cancel-selection", "add", "add-existing", "stop"] {
-      CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, name, _, _ in
-        guard let name else { return }
-        let command = (name.rawValue as String).components(separatedBy: ".").last ?? ""
-        Task { @MainActor in
-          if command == "stop" {
-            guard let capture = MotionXRay.shared.stop(emitToServer: false) else { return }
-            let folder = URL(fileURLWithPath: NSTemporaryDirectory())
-            let source = folder.appendingPathComponent("motion-xray-latest.jsonl")
-            let destination = folder.appendingPathComponent("motion-xray-plus-\(interaction).jsonl")
-            do {
-              if FileManager.default.fileExists(atPath: destination.path) {
-                try FileManager.default.removeItem(at: destination)
-              }
-              try FileManager.default.copyItem(at: source, to: destination)
-            } catch {
-              AppLog.app.error("Couldn’t save photo interaction trace: \((error as NSError).code)")
-            }
-            _ = capture
-          } else {
-            interaction = command
-            MotionXRay.shared.start(title: "Plus \(command)", action: command, showsSyncFlash: false)
+    let names = ["open", "outside", "close", "selection", "cancel-selection", "add", "add-existing", "stop"]
+      .map { "ai.opencode.lab.plus." + $0 }
+    LabDarwinNotifications.observe(names) { raw in
+      let command = raw.components(separatedBy: ".").last ?? ""
+      if command == "stop" {
+        guard MotionXRay.shared.stop(emitToServer: false) != nil else { return }
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        let source = folder.appendingPathComponent("motion-xray-latest.jsonl")
+        let destination = folder.appendingPathComponent("motion-xray-plus-\(interaction).jsonl")
+        do {
+          if FileManager.default.fileExists(atPath: destination.path) {
+            try FileManager.default.removeItem(at: destination)
           }
+          try FileManager.default.copyItem(at: source, to: destination)
+        } catch {
+          AppLog.app.error("Couldn’t save photo interaction trace: \((error as NSError).code)")
         }
-      }, "ai.opencode.lab.plus.\(command)" as CFString, nil, .deliverImmediately)
+      } else {
+        interaction = command
+        MotionXRay.shared.start(title: "Plus \(command)", action: command, showsSyncFlash: false)
+      }
     }
   }()
 }

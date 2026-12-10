@@ -18,7 +18,7 @@ final class DrawerTextSelectionLabTests: SessionLabUITestCase {
 
   func testDraggingASelectionHandleGrowsTheSelectionAndLeavesTheDrawerShut() async throws {
     try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "markdown",
       launchArguments: interfaceStyleArguments("dark") + ["-lab-drawer-keyboard-trace"]
     )
     // A paragraph of agent prose starting at the reading margin, so its start

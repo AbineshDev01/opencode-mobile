@@ -333,7 +333,7 @@ extension VoiceFeature {
             events = try await startOnServer(route: route, brokerServer: brokerServer, readiness: readiness, context: &context)
           } catch {
             guard route.provider == .openAI, broker.isAutomatic,
-              error.localizedDescription == ServerVoiceError.unsupportedServerNotice
+              VoiceCallUserMessage.isUnsupportedServerVoice(error)
             else { throw error }
             await send(.serverVoiceSupportUpdated(.unsupported))
             await moveOn(from: brokerServer)
@@ -365,7 +365,10 @@ extension VoiceFeature {
         await voiceAudio.discardPrepared(preparedAudio)
         // Cancelled by a hang-up, which ends it, or by a newer start whose tap must stay.
         if !Task.isCancelled { await haptics.cancelPendingVoiceStart() }
-        await send(.callEnded(errorMessage: error.localizedDescription))
+        if !(error is CancellationError) {
+          AppLog.voice.error("Voice call start failed: \(VoiceCallUserMessage.diagnosticSummary(for: error))")
+        }
+        await send(.callEnded(errorMessage: VoiceCallUserMessage.message(for: error, didConnect: false)))
         return
       }
       // Adopted by the call; anything left wasn't (a scripted call).
@@ -378,7 +381,10 @@ extension VoiceFeature {
       } catch RealtimeClientError.dropped {
         await send(.callDropped)
       } catch {
-        await send(.callEnded(errorMessage: error.localizedDescription))
+        if !(error is CancellationError) {
+          AppLog.voice.error("Voice call ended with error: \(VoiceCallUserMessage.diagnosticSummary(for: error))")
+        }
+        await send(.callEnded(errorMessage: VoiceCallUserMessage.message(for: error, didConnect: true)))
       }
     }
     .cancellable(id: CancelID.call, cancelInFlight: true)
@@ -401,8 +407,8 @@ extension VoiceFeature {
   ) -> Bool {
     if error is CancellationError { return false }
     if (error as NSError).domain == NSURLErrorDomain { return false }
-    let message = error.localizedDescription
-    if message == ServerVoiceError.unsupportedServerNotice { return false }
+    if VoiceCallUserMessage.isUnsupportedServerVoice(error) { return false }
+    guard let message = VoiceCallUserMessage.serviceReason(for: error) else { return false }
     if message.localizedCaseInsensitiveContains("delegation") {
       return true
     }

@@ -531,6 +531,41 @@ struct ShareCompositionTests {
     #expect(ShareComposition.notificationBody(text: "", images: 3, files: 2) == "3 images · 2 files")
   }
 
+  @Test func sharedURLDeduplicationDropsSafariTrackingDuplicates() {
+    let clean = "https://www.google.com/search?q=swift+concurrency&client=safari"
+    let tracked = "https://www.google.com/search?q=swift+concurrency&client=safari&utm_campaign=safari_share_1"
+    let reorderedTracked = "https://WWW.Google.com:443/search/?utm_campaign=safari_share_1&client=safari&q=swift+concurrency&utm_source=safari"
+
+    // Tracked first, clean second: collapses to the cleaner URL.
+    var trackedFirst: [String] = []
+    ShareComposition.appendSharedText(tracked, to: &trackedFirst)
+    ShareComposition.appendSharedText(clean, to: &trackedFirst)
+    #expect(trackedFirst == [clean])
+
+    // Clean first, tracked second: keeps the clean URL.
+    var cleanFirst: [String] = []
+    ShareComposition.appendSharedText(clean, to: &cleanFirst)
+    ShareComposition.appendSharedText(tracked, to: &cleanFirst)
+    #expect(cleanFirst == [clean])
+
+    // Case, default port, trailing slash, query order, and extra tracking params also collapse.
+    #expect(ShareComposition.text(message: "Check this", shared: [reorderedTracked, tracked]) == "Check this\n\n\(tracked)")
+    #expect(ShareComposition.text(message: "", shared: [reorderedTracked, clean]) == clean)
+
+    // Single tracked URL is kept as shared (never silently rewritten when unique).
+    #expect(ShareComposition.text(message: "", shared: [tracked]) == tracked)
+
+    // Distinct queries, distinct fragments, and distinct plain text all stay.
+    let otherSearch = "https://www.google.com/search?q=rust+async&client=safari&utm_campaign=safari_share_1"
+    let fragA = "https://example.com/docs#intro"
+    let fragB = "https://example.com/docs#api"
+    var distinct: [String] = []
+    for item in [clean, otherSearch, fragA, fragB, "plain note", "  plain note  ", ""] {
+      ShareComposition.appendSharedText(item, to: &distinct)
+    }
+    #expect(distinct == [clean, otherSearch, fragA, fragB, "plain note"])
+  }
+
   @Test func conversationsAndNotificationsNameServerAndSession() {
     let id = ShareConversation.identifier(serverKey: key, sessionID: "ses_1")
     #expect(ShareConversation.parse(id)?.serverKey == key)
@@ -748,6 +783,8 @@ struct ShareSendMotionTests {
     #expect(Roles.microIn == spring(Motion.microInSpring))
     #expect(Roles.microOut == spring(Motion.microOutSpring))
     #expect(Roles.layout == spring(Motion.layoutSpring))
+    #expect(Roles.collapse == spring(Motion.collapseSpring))
+    #expect(Roles.contentDelay == Motion.contentDelay.defaultValue)
     #expect(Roles.swapInDuration == Motion.swapInDuration.defaultValue)
     #expect(Roles.swapOutDuration == Motion.swapOutDuration.defaultValue)
     #expect(Roles.swapScale == Motion.swapScale.defaultValue)

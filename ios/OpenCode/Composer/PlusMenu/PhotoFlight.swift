@@ -162,7 +162,7 @@ final class PhotoFlights {
   private func releaseHeldRow() {
     revealLink?.invalidate()
     revealLink = nil
-    holdsReservedRow = false
+    if holdsReservedRow { holdsReservedRow = false }
   }
 
   /// Releases a single reserved attachment slot (for example, when one source
@@ -227,17 +227,26 @@ final class PhotoFlights {
 
   /// Sends `picks` into the composer, in order, from their tiles. Picks
   /// without a tile on screen just arrive with the composer's own motion.
-  func launch(_ picks: [(photo: String, attachment: UUID)], batch batchID: UUID = UUID(), restingComposer: CGRect? = nil) {
+  func launch(
+    _ picks: [(photo: String, attachment: UUID)],
+    batch batchID: UUID = UUID(),
+    restingComposer: CGRect? = nil,
+    fallbackWindow: UIWindow? = nil
+  ) {
     // Nowhere to draw them: they arrive with the composer's own motion.
-    guard let window = anchor?.window, window.windowScene != nil else {
+    // A `.fullScreenCover` detaches the presenting view while opaque, so callers
+    // may pass the active window when `anchor?.window` is temporarily nil.
+    let host = (anchor?.window?.windowScene != nil ? anchor?.window : nil)
+      ?? (fallbackWindow?.windowScene != nil ? fallbackWindow : nil)
+    guard let host else {
       for pick in picks where sources[pick.photo]?.isEphemeral == true {
         sources.removeValue(forKey: pick.photo)
       }
       return
     }
-    prepare(picks, batch: batchID, in: window.convert(window.bounds, to: nil), restingComposer: restingComposer)
+    prepare(picks, batch: batchID, in: host.convert(host.bounds, to: nil), restingComposer: restingComposer)
     guard !flights.isEmpty else { return }
-    showCanvas()
+    showCanvas(in: host.windowScene)
     canvas?.sync(flights)
     wake()
   }
@@ -284,7 +293,7 @@ final class PhotoFlights {
   /// Gone with the screen (a session switch): each softens away where it is.
   func cancelAll() {
     restingComposer = nil
-    reservedAttachments.removeAll()
+    if !reservedAttachments.isEmpty { reservedAttachments.removeAll() }
     reservationBatches.removeAll()
     releaseHeldRow()
     sources = sources.filter { !$0.value.isEphemeral }
@@ -367,8 +376,8 @@ final class PhotoFlights {
     #endif
   }
 
-  private func showCanvas() {
-    if window == nil, let scene = anchor?.window?.windowScene {
+  private func showCanvas(in scene: UIWindowScene? = nil) {
+    if window == nil, let scene = scene ?? anchor?.window?.windowScene {
       let window = UIWindow(windowScene: scene)
       // Above the keyboard's window (no root view controller: it never
       // takes the status bar, focus or touches).

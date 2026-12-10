@@ -41,7 +41,7 @@ final class PlusPhotoLibrary {
   @ObservationIgnored nonisolated(unsafe) private var watch: Task<Void, Never>?
   @ObservationIgnored nonisolated(unsafe) private var warmupTask: Task<Void, Never>?
   @ObservationIgnored nonisolated(unsafe) private var primeTask: Task<Void, Never>?
-  @ObservationIgnored nonisolated(unsafe) private var memoryObserver: NSObjectProtocol?
+  @ObservationIgnored private let memoryWarning = MemoryWarningObserver()
   @ObservationIgnored private var generation: UInt64 = 0
   @ObservationIgnored private var contentGeneration: UInt64 = 0
   @ObservationIgnored private var reloadGeneration: UInt64 = 0
@@ -59,21 +59,12 @@ final class PlusPhotoLibrary {
     watch?.cancel()
     warmupTask?.cancel()
     primeTask?.cancel()
-    if let memoryObserver {
-      NotificationCenter.default.removeObserver(memoryObserver)
-    }
+    memoryWarning.stop()
   }
 
   private func installMemoryObserverIfNeeded() {
-    guard memoryObserver == nil else { return }
-    memoryObserver = NotificationCenter.default.addObserver(
-      forName: UIApplication.didReceiveMemoryWarningNotification,
-      object: nil,
-      queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated {
-        self?.purgeCache()
-      }
+    memoryWarning.startIfNeeded(queue: .main) { [weak self] in
+      MainActor.assumeIsolated { self?.purgeCache() }
     }
   }
 
@@ -120,10 +111,7 @@ final class PlusPhotoLibrary {
     primeTask = nil
     watch?.cancel()
     watch = nil
-    if let memoryObserver {
-      NotificationCenter.default.removeObserver(memoryObserver)
-      self.memoryObserver = nil
-    }
+    memoryWarning.stop()
     purgeCache()
   }
 

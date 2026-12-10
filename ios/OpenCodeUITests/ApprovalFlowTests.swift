@@ -16,8 +16,21 @@ final class ApprovalFlowTests: FixtureUITestCase {
 
   private let dictatedAnswer = "Draft it and I’ll post it after lunch"
 
+  private func startApproval(
+    mode: String,
+    expectsReview: Bool = true,
+    launchArguments: [String] = []
+  ) async throws {
+    try await start(
+      mode: mode,
+      expectsReview: expectsReview,
+      sessionTitle: "Approval playground",
+      launchArguments: launchArguments
+    )
+  }
+
   func testQuestionThenPermissionDockForTheSubagentWithExactPayloads() async throws {
-    try await start(mode: "normal")
+    try await startApproval(mode: "normal")
     capture("01-question-dock")
     // A subagent's request names it.
     XCTAssertTrue(text(containing: "UI checks").waitForExistence(timeout: 5))
@@ -54,7 +67,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   }
 
   func testDockKeepsTheSelectedAnswerAcrossPages() async throws {
-    try await start(mode: "question")
+    try await startApproval(mode: "question")
     tap(button("Use native controls"))
     XCTAssertTrue(app.staticTexts["What should we verify?"].waitForExistence(timeout: 5))
     tap(button("request-back"))
@@ -69,7 +82,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   }
 
   func testQueueCanReviewPermissionBeforeQuestion() async throws {
-    try await start(mode: "normal")
+    try await startApproval(mode: "normal")
     tap(button("request-queue"))
     tap(app.buttons["Shell"])
     XCTAssertTrue(button("request-allow-once").waitForExistence(timeout: 5))
@@ -86,7 +99,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   /// once reported a frame spanning both (OC-465).
   func testRequestBarControlsKeepTheirAccessibilityFramesBesideTheMic() async throws {
     for (mode, trailing) in [("permission-no-save", ["request-deny"]), ("normal", ["request-next", "request-send"])] {
-      try await start(mode: mode)
+      try await startApproval(mode: mode)
       let control = app.buttons.matching(NSPredicate(format: "identifier IN %@", trailing)).firstMatch
       let mic = app.buttons["Dictate message"]
       XCTAssertTrue(control.waitForExistence(timeout: 8), "\(mode): \(trailing) exists")
@@ -99,7 +112,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   }
 
   func testPermissionWithoutSavePatternsCannotBeAlwaysAllowed() async throws {
-    try await start(mode: "permission-no-save")
+    try await startApproval(mode: "permission-no-save")
     XCTAssertTrue(button("request-deny").waitForExistence(timeout: 5))
     XCTAssertFalse(button("request-always").exists)
     capture("08-permission-without-save-patterns")
@@ -107,68 +120,19 @@ final class ApprovalFlowTests: FixtureUITestCase {
     assertPermission(try await waitForPosts(1).posts[0], reply: "reject")
   }
 
-  func testAlwaysAllowShowsItsScopeThenSends() async throws {
-    try await start(mode: "permission")
+  func testAlwaysAllowSendsImmediatelyAndExposesScopeValue() async throws {
+    try await startApproval(mode: "permission")
     capture("09-always-allow")
-    // The scope is the button's value; a tap shows it, and the popover's
-    // Always Allow gives it.
-    XCTAssertEqual(button("request-always").value as? String, "xcodebuild test *, /fixture/approval-playground/OpenCode/Features/Approvals/*")
-    tap(button("request-always"))
-    let confirm = button("request-always-confirm")
-    XCTAssertTrue(confirm.waitForExistence(timeout: 3))
-    XCTAssertTrue(app.staticTexts["/fixture/approval-playground/OpenCode/Features/Approvals/*"].exists)
-    let unsent = try await fixtureState().posts
-    XCTAssertTrue(unsent.isEmpty, "Nothing is sent before the confirm")
-    tap(confirm)
+    // The scope stays on the button's accessibility value; one tap sends directly.
+    let always = button("request-always")
+    XCTAssertEqual(always.value as? String, "xcodebuild test *, /fixture/approval-playground/OpenCode/Features/Approvals/*")
+    tap(always)
+    XCTAssertFalse(button("request-always-confirm").exists)
     assertPermission(try await waitForPosts(1).posts[0], reply: "always")
   }
-
-  /// A long scope reads in full before it's given: every pattern whole,
-  /// the list scrolling above a confirm that stays in reach.
-  func testLongScopeReadsInFullBeforeAlwaysAllow() async throws {
-    try await start(mode: "permission-long-scope", launchArguments: interfaceStyleArguments("dark"))
-    tap(button("request-always"))
-    let confirm = button("request-always-confirm")
-    XCTAssertTrue(confirm.waitForExistence(timeout: 3))
-    try await beat(0.8)
-    capture("long-scope-popover")
-    let list = app.scrollViews["request-scope-list"]
-    XCTAssertTrue(list.exists)
-    for pattern in Self.longScope {
-      XCTAssertTrue(list.staticTexts[pattern].exists, "Shown whole: \(pattern)")
-    }
-    // The longest wraps rather than truncating: taller than one line.
-    let longest = list.staticTexts[Self.longScope[0]]
-    XCTAssertGreaterThan(longest.frame.height, 30)
-    XCTAssertTrue(confirm.isHittable, "Confirm in reach above the scrolled list")
-    // The last pattern scrolls into view with confirm still in reach (a
-    // popover's scroll view won't take `swipeUp`, so drag it).
-    let last = list.staticTexts[Self.longScope.last!]
-    XCTAssertGreaterThan(last.frame.maxY, list.frame.maxY, "The list scrolls")
-    let origin = app.coordinate(withNormalizedOffset: .zero)
-    let from = origin.withOffset(CGVector(dx: list.frame.midX, dy: list.frame.maxY - 16))
-    from.press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: list.frame.midX, dy: list.frame.minY + 8)), withVelocity: .fast, thenHoldForDuration: 0.2)
-    try await waitUntil(timeout: 3) { last.frame.maxY <= list.frame.maxY + 1 }
-    XCTAssertTrue(confirm.isHittable)
-    XCTAssertLessThanOrEqual(confirm.frame.maxY, app.frame.maxY)
-    tap(confirm)
-    assertPermission(try await waitForPosts(1).posts[0], reply: "always")
-  }
-
-  /// `LONG_SCOPE` in scripts/approval-fixture.py.
-  private static let longScope = [
-    "xcodebuild test -project OpenCode.xcodeproj -scheme OpenCode -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' *",
-    "/fixture/approval-playground/OpenCode/Features/Approvals/Generated/Fixtures/Snapshots/VeryLongDirectoryNameThatKeepsGoing/*",
-    "git status *",
-    "git diff *",
-    "swift build *",
-    "bun scripts/board.ts *",
-    "/fixture/approval-playground/scripts/*",
-    "/fixture/approval-playground/TestPlans/*",
-  ]
 
   func testEmptyPermissionResourcesStillHaveSafeActions() async throws {
-    try await start(mode: "permission-empty")
+    try await startApproval(mode: "permission-empty")
     XCTAssertTrue(button("request-deny").waitForExistence(timeout: 5))
     XCTAssertFalse(button("request-always").exists)
     capture("10-empty-permission-resources")
@@ -179,7 +143,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   /// The fixture refuses the first reply with a 500, which the app doesn't
   /// repeat on its own (it would quietly send again after a 503).
   func testRefusedSubmitPreservesAnswerUntilRetry() async throws {
-    try await start(mode: "submit-failure")
+    try await startApproval(mode: "submit-failure")
     try answerQuestion("Keep this answer after a failed send")
     tap(button("request-send"))
     let failed = try await waitForPosts(1)
@@ -209,7 +173,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   /// composer, a tap on the bar brings it back, and a refused send reads one
   /// quiet line with Send turned Retry.
   func testDockedQuestionFoldsToItsBarAndAFailedSendOffersRetry() async throws {
-    try await start(mode: "submit-failure", launchArguments: interfaceStyleArguments("dark"))
+    try await startApproval(mode: "submit-failure", launchArguments: interfaceStyleArguments("dark"))
     let choice = button("Use native controls")
     XCTAssertTrue(choice.waitForExistence(timeout: 5))
     try await waitUntilStill([requestDock])
@@ -241,7 +205,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   }
 
   func testRemovedPromptCannotSubmitStaleAnswer() async throws {
-    try await start(mode: "question")
+    try await startApproval(mode: "question")
     try answerQuestion("Do not send after this request expires")
     // Simulates another client settling this server-owned request. No UI or
     // application state is touched; the app sees its ordinary REST/SSE update.
@@ -257,7 +221,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   func testInitialFetchFailureShowsRetryAndRecoversOnRefresh() async throws {
     // The fixture's reads fail with a 500, which the app doesn't repeat on
     // its own, so the error settles after the dock's single quiet retry.
-    try await start(mode: "initial-fetch-failure", expectsReview: false)
+    try await startApproval(mode: "initial-fetch-failure", expectsReview: false)
     let error = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "HTTP 500")).firstMatch
     XCTAssertTrue(error.waitForExistence(timeout: 8))
     capture("14-initial-fetch-failure")
@@ -277,7 +241,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   }
 
   func testNoOptionsAllowsFreeResponse() async throws {
-    try await start(mode: "empty-options")
+    try await startApproval(mode: "empty-options")
     XCTAssertTrue(app.staticTexts["What should we verify?"].exists)
     XCTAssertFalse(button("request-send").isEnabled, "Send waits for an answer")
     capture("16-free-response-empty")
@@ -291,7 +255,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   }
 
   func testManyOptionsScrollAndKeepMultipleSelections() async throws {
-    try await start(mode: "many-options")
+    try await startApproval(mode: "many-options")
     tap(button("Check 01"))
     try await waitUntil { self.button("Check 01").isSelected }
     capture("18-many-options-first-selection")
@@ -305,7 +269,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   func testEmptyQuestionCanBeDismissedWithoutInventingAnswers() async throws {
     // Deliberately malformed server data: Core normally requires a nonempty
     // fields array. Keep an escape hatch instead of a blank blocking dock.
-    try await start(mode: "empty-question")
+    try await startApproval(mode: "empty-question")
     capture("20-empty-question")
     decline("dismiss")
     assertFormCancellation(try await waitForPosts(1).posts[0])
@@ -314,7 +278,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   // MARK: Reasons
 
   func testDenyingWithAReasonTellsTheAgentWhatToDoInstead() async throws {
-    try await start(mode: "lab-shell", sessionTitle: "Approval playground")
+    try await startApproval(mode: "lab-shell")
     XCTAssertTrue(text(containing: "rm -rf .lab-output").waitForExistence(timeout: 5))
     // The panel names the action with the tool's own description.
     XCTAssertTrue(text(containing: "Clear the old lab output").exists)
@@ -338,7 +302,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   }
 
   func testDismissingWithAReasonSendsItWithTheCancellation() async throws {
-    try await start(mode: "dinner")
+    try await startApproval(mode: "dinner")
     decline("dismiss", reason: "Draft it, I’ll send it myself")
     let post = try await waitForPosts(1).posts[0]
     XCTAssertEqual(post.method, "DELETE")
@@ -358,7 +322,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
     let appearances = ProcessInfo.processInfo.environment["OPENCODE_DOCK_APPEARANCES"].map { $0.split(separator: ",").map(String.init) } ?? ["light", "dark"]
     for appearance in appearances {
       for mode in ["dinner", "dinner-multi", "dinner-text", "dinner-three", "lab-shell", "lab-edit"] {
-        try await start(mode: mode, launchArguments: interfaceStyleArguments(appearance))
+        try await startApproval(mode: mode, launchArguments: interfaceStyleArguments(appearance))
         capture("dock-\(mode)-\(appearance)")
         switch mode {
         case "dinner":
@@ -406,7 +370,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   }
 
   func testTheDockAnswersInReduceMotionAndLargeText() async throws {
-    try await start(mode: "dinner-three", launchArguments: ["-lab-reduce-motion", "YES", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+    try await startApproval(mode: "dinner-three", launchArguments: ["-lab-reduce-motion", "YES", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
     capture("dock-accessibility-large-text")
     tap(button("Bring Slack forward"))
     XCTAssertTrue(app.staticTexts["Which notes should go with the ETA?"].waitForExistence(timeout: 5))
@@ -423,7 +387,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
 
   /// A long question scrolls on its own; the choices under it stay in reach.
   func testLongQuestionScrollsWhileChoicesStay() async throws {
-    try await start(mode: "dinner-long")
+    try await startApproval(mode: "dinner-long")
     let question = app.scrollViews["request-question"]
     XCTAssertTrue(question.waitForExistence(timeout: 5))
     let choices = ["Last writer wins", "Per-field merge", "Full CRDT"].map { button($0) }
@@ -445,7 +409,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   /// Typing in the composer's row answers the question; the request leaves
   /// a one-line settled row.
   func testTypingInTheComposerAnswersAndLeavesASettledRow() async throws {
-    try await start(mode: "dinner")
+    try await startApproval(mode: "dinner")
     let field = answerField(named: "Your answer")
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     // A short question isn't scrolled or capped: its first line sits at the
@@ -475,7 +439,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   /// Dictating in the composer's row answers with the composer's own
   /// dictation: the scope bar, the words, and its Send.
   func testDictatingInTheComposerAnswers() async throws {
-    try await start(mode: "dinner")
+    try await startApproval(mode: "dinner")
     let mic = app.buttons["Dictate message"]
     XCTAssertTrue(mic.waitForExistence(timeout: 5))
     mic.tapDrawn()
@@ -494,7 +458,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
 
   /// × dismisses at once, with nothing asked.
   func testCloseDismissesAtOnce() async throws {
-    try await start(mode: "dinner")
+    try await startApproval(mode: "dinner")
     tap(button("request-dismiss"))
     let post = try await waitForPosts(1).posts[0]
     XCTAssertEqual(post.method, "DELETE")
@@ -509,7 +473,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   /// Several questions page inside the same surface, each keeping its
   /// own words in the composer's row.
   func testQuestionsPageInsideTheSurface() async throws {
-    try await start(mode: "dinner-three")
+    try await startApproval(mode: "dinner-three")
     XCTAssertTrue(text(containing: "1 of 3").exists)
     tap(button("Bring Slack forward"))
     XCTAssertTrue(app.staticTexts["Which notes should go with the ETA?"].waitForExistence(timeout: 5))
@@ -536,7 +500,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   /// (the full shape cross-fades in over the bar's), not bare over the
   /// transcript.
   func testReduceMotionPanelHasItsGlass() async throws {
-    try await start(mode: "dinner", launchArguments: ["-lab-reduce-motion", "YES"] + interfaceStyleArguments("dark"))
+    try await startApproval(mode: "dinner", launchArguments: ["-lab-reduce-motion", "YES"] + interfaceStyleArguments("dark"))
     XCTAssertTrue(button("Bring Slack forward").waitForExistence(timeout: 5))
     try await Task.sleep(for: .milliseconds(900))
     let panel = requestDock.frame
@@ -584,7 +548,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
   /// denied with a reason, and a form of two questions.
   func testRequestDockComparison() async throws {
     // 1. A single choice, answered by tapping.
-    try await start(mode: "dinner")
+    try await startApproval(mode: "dinner")
     try await Task.sleep(for: .milliseconds(800))
     try await markSyncPoint()
     tap(button("Bring Slack forward"))
@@ -595,7 +559,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
     try await Task.sleep(for: .milliseconds(1_500))
 
     // 2. Your own answer.
-    try await start(mode: "dinner")
+    try await startApproval(mode: "dinner")
     try await Task.sleep(for: .milliseconds(800))
     let other = button("request-other")
     if other.exists {
@@ -618,7 +582,7 @@ final class ApprovalFlowTests: FixtureUITestCase {
     try await Task.sleep(for: .milliseconds(1_500))
 
     // 3. A permission, denied with a reason.
-    try await start(mode: "lab-shell")
+    try await startApproval(mode: "lab-shell")
     try await Task.sleep(for: .milliseconds(800))
     let reasonText = "Write the new run to .lab-output/run-2"
     try await markSyncPoint()

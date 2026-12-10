@@ -426,7 +426,7 @@ extension MotionXRay {
     for f in frames {
       for c in f.layers where !c.isGlass && c.effectiveOpacity >= 0.12 {
         guard let pid = c.parentID,
-              pid.hasSuffix("-glass") || pid == "S:plus-menu-surface" else { continue }
+              pid.hasSuffix("-glass") else { continue }
         let parent = f.layers.first { $0.id == pid && $0.isGlass }
         let fallbackLoc = c.sourceLocation ?? parent?.sourceLocation ?? "OpenCode/Composer/ModelPicker/OnePickerSurface.swift:116"
         if parent == nil || (parent?.effectiveOpacity ?? 0) < 0.12 {

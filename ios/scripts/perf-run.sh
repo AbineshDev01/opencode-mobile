@@ -12,7 +12,7 @@
 #   scripts/perf-run.sh --parse            # also the streaming Markdown parse cost (MarkdownStreamCostTests, a Debug unit-test build)
 #   scripts/perf-run.sh --only smooth --smooth-test testReconnectMidHistory --no-record   # one scenario (or a,b,c), while iterating
 #   scripts/perf-run.sh --no-record        # don't append to the history
-#   scripts/perf-run.sh --worker ios-devbox  # another worker (default mini, or $PERF_WORKER); never pro
+#   scripts/perf-run.sh --worker mini        # pinned worker (default mini, or $PERF_WORKER); never pro
 #   scripts/perf-run.sh --only cache       # targeted Debug launch/cache/scope guards (no baseline history)
 #   scripts/perf-run.sh compare [RUN.json] # the table again, for the last (or a given) run
 #
@@ -52,8 +52,8 @@ done
 [[ -z $only || $only == baseline || $only == lab || $only == smooth || $only == fault || $only == cache || $only == parse ]] || usage
 if [[ $only == cache ]]; then
   if [[ -z ${SIM_UDID:-} ]]; then
-    [[ $worker_pin == mini || $worker_pin == ios-devbox ]] || { print -u2 "perf-run: cache measurements require mini or ios-devbox"; exit 64; }
-    exec hivemind run --worker $worker_pin --wait 1800 --fetch .lab-output/perf-cache -- scripts/perf-cache-tests.sh
+    [[ $worker_pin == mini ]] || { print -u2 "perf-run: cache measurements require mini (ios-devbox retired)"; exit 64; }
+    exec hivemind run --kind xcode-test --worker $worker_pin --pin-reason "single-worker perf baseline partition" --wait 1800 --fetch .lab-output/perf-cache -- scripts/perf-cache-tests.sh
   fi
   exec scripts/perf-cache-tests.sh
 fi
@@ -84,7 +84,8 @@ if [[ -z ${SIM_UDID:-} && $inner == 0 ]]; then
   (( smooth )) && args+=(--smooth --smooth-iterations $smooth_iterations)
   (( parse )) && args+=(--parse)
   [[ -n $smooth_test ]] && args+=(--smooth-test $smooth_test)
-  MAC_REMOTE_SHARD_UITESTS=0 hivemind run --transparent --worker $worker_pin --wait 7200 \
+  MAC_REMOTE_SHARD_UITESTS=0 hivemind run --kind xcode-test --transparent --worker $worker_pin \
+    --pin-reason "single-worker perf baseline partition" --wait 7200 \
     --fetch $out_rel -- scripts/perf-run.sh $args
   rc=$?
   record_run || exit $(( rc ? rc : 1 ))

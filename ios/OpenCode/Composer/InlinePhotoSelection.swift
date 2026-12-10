@@ -75,6 +75,14 @@ final class InlinePhotoSelection {
     items.removeAll { ids[$0].map(failed.contains) == true }
   }
 
+  func reset() {
+    if !items.isEmpty { items = [] }
+    ids.removeAll()
+    reconciled.removeAll()
+    landed.removeAll()
+    unlandedRemovals.removeAll()
+  }
+
   private func pick(_ item: PhotosPickerItem) -> Pick? {
     ids[item].map { Pick(item: item, id: $0, isVideo: Self.isVideo(item)) }
   }

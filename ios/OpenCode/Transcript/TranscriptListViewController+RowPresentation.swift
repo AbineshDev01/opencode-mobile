@@ -24,9 +24,9 @@ extension TranscriptListViewController {
     }
     let frame = cell.convert(cell.contentView.frame, to: collectionView)
     let viewportOffset = CGPoint(x: frame.minX - collectionView.bounds.minX, y: frame.minY - collectionView.bounds.minY)
-    if wasLoading, let emptyLoadingSince {
+    if wasLoading, let start = visit.emptyLoadingSince {
       let now = AnimationTimeScale.shared.referenceNow()
-      guard let hold = MarkLoadingTiming(start: emptyLoadingSince).handoffDelay(at: now) else {
+      guard let hold = MarkLoadingTiming(start: start).handoffDelay(at: now) else {
         MarkHandoffTrace.record("nocap:early", in: view.window)
         return nil
       }
@@ -36,7 +36,7 @@ extension TranscriptListViewController {
         TranscriptEmptyView(
           isLoading: true,
           showsEmptyState: false,
-          loadingSince: emptyLoadingSince
+          loadingSince: start
         )
       })
       host.safeAreaRegions = []
@@ -146,12 +146,12 @@ extension TranscriptListViewController {
 
   func beginEntrances(of items: [ItemID], style: RowEntrance.Style = .arrival) {
     let now = CACurrentMediaTime()
-    pendingEntrances = pendingEntrances.filter { now - $0.value.time < RowEntrance.window }
+    visit.pendingEntrances = visit.pendingEntrances.filter { now - $0.value.time < RowEntrance.window }
     for item in items {
       if let cell = visibleCell(for: item) {
         RowEntrance.add(to: cell, style: style)
       } else {
-        pendingEntrances[item] = (now, style)
+        visit.pendingEntrances[item] = (now, style)
       }
     }
   }
@@ -160,11 +160,13 @@ extension TranscriptListViewController {
   var isShowingEmptyRow: Bool {
     isViewLoaded && dataSource != nil
       && collectionView.bounds.width > 0 && collectionView.bounds.height > 0
-      && dataSource.snapshot().itemIdentifiers == [.empty]
+      && dataSource.numberOfSections(in: collectionView) == 1
+      && dataSource.collectionView(collectionView, numberOfItemsInSection: 0) == 1
+      && dataSource.itemIdentifier(for: IndexPath(item: 0, section: 0)) == .empty
   }
 
   func fittedEmptyHeight(measured: CGFloat, forObstruction obstruction: CGFloat? = nil) -> CGFloat {
-    if measured > 0 { settledHeights[.empty] = measured }
+    if measured > 0 { visit.settledHeights[.empty] = measured }
     guard isViewLoaded, collectionView.bounds.height > 0 else { return measured }
     let effectiveObstruction = obstruction
       ?? (keyboardMove?.landsOnArrival == true ? keyboardMove?.writes ?? bottomObstruction : bottomObstruction)
@@ -180,7 +182,7 @@ extension TranscriptListViewController {
 
   func syncEmptyCellHeightIfNeeded() {
     guard !isSyncingEmptyHeight, isShowingEmptyRow else { return }
-    let targetHeight = fittedEmptyHeight(measured: settledHeights[.empty] ?? 0)
+    let targetHeight = fittedEmptyHeight(measured: visit.settledHeights[.empty] ?? 0)
     let currentHeight = layoutFrame(for: .empty)?.height ?? 0
     guard abs(targetHeight - currentHeight) > 0.5 else { return }
     isSyncingEmptyHeight = true

@@ -21,6 +21,8 @@ nonisolated struct ShareInboxClient: Sendable {
   var donateSuggestion: @Sendable (_ serverID: String, _ sessionID: String, _ title: String) -> Void = { _, _, _ in }
   /// Takes deleted sessions out of the suggestions.
   var removeSuggestions: @Sendable (_ serverID: String, _ sessionIDs: [String]) -> Void = { _, _ in }
+  /// Mirrors the Share Sheet Dictation experiment into the App Group defaults.
+  var syncDictation: @Sendable (_ enabled: Bool) -> Void = { _ in }
 }
 
 nonisolated private let targetsQueue = DispatchQueue(label: "ai.opencode.share-targets", qos: .utility)
@@ -70,6 +72,14 @@ nonisolated extension ShareInboxClient: DependencyKey {
       removeSuggestions: { serverID, sessionIDs in
         Task.detached(priority: .utility) {
           await ShareSuggestion.remove(serverKey: ShareConversation.serverKey(for: serverID), sessionIDs: sessionIDs)
+        }
+      },
+      syncDictation: { enabled in
+        queue.async {
+          ShareDictationSettings.sync(enabled)
+#if DEBUG
+          ShareDictationSettings.syncLabScriptFromEnvironment()
+#endif
         }
       }
     )

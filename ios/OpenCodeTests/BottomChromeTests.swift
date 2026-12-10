@@ -48,7 +48,7 @@ struct BottomChromeRideTests {
     controller.applyBottomInset()
     controller.stopBottomSpring()
     controller.moveOffset(to: controller.contentOffsetBounds.upperBound)
-    controller.arrivalsGlideAfter = CACurrentMediaTime() + 10
+    controller.visit.arrivalsGlideAfter = CACurrentMediaTime() + 10
     controller.targetComposerHeight = 96
     // Drawn heights, the third after four dropped frames.
     for height: CGFloat in [141.2, 131.1, 113.2, 100, 96] {
@@ -56,7 +56,7 @@ struct BottomChromeRideTests {
       controller.updateComposerHeight(height)
       #expect(abs(list.contentOffset.y - controller.contentOffsetBounds.upperBound) < 0.5)
       #expect(list.contentOffset.y < before)
-      #expect(controller.bottomSpring == nil)
+      #expect(controller.visit.bottomSpring == nil)
     }
   }
 
@@ -77,7 +77,7 @@ struct BottomChromeRideTests {
     controller.updateComposerHeight(146)
     controller.applyBottomInset()
     controller.stopBottomSpring()
-    controller.arrivalsGlideAfter = 0
+    controller.visit.arrivalsGlideAfter = 0
     controller.moveOffset(to: controller.contentOffsetBounds.upperBound - 24)
     let frames = MotionFrameSampler(controller, list, clock: clock)
     controller.springToBottom(kind: .arrival)

@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Dependencies
 import Foundation
 import UIKit
@@ -413,10 +414,6 @@ nonisolated struct TuningRemoteClient: Sendable {
 }
 
 nonisolated extension TuningRemoteClient: DependencyKey {
-#if APP_STORE
-  // The App Store build never pairs with a Mac: no tuning socket.
-  static let liveValue = testValue
-#else
   static let liveValue = TuningRemoteClient(
     open: { url in
       // An address that can't be reached fails fast, so the next is tried.
@@ -473,7 +470,6 @@ nonisolated extension TuningRemoteClient: DependencyKey {
       await MainActor.run { UIPasteboard.general.string = text }
     }
   )
-#endif
 
   static let testValue = TuningRemoteClient(
     open: { _ in throw CancellationError() },
@@ -488,3 +484,4 @@ nonisolated extension DependencyValues {
     set { self[TuningRemoteClient.self] = newValue }
   }
 }
+#endif

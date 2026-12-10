@@ -145,7 +145,7 @@ extension SessionFeature.State {
       set { composerAttachments.isLocating = newValue }
     }
     /// Why the last Location couldn't be shared, until dismissed.
-    var locationError: String? {
+    var locationError: LocationClientError? {
       get { composerAttachments.locationError }
       set { composerAttachments.locationError = newValue }
     }
@@ -334,13 +334,13 @@ extension SessionFeature.State {
     var activeSubagents: [OpenCodeSession] {
       guard let selectedID = session?.id else { return [] }
       let parents = familyParents
-      let owners = jobs.values.map(\.ownerSessionID)
+      let busy = activeFamilySessionIDs.union(
+        SessionActivity.ancestors(of: Set(jobs.values.map(\.ownerSessionID)), parents: parents)
+      )
       return familySessions.filter { member in
-        guard member.id != selectedID,
-              SessionActivity.ancestors(of: [member.id], parents: parents).contains(selectedID)
-        else { return false }
-        return activeFamilySessionIDs.contains(member.id)
-          || owners.contains { SessionActivity.ancestors(of: [$0], parents: parents).contains(member.id) }
+        member.id != selectedID
+          && busy.contains(member.id)
+          && SessionActivity.ancestors(of: [member.id], parents: parents).contains(selectedID)
       }.sorted { $0.id < $1.id }
     }
 
@@ -378,7 +378,7 @@ extension SessionFeature.State {
     }
 
     var isBusy: Bool { isRunning || !activeSubagents.isEmpty }
-    var hasBackgroundWork: Bool { !activeSubagents.isEmpty || !backgroundShells.isEmpty || !backgroundScripts.isEmpty }
+    var hasBackgroundWork: Bool { !backgroundShells.isEmpty || !backgroundScripts.isEmpty || !activeSubagents.isEmpty }
 
     var transcriptSubagents: [String: TranscriptSubagent] {
       let selectedID = session?.id
@@ -523,15 +523,10 @@ extension SessionFeature.State {
       lastProjectedMessageID = nil
     }
 
-    /// A shell the current run is waiting on, as in the TUI's background hint.
+    /// A shell the current run is waiting on (moved automatically when steering).
     struct ForegroundWork: Equatable {
       var key: String
       var startedAt: Date?
-    }
-
-    var showsMoveToBackground: Bool {
-      guard offersManualMoveToBackground, let key = movableWorkKey, !movedWorkKeys.contains(key) else { return false }
-      return foregroundWork?.key == key
     }
 
     /// A send the server hasn't taken yet. It never blocks the next one: the
@@ -541,10 +536,10 @@ extension SessionFeature.State {
       isSubmittingPrompt || queuedInputs.contains { promptStates[$0.id]?.ownsRun == true }
     }
     /// A send from here that will still reach the agent without the reader
-    /// acting: admitted, or on its way and not held behind a failed send.
+    /// acting: admitted, or still on its way in the outbox.
     var hasMovingLocalPrompt: Bool {
-      queuedInputs.contains { promptStates[$0.id]?.ownsRun == true && promptStates[$0.id]?.admission == .admitted }
-        || (isSubmittingPrompt && failedSends.isEmpty)
+      isSubmittingPrompt
+        || queuedInputs.contains { promptStates[$0.id]?.ownsRun == true && promptStates[$0.id]?.admission == .admitted }
     }
 
     /// A send from here the agent takes without waiting for a run to end
@@ -553,9 +548,9 @@ extension SessionFeature.State {
     /// it's parked until the reader sends it.
     var hasSteerOnItsWay: Bool {
       queuedInputs.contains { $0.delivery == .steer && promptStates[$0.id]?.ownsRun == true && promptStates[$0.id]?.admission == .admitted }
-        || (failedSends.isEmpty && promptStates.contains { id, prompt in
+        || promptStates.contains { id, prompt in
           prompt.admission == .sent && (deliveryOverrides[id] ?? sentDeliveries[id]) != .queue
-        })
+        }
     }
 
     var supportsFileUploads: Bool { !uploadUnsupportedServerIDs.contains(server.persistenceID) }

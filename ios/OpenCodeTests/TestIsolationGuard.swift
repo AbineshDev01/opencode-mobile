@@ -199,8 +199,16 @@ nonisolated final class NetworkBlockURLProtocol: URLProtocol, @unchecked Sendabl
     let block: @convention(block) (AnyObject) -> URLSessionConfiguration = { receiver in
       let configuration = original(receiver, selector)
       var classes = configuration.protocolClasses ?? []
+      var changed = false
+      if !classes.contains(where: { $0 === WireURLProtocol.self }) {
+        classes.insert(WireURLProtocol.self, at: 0)
+        changed = true
+      }
       if !classes.contains(where: { $0 === NetworkBlockURLProtocol.self }) {
         classes.insert(NetworkBlockURLProtocol.self, at: 0)
+        changed = true
+      }
+      if changed {
         configuration.protocolClasses = classes
       }
       return configuration

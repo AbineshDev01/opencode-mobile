@@ -34,10 +34,14 @@ struct SessionView: View {
   @Environment(\.colorSchemeContrast) var colorSchemeContrast
   @Environment(\.dynamicTypeSize) var dynamicTypeSize
   @Environment(\.isTuningPlayground) var isTuningPlayground
+#if !APP_STORE
   @Environment(\.playgroundPhotoLibrary) var playgroundPhotoLibrary
+#endif
   /// The secondary mic, which moves between the composer's leading and trailing groups.
   @Namespace var composerMicNamespace
+#if !APP_STORE
   @Environment(\.composerPlaygroundBridge) var composerPlaygroundBridge
+#endif
   @Environment(\.raiseToEar) private var raiseToEar
   @Environment(\.floatingCallCenter) var floatingCallCenter
 #if DEBUG
@@ -264,16 +268,6 @@ struct SessionView: View {
   /// A pushed subagent's way back to its parent, where the drawer button is
   /// on the root session: the same glass circle.
 
-  /// The transcript's identity: the session on screen, as ever, except that
-  /// a draft's transcript carries on into the session it became. Drafts
-  /// (and that session) are told apart by their visit (`navigationID`),
-  /// so one draft's transcript never carries into the next.
-  var transcriptIdentity: TranscriptIdentity {
-    let continues = store.session != nil && store.session?.id == store.draftBecameSessionID
-    guard store.session == nil || continues else { return TranscriptIdentity(visit: 0, sessionID: store.session?.id) }
-    return TranscriptIdentity(visit: store.navigationID, sessionID: nil)
-  }
-
   private var sessionContent: some View {
     Group {
       if let message = store.errorMessage {
@@ -304,9 +298,9 @@ struct SessionView: View {
           top: resolvedHeader.transcriptTop,
           holdsWorking: listContext.connection != nil
         )
-          // A draft's transcript carries on into the session it became, so
-          // the first send's bubble and Working never remount mid-flight.
-          .id(transcriptIdentity)
+          // Keep the UIKit list controller mounted across session switches:
+          // `TranscriptListViewController.update` resets state in place when
+          // `transcriptIdentity` changes, reusing the collection view and cell pool.
           // Under the model list or its stack and menu the transcript is
           // behind glass. Its UIKit list would otherwise answer VoiceOver's
           // touches (and XCUITest's hit tests) through the SwiftUI over it.
@@ -644,14 +638,14 @@ struct SessionView: View {
       get: { store.locationError != nil },
       set: { if !$0 { store.send(.locationErrorDismissed) } }
     )) {
-      if store.locationError == LocationClientError.denied.localizedDescription {
+      if store.locationError == .denied {
         Button("Open Settings") {
           store.send(.locationSettingsTapped)
         }
       }
       Button("OK", role: .cancel) { store.send(.locationErrorDismissed) }
     } message: {
-      Text(store.locationError ?? "")
+      Text(store.locationError?.localizedDescription ?? "")
     }
     .alert("Couldn’t Add Image", isPresented: Binding(
       get: { attachmentError != nil },
@@ -680,12 +674,30 @@ struct SessionView: View {
     }
   }
 
+  private func viewerFileContext() -> (home: String?, fallbacks: [String]) {
+    (
+      AgentFileReference.inferredHome(from: [store.session?.directory, listContext.defaultDirectory] + store.projects.map(\.directory)),
+      AgentFileLookup.transcriptCandidates(from: store.items, directory: store.session?.directory)
+    )
+  }
+
+  private func stampFileContext(in preview: inout TranscriptImagePreview, home: String?, fallbacks: [String]) {
+    for index in preview.pages.indices where preview.pages[index].file != nil {
+      preview.pages[index].file?.serverHome = home
+      preview.pages[index].file?.fallbackPaths = fallbacks
+      preview.pages[index].detail = preview.pages[index].file?.locationLabel
+    }
+  }
+
   private func presentViewer(_ opening: TranscriptImagePreview) {
-    let media = SessionVisualMedia(items: store.items, server: store.server, directory: store.session?.directory)
-    let preview: TranscriptImagePreview = if let file = opening.pages.first(where: { $0.id == opening.id })?.file {
-      media.preview(file: file) ?? opening
+    let context = viewerFileContext()
+    var seeded = opening
+    stampFileContext(in: &seeded, home: context.home, fallbacks: context.fallbacks)
+    let media = SessionVisualMedia(items: store.items, server: store.server, directory: store.session?.directory, serverHome: context.home, fallbackPaths: context.fallbacks)
+    let preview: TranscriptImagePreview = if let file = seeded.pages.first(where: { $0.id == seeded.id })?.file {
+      media.preview(file: file) ?? seeded
     } else {
-      media.preview(opening: opening)
+      media.preview(opening: seeded)
     }
     let add = drawingHandler()
     let viewer = Store(initialState: FullscreenViewerFeature.State(preview: preview, allowsDrawing: add != nil)) {
@@ -697,9 +709,13 @@ struct SessionView: View {
   /// Session Media's gallery: the session's images, video and audio as the
   /// shared viewer's pages, from the one tapped.
   private func presentSessionMedia(_ items: [SessionMediaItem], startID: String) {
-    guard let preview = SessionMediaGalleryPlan.preview(
+    guard var preview = SessionMediaGalleryPlan.preview(
       items: items, startID: startID, server: store.server, directory: store.session?.directory
     ) else { return }
+    if preview.pages.contains(where: { $0.file != nil }) {
+      let context = viewerFileContext()
+      stampFileContext(in: &preview, home: context.home, fallbacks: context.fallbacks)
+    }
     let add = drawingHandler()
     let viewer = Store(initialState: FullscreenViewerFeature.State(preview: preview, allowsDrawing: add != nil)) {
       FullscreenViewerFeature(addDrawing: add)

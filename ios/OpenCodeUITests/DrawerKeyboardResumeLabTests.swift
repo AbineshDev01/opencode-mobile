@@ -14,10 +14,7 @@ final class DrawerKeyboardResumeLabTests: SessionLabUITestCase {
   private var closeCard: XCUIElement { app.buttons["Close session list"] }
 
   func testClosingTheDrawerAfterResumingKeepsTheKeysOnScreen() async throws {
-    try await start(
-      mode: "background-work", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark")
-    )
+    try await start(mode: "background-work", launchArguments: interfaceStyleArguments("dark"))
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     let screen = app.frame
 

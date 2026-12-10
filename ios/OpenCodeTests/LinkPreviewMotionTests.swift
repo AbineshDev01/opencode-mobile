@@ -11,11 +11,11 @@ struct LinkPreviewMotionTests {
     // Session replacement holds arrivals until the first layout. A catch-up
     // snapshot can arrive during that hold, before the geometry is available.
     controller.hasLaidOutContent = false
-    controller.arrivalsGlideAfter = .infinity
+    controller.visit.arrivalsGlideAfter = .infinity
     controller.landArrivals()
     #expect(controller.establishContentLayoutIfNeeded())
-    #expect(controller.catchUpLandsUntil.isFinite, "Metadata must regain the row-growth path after opening")
-    #expect(controller.catchUpLandsUntil <= CACurrentMediaTime() + BottomSpring.openingSettle)
+    #expect(controller.visit.catchUpLandsUntil.isFinite, "Metadata must regain the row-growth path after opening")
+    #expect(controller.visit.catchUpLandsUntil <= CACurrentMediaTime() + BottomSpring.openingSettle)
   }
 
   private func preview(_ title: String? = nil) throws -> LinkPreview {

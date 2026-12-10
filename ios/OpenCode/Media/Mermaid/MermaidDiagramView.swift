@@ -34,7 +34,7 @@ struct MermaidDiagramCard: View {
 
   private var theme: MermaidTheme { colorScheme == .dark ? .dark : .light }
   private var diagramKey: MermaidCacheKey { MermaidCacheKey(source: source, theme: theme) }
-  private var mediaID: String { "mermaid|\(diagramKey.string)" }
+  private var mediaID: String { diagramKey.mediaID }
   private var diagramType: String { MermaidSyntax.diagramType(source) ?? "Mermaid" }
 
   /// `draw()` sets this, straight from the renderer's cache when it's there.
@@ -73,6 +73,10 @@ struct MermaidDiagramCard: View {
   }
 
   private var code: some View {
+    Self.codeBand(source: source)
+  }
+
+  static func codeBand(source: String) -> some View {
     MarkdownBand {
       Text(OpenCodeMarkdownBlock.HighlightedCode(source: source, language: "mermaid").text)
         .font(TranscriptMetrics.codeFont)
@@ -206,14 +210,18 @@ struct MermaidDiagramCard: View {
 
   /// Full screen at a resolution that stays sharp when zoomed.
   private func open() async {
-    let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.size }.first ?? CGSize(width: 440, height: 956)
-    guard let full = try? await MermaidRenderer.shared.viewerImage(source: source, theme: theme, scale: displayScale, screen: screen) else { return }
+    guard let full = try? await MermaidRenderer.shared.viewerImage(
+      source: source, theme: theme, scale: displayScale, screen: MermaidRenderer.activeScreenSize
+    ) else { return }
     onPreview(TranscriptImagePreview(id: mediaID, image: full, label: "Diagram, \(diagramType)"))
   }
 
   private func showSource() {
+    Self.presentSource(source: source, mediaID: mediaID, reduceMotion: reduceMotion)
+  }
+
+  static func presentSource(source: String, mediaID: String, reduceMotion: Bool) {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    let source = source
     MediaPresenter.present(sourceID: mediaID, isMedia: false, reducesMotion: reduceMotion, screenName: "Diagram Viewer") { viewer in
       MermaidSourceView(source: source, viewer: viewer)
     }
@@ -240,8 +248,6 @@ private struct MermaidCardLayout: Layout {
 private struct MermaidSourceView: View {
   let source: String
   let viewer: MediaViewerState
-  @Dependency(\.haptics) private var haptics
-  @Dependency(\.pasteboard) private var pasteboard
 
   var body: some View {
     NavigationStack {
@@ -261,10 +267,7 @@ private struct MermaidSourceView: View {
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button("Copy", systemImage: "doc.on.doc") {
-            haptics.play(.tap)
-            let pasteboard = pasteboard
-            let source = source
-            Task { await pasteboard.setString(source) }
+            MermaidSourceActions.copy(source)
           }
         }
         ToolbarItem(placement: .topBarTrailing) {

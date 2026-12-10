@@ -1,0 +1,16 @@
+[package]
+name = "rune-ios-ffi"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "rune_ios_ffi"
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+resvg = { version = "=0.50.0", default-features = false, features = ["raster-images"] }
+svgtypes = "=0.16.2"
+rune = { package = "rune-shim", path = "../rune-shim" }
+rune-mermaid = { path = "../rune-mermaid" }
+sha2 = "0.10"

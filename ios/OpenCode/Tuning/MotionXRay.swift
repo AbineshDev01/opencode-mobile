@@ -81,13 +81,6 @@ final class MotionXRay {
     var marks: [String]
   }
 
-  struct AttachmentMenuTelemetry: Codable, Equatable, Sendable {
-    var phase: String
-    var handedOff: Bool
-    var menuRect: [Double]
-    var buttonRect: [Double]
-  }
-
   struct ComposerHandoffTelemetry: Codable, Equatable, Sendable {
     var handsGlassOverOpen = false
     var closeDelay = 0.174
@@ -113,7 +106,6 @@ final class MotionXRay {
 
   struct MorphStateSnapshot: Codable, Equatable, Sendable {
     var morphs: [String: MorphSurfaceTelemetry]
-    var attachmentMenu: AttachmentMenuTelemetry?
     var composerHandoff: ComposerHandoffTelemetry?
     var flights: [FlightTelemetry]
   }
@@ -255,7 +247,6 @@ final class MotionXRay {
   var morphTelemetry: [String: MorphSurfaceTelemetry] = [:]
   private var morphPhases: [String: String] = [:]
   private var morphMarks: [String: [String]] = [:]
-  var attachmentMenuTelemetry: AttachmentMenuTelemetry?
   var composerHandoffTelemetry = ComposerHandoffTelemetry()
   var flightTelemetry: [FlightTelemetry] = []
   /// Composer Autocomplete's latest frame (`MotionXRay+Autocomplete.swift`).
@@ -281,7 +272,6 @@ final class MotionXRay {
     morphTelemetry.removeAll(keepingCapacity: keepingCapacity)
     morphPhases.removeAll(keepingCapacity: keepingCapacity)
     morphMarks.removeAll(keepingCapacity: keepingCapacity)
-    attachmentMenuTelemetry = nil
     composerHandoffTelemetry = ComposerHandoffTelemetry()
     flightTelemetry.removeAll(keepingCapacity: keepingCapacity)
     autocompleteFrame = nil
@@ -400,6 +390,7 @@ final class MotionXRay {
     pendingEvents.append(EventRecord(kind: kind, name: name, detail: detail, tunables: tunables))
   }
 
+#if !APP_STORE
   func beginApplyingComposerState(_ state: ComposerPlaygroundState) {
     isApplyingStateReset = true
     guard isRecording else { return }
@@ -445,6 +436,7 @@ final class MotionXRay {
   func endApplyingComposerState(_ state: ComposerPlaygroundState) {
     isApplyingStateReset = false
   }
+#endif
 
   func noteDrawerRequest(open: Bool) {
     guard isRecording else { return }
@@ -458,14 +450,14 @@ final class MotionXRay {
     )
   }
 
+#if !APP_STORE
   func noteCommand(_ command: ComposerPlaygroundBridge.Command) {
     guard isRecording else { return }
     switch command {
     case let .setAttachmentMenu(phase):
       switch phase {
       case .closed:
-        let wasOpen = (attachmentMenuTelemetry?.phase != nil && attachmentMenuTelemetry?.phase != "closed")
-          || (morphTelemetry["photo-sheet"]?.progress ?? 0) > 0.01
+        let wasOpen = (morphTelemetry["photo-sheet"]?.progress ?? 0) > 0.01
         guard wasOpen && !isApplyingStateReset else { return }
         currentStepLabel = "Close Menu / Sheet"
         noteEvent(
@@ -559,6 +551,7 @@ final class MotionXRay {
       }
     }
   }
+#endif
 
   func recordMorphBegin(_ name: String, phase: String) {
     guard isRecording else { return }
@@ -614,24 +607,6 @@ final class MotionXRay {
       topRadius: round2(Double(topRadius)), bottomRadius: round2(Double(bottomRadius)),
       marks: morphMarks[name] ?? []
     )
-  }
-
-  func recordAttachmentMenu(phase: String, handedOff: Bool, menuRect: CGRect, buttonRect: CGRect) {
-    guard isRecording else { return }
-    let previous = attachmentMenuTelemetry
-    attachmentMenuTelemetry = AttachmentMenuTelemetry(
-      phase: phase, handedOff: handedOff, menuRect: rectArray(menuRect), buttonRect: rectArray(buttonRect)
-    )
-    if let previous, previous.handedOff != handedOff {
-      noteEvent(
-        kind: "handoff",
-        name: handedOff ? "photoSheetHandedOff = true" : "photoSheetHandedOff = false",
-        detail: handedOff
-          ? "AttachmentMenuOverlay fades to 0 over 0.14s while remaining mounted (.menu) underneath ComposerMorphSurface"
-          : "AttachmentMenuOverlay restores opacity",
-        tunables: ["composer.morph.photoOpen.duration"]
-      )
-    }
   }
 
   func recordComposerState(
@@ -720,7 +695,7 @@ final class MotionXRay {
 
     let costMs = (CACurrentMediaTime() - tickStart) * 1000.0
     let morphSnapshot = MorphStateSnapshot(
-      morphs: morphTelemetry, attachmentMenu: attachmentMenuTelemetry,
+      morphs: morphTelemetry,
       composerHandoff: composerHandoffTelemetry, flights: flightTelemetry
     )
 

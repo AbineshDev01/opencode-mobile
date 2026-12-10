@@ -14,8 +14,7 @@ final class InlineRowsLabTests: SessionLabUITestCase {
     _ appearance: String, checkpoint: String = "inline-rows",
     waitFor last: String = "I’ll look at that next", arguments: [String] = []
   ) async throws {
-    try await start(mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments(appearance) + arguments)
+    try await start(mode: checkpoint, launchArguments: interfaceStyleArguments(appearance) + arguments)
     let end = text(containing: last)
     XCTAssertTrue(end.waitForExistence(timeout: 10))
     try await waitUntilStill([end], timeout: 10)

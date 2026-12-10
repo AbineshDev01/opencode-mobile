@@ -216,10 +216,7 @@ final class PickerInteractionsLabTests: SessionLabUITestCase {
   }
 
   func testPhotosInANewSessionDraft() async throws {
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark") + ["-lab-photo-fixture"]
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark") + ["-lab-photo-fixture"])
     try await openDrawer()
     tap(button("New Session"))
     let allProjects = app.buttons["All Projects"]
@@ -244,15 +241,9 @@ final class PickerInteractionsLabTests: SessionLabUITestCase {
   /// then the alert comes up over the sheet and, allowed, the photos show in
   /// front (the simulator's sample photos).
   func testTheRealLibraryIsAskedOnlyWhenPhotosOpens() async throws {
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark")
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"))
     app.resetAuthorizationStatus(for: .photos)
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark")
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"))
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let alert = springboard.alerts.firstMatch
     try await Task.sleep(for: .seconds(2))

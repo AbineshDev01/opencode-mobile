@@ -166,7 +166,6 @@ struct ComposerAutocompleteTests {
     await store.send(\.binding.draft, "@") {
       $0.draft = "@"
       $0.autocomplete.activeTrigger = triggerAt
-      $0.autocomplete.isLoadingCatalog = true
       $0.autocomplete.loadingCatalogDirectoryKey = session.directory
       $0.autocomplete.fileSearchGeneration = 1
       $0.autocomplete.isSearchingFiles = true
@@ -176,7 +175,6 @@ struct ComposerAutocompleteTests {
 
     let visibleAgents = sampleAgents.filter { !$0.hidden && $0.mode != "primary" }
     await store.receive(.autocomplete(.catalogLoaded(directoryKey: session.directory, skills: sampleSkills, agents: sampleAgents))) {
-      $0.autocomplete.isLoadingCatalog = false
       $0.autocomplete.loadingCatalogDirectoryKey = nil
       $0.autocomplete.loadedCatalogDirectoryKey = session.directory
       $0.autocomplete.skills = sampleSkills
@@ -310,7 +308,6 @@ struct ComposerAutocompleteTests {
       $0.autocomplete.chips = [expectedChip]
       $0.autocomplete.chooseGeneration = 1
       $0.autocomplete.lastChosenChip = expectedChip
-      $0.autocomplete.lastChosenRowID = "command:review"
       $0.autocomplete.closePopover(dismissed: false)
     }
     #expect(!store.state.autocomplete.isOpen)
@@ -632,7 +629,6 @@ struct ComposerAutocompleteTests {
     await store.send(\.binding.draft, "@") {
       $0.draft = "@"
       $0.autocomplete.activeTrigger = AutocompleteTrigger(mode: .mention, query: "", key: "at:0", utf16Start: 0, utf16End: 1)
-      $0.autocomplete.isLoadingCatalog = true
       $0.autocomplete.loadingCatalogDirectoryKey = session.directory
       $0.autocomplete.fileSearchGeneration = 1
       $0.autocomplete.isSearchingFiles = true
@@ -640,19 +636,17 @@ struct ComposerAutocompleteTests {
       $0.autocomplete.sessionSearch = ""
     }
 
-    // Switch to `/` while catalog is still in flight; command load must not cancel catalog or wedge `isLoadingCatalog`; it calls off the session search.
+    // Switch to `/` while catalog is still in flight; command load must not cancel catalog or wedge `loadingCatalogDirectoryKey`; it calls off the session search.
     await store.send(\.binding.draft, "/") {
       $0.draft = "/"
       $0.autocomplete.activeTrigger = AutocompleteTrigger(mode: .command, query: "", key: "slash:0", utf16Start: 0, utf16End: 1)
       $0.autocomplete.isSearchingFiles = false
       $0.autocomplete.lastFileSearchQuery = nil
       $0.autocomplete.sessionSearch = nil
-      $0.autocomplete.isLoadingCommands = true
       $0.autocomplete.loadingCommandsDirectoryKey = session.directory
     }
 
     await store.receive(.autocomplete(.commandsLoaded(directoryKey: session.directory, commands: sampleCommands))) {
-      $0.autocomplete.isLoadingCommands = false
       $0.autocomplete.loadingCommandsDirectoryKey = nil
       $0.autocomplete.loadedCommandsDirectoryKey = session.directory
       $0.autocomplete.commands = sampleCommands
@@ -662,7 +656,6 @@ struct ComposerAutocompleteTests {
     catalogGate.continuation.finish()
     let visibleAgents = sampleAgents.filter { !$0.hidden && $0.mode != "primary" }
     await store.receive(.autocomplete(.catalogLoaded(directoryKey: session.directory, skills: sampleSkills, agents: sampleAgents))) {
-      $0.autocomplete.isLoadingCatalog = false
       $0.autocomplete.loadingCatalogDirectoryKey = nil
       $0.autocomplete.loadedCatalogDirectoryKey = session.directory
       $0.autocomplete.skills = sampleSkills
@@ -670,8 +663,8 @@ struct ComposerAutocompleteTests {
       $0.autocomplete.recomputeRows()
     }
 
-    #expect(!store.state.autocomplete.isLoadingCatalog)
-    #expect(!store.state.autocomplete.isLoadingCommands)
+    #expect(store.state.autocomplete.loadingCatalogDirectoryKey == nil)
+    #expect(store.state.autocomplete.loadingCommandsDirectoryKey == nil)
   }
 
   @Test
@@ -809,7 +802,6 @@ struct ComposerAutocompleteTests {
       $0.autocomplete.chips = [expectedSkillChip]
       $0.autocomplete.chooseGeneration = 1
       $0.autocomplete.lastChosenChip = expectedSkillChip
-      $0.autocomplete.lastChosenRowID = "skill:kit-motion"
       $0.autocomplete.closePopover(dismissed: false)
     }
 
@@ -830,7 +822,6 @@ struct ComposerAutocompleteTests {
       $0.autocomplete.chips = [expectedCommandChip]
       $0.autocomplete.chooseGeneration = 2
       $0.autocomplete.lastChosenChip = expectedCommandChip
-      $0.autocomplete.lastChosenRowID = "command:review"
       $0.autocomplete.closePopover(dismissed: false)
     }
 
@@ -1043,7 +1034,6 @@ struct ComposerAutocompleteTests {
       $0.autocomplete.chips = [expectedSkillChip]
       $0.autocomplete.chooseGeneration = 1
       $0.autocomplete.lastChosenChip = expectedSkillChip
-      $0.autocomplete.lastChosenRowID = "skill:kit-motion"
       $0.autocomplete.closePopover(dismissed: false)
     }
 

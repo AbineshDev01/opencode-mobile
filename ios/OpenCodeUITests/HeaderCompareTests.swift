@@ -46,7 +46,7 @@ final class HeaderCompareTests: SessionLabUITestCase {
   }
 
   func testTitleCapsule() async throws {
-    try await start(mode: "complete", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "complete")
     try await waitUntil(timeout: 10) { self.title.label.hasPrefix("Session rendering lab") }
     try await waitUntilStill([title])
     try await Task.sleep(for: .seconds(1))

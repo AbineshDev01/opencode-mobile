@@ -4,8 +4,7 @@ import XCTest
 @MainActor
 final class UnifiedMediaLabTests: SessionLabUITestCase {
   func testSwipeToVideoDrawPausedFrameAndOpenDocument() async throws {
-    try await start(mode: "mixed-media", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "mixed-media", launchArguments: interfaceStyleArguments("dark"))
     let tile = app.buttons.matching(NSPredicate(format: "identifier == 'agent-image' AND label == 'lab-iso.png'")).firstMatch
     revealBelowHeader(tile)
     try await waitUntil { tile.isHittable && tile.value as? String != "Loading" }

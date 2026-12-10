@@ -340,7 +340,7 @@ struct VoiceSuppressionTests {
       $0.openCodeClient.sendDeliveredPrompt = { _, _, _, _ in "msg_cafe" }
       // Every steer reads its target's requests first: none here.
       $0.openCodeClient.familyPendingRequests = { _, _, _ in OpenCodePendingRequests(permissions: [], forms: []) }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.transcript = { _, _, _ in transcript }
       $0.voiceWork.awaitReply = { _, _, promptID throws(OpenCodeClientError) in
         while !released.value { try? await Task.sleep(for: .milliseconds(10)) }
@@ -380,7 +380,7 @@ struct VoiceSuppressionTests {
         }
         return .init(id: "r1", calls: [.init(callID: "t1", name: "wait_for_session", arguments: "{}")], text: "")
       }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.transcript = { _, _, _ in
         [
           .userText(id: "msg_turn1", text: "First request"),
@@ -421,7 +421,7 @@ struct VoiceSuppressionTests {
         }
         return .init(id: "r1", calls: [.init(callID: "t1", name: "wait_for_session", arguments: "{}")], text: "")
       }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.transcript = { _, _, _ in
         [
           .userText(id: "msg_old", text: "Old request"),
@@ -747,7 +747,7 @@ struct VoiceSuppressionTests {
     let rules = "The spider wins by cocooning every critter before the heist is done."
     var client = OpenCodeClient.testValue
     client.getSession = { [gameEngine] _, _ in gameEngine }
-    client.waitForIdle = { _, _ in }
+    client.waitForIdle = OpenCodeClient.idleNow
     client.transcript = { _, _, _ in
       [
         .userText(id: "msg_rules", text: "Recap the rules into rules.md"),
@@ -817,7 +817,7 @@ struct VoiceSuppressionTests {
     // A wait that finishes first says nothing of the user.
     var idle = client
     idle.transcript = { _, _, _ in [.userText(id: "msg_inbox", text: "Check my inbox")] }
-    idle.waitForIdle = { _, _ in }
+    idle.waitForIdle = OpenCodeClient.idleNow
     let finished = await gameWorkspace(idle).run(.init(callID: "c", name: "wait_for_session", arguments: "{}"))
     #expect(finished.contains(#""finished":true"#))
     #expect(!finished.contains("user_spoke"))

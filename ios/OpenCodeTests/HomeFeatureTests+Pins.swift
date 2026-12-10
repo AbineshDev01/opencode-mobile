@@ -75,9 +75,7 @@ extension HomeFeatureTests {
     await store.send(.togglePin(older.id)) {
       $0.$pinnedSessionKeys.withLock { $0 = [state.sessionKey(older.id)] }
     }
-    await store.send(.toggleHidden(older.id)) {
-      $0.$hiddenSessionKeys.withLock { $0 = [state.sessionKey(older.id)] }
-    }
+    store.state.$hiddenSessionKeys.withLock { $0 = [state.sessionKey(older.id)] }
     #expect(store.state.isHidden(older.id))
     #expect(store.state.pinnedSessions.isEmpty, "a hidden pin leaves Pinned too")
     #expect(store.state.recentSessions == [recent])
@@ -86,15 +84,10 @@ extension HomeFeatureTests {
     #expect(searching.pinnedSessions == [older], "search still finds it")
     #expect(HomeFeature.State(server: server, snapshot: snapshot).recentSessions == [recent], "a relaunch reads the same file")
     #expect(HomeFeature.State(server: otherServer, snapshot: snapshot).recentSessions == [recent, older])
-    await store.send(.toggleHidden(older.id)) {
-      $0.$hiddenSessionKeys.withLock { $0 = [] }
-    }
+    store.state.$hiddenSessionKeys.withLock { $0 = [] }
     #expect(store.state.pinnedSessions == [older])
-    await store.send(.toggleHidden("missing"))
 
-    await store.send(.toggleHidden(recent.id)) {
-      $0.$hiddenSessionKeys.withLock { $0 = [state.sessionKey(recent.id)] }
-    }
+    store.state.$hiddenSessionKeys.withLock { $0 = [state.sessionKey(recent.id)] }
     store.exhaustivity = .off(showSkippedAssertions: false)
     var purged = store.state
     purged.purgeSession(recent.id)

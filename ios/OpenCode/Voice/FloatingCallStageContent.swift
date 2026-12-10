@@ -18,10 +18,10 @@ struct FloatingCallStageContent: View {
   var body: some View {
     let full = fullness
     let below = bloom.y + bloom.radius
-    let statusTop = below + lerp(8, 34, full)
+    let statusTop = below + FloatingCallMath.lerp(8, 34, full)
     let transcriptTop = statusTop + 26
-    let controlsBottom = lerp(14, 40, full)
-    let diameter = lerp(54, 62, full)
+    let controlsBottom = FloatingCallMath.lerp(14, 40, full)
+    let diameter = FloatingCallMath.lerp(54, 62, full)
     let row = max(44, diameter)
     let transcriptHeight = max(0, size.height - controlsBottom - row - 12 - transcriptTop)
     ZStack(alignment: .topLeading) {
@@ -34,7 +34,7 @@ struct FloatingCallStageContent: View {
         .accessibilityHidden(true)
       header
         .frame(width: size.width, height: 48)
-        .offset(y: lerp(14, 16, full))
+        .offset(y: FloatingCallMath.lerp(14, 16, full))
       Text(details)
         .font(.footnote)
         .foregroundStyle(.tertiary)
@@ -42,7 +42,7 @@ struct FloatingCallStageContent: View {
         .frame(width: size.width)
         .offset(y: below + 10)
         // In once the status has moved down clear of it.
-        .opacity(smooth(0.7, 1, full))
+        .opacity(FloatingCallMath.smooth(0.7, 1, full))
         .accessibilityHidden(full < 0.5)
       Text(status)
         .font(.subheadline.weight(.medium))
@@ -104,12 +104,6 @@ struct FloatingCallStageContent: View {
     }
   }
 
-  private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
-
-  private func smooth(_ low: CGFloat, _ high: CGFloat, _ value: CGFloat) -> CGFloat {
-    let t = min(1, max(0, (value - low) / (high - low)))
-    return t * t * (3 - 2 * t)
-  }
 }
 
 /// The call so far, you and the agent, newest at the bottom: the column is

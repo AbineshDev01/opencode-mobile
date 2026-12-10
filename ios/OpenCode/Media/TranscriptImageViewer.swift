@@ -107,6 +107,7 @@ struct TranscriptImagePreview: Identifiable {
       if case let .ready(.player(playback), _) = phase { playback } else { nil }
     }
     var loadFailed: Bool = false
+    var didFallbackFromStreaming: Bool = false
     /// The original didn't decode: `image` stays the row's thumbnail, which
     /// Draw on Image doesn't mark up.
     var originalFailed = false
@@ -235,6 +236,7 @@ nonisolated extension TranscriptImagePreview.Page: Equatable {
       && lhs.isVideo == rhs.isVideo
       && lhs.originalFailed == rhs.originalFailed
       && lhs.loadFailed == rhs.loadFailed
+      && lhs.didFallbackFromStreaming == rhs.didFallbackFromStreaming
       && (lhs.original == nil) == (rhs.original == nil)
       // Identity, never pixels: encoding two images to compare them would
       // block the main actor. A new image is new pixels for the page to show.
@@ -354,10 +356,14 @@ struct FullscreenViewerFeature {
   enum Action: Equatable {
     case task
     case pageSelected(String)
+    case filmstripScrubBegan
+    case filmstripScrubbed(String)
+    case filmstripTapped(String)
     case openFile(AgentFileReference)
     case popToDepth(Int)
     case loadFile(confirmed: Bool)
     case fileUpdated(String, ViewerFile.Phase, export: Bool)
+    case streamFailed(String, AgentFileError)
     case movieExported(String, SharedMovie?)
     case frameCaptured(String, UIImage?)
     case frameCaptureErrorDismissed
@@ -401,7 +407,7 @@ struct FullscreenViewerFeature {
       switch action {
       case .openFile(let reference):
         guard let document = state.selectedPage, let file = document.file, document.kind == .text else { return .none }
-        let target = ViewerFile(reference: reference, directory: file.fileDirectory)
+        let target = ViewerFile(reference: reference, directory: file.fileDirectory, serverHome: file.serverHome, fallbackPaths: file.fallbackPaths)
         let page = TranscriptImagePreview.Page(file: target)
         let next = sessionMedia?.preview(file: target) ?? .init(id: page.id, pages: [page], server: state.preview.server)
         state.documents.append(document)
@@ -421,10 +427,17 @@ struct FullscreenViewerFeature {
         return leaving
 
       case .loadFile(let confirmed):
+        if !confirmed { state.selectedPage?.didFallbackFromStreaming = false }
         return loadFile(state: &state, confirmed: confirmed)
 
       case let .fileUpdated(id, phase, export):
         guard let page = state.selectedPage, page.id == id, !state.isDiscarded else { return .none }
+        if case let .resolved(target) = phase {
+          state.selectedPage?.file?.resolvedTarget = target
+          let label = state.selectedPage?.file?.locationLabel
+          state.selectedPage?.detail = label
+          return .none
+        }
         if export {
           switch phase {
           case let .downloading(received, expected): state.shareProgress = ViewerFile.progressText(received: received, expected: expected)
@@ -439,9 +452,20 @@ struct FullscreenViewerFeature {
           }
         } else {
           if page.file?.reference.movieBlob != nil, phase == .failed(.notFound) { state.selectedPage?.isUnavailable = true }
+          if case .failed = phase { state.isShowingControls = true }
           state.selectedPage?.phase = phase
           if case let .ready(.image(image), _) = phase { state.selectedPage?.image = image }
         }
+        return .none
+
+      case let .streamFailed(id, error):
+        guard let page = state.selectedPage, page.id == id, !state.isDiscarded else { return .none }
+        if error != .notFound, error != .unauthorized, !page.didFallbackFromStreaming, page.file != nil {
+          state.selectedPage?.didFallbackFromStreaming = true
+          return loadFile(state: &state, allowStreaming: false)
+        }
+        state.selectedPage?.phase = .failed(error)
+        state.isShowingControls = true
         return .none
 
       case .toggleSource:
@@ -466,12 +490,14 @@ struct FullscreenViewerFeature {
         return loadSelected(in: &state)
 
       case let .pageSelected(id):
-        guard id != state.selectedID, state.preview.pages.contains(where: { $0.id == id }) else { return .none }
-        let leaving = leavePage(in: &state)
-        state.selectedID = id
-        state.evictDistantImages()
-        if state.selectedPage?.isVideo == true { state.isShowingControls = true }
-        return .merge(leaving, loadSelected(in: &state))
+        return selectPage(id, playsSelectionHaptic: false, in: &state)
+
+      case .filmstripScrubBegan:
+        haptics.prepare(.selection)
+        return .none
+
+      case let .filmstripScrubbed(id), let .filmstripTapped(id):
+        return selectPage(id, playsSelectionHaptic: true, in: &state)
 
       case let .retryPageTapped(id):
         guard state.selectedID == id else { return .none }
@@ -636,6 +662,16 @@ struct FullscreenViewerFeature {
     }
   }
 
+  private func selectPage(_ id: String, playsSelectionHaptic: Bool, in state: inout State) -> Effect<Action> {
+    guard id != state.selectedID, state.preview.pages.contains(where: { $0.id == id }) else { return .none }
+    if playsSelectionHaptic { haptics.play(.selection) }
+    let leaving = leavePage(in: &state)
+    state.selectedID = id
+    state.evictDistantImages()
+    if state.selectedPage?.isVideo == true { state.isShowingControls = true }
+    return .merge(leaving, loadSelected(in: &state))
+  }
+
   private func leavePage(in state: inout State) -> Effect<Action> {
     let id = state.selectedID
     if state.selectedPage?.playback != nil || state.selectedPage?.isReady == false {
@@ -676,7 +712,7 @@ struct FullscreenViewerFeature {
     return loadPageIfNeeded(id: page.id, in: &state)
   }
 
-  private func loadFile(state: inout State, confirmed: Bool = false, export: Bool = false) -> Effect<Action> {
+  private func loadFile(state: inout State, confirmed: Bool = false, export: Bool = false, allowStreaming: Bool = true) -> Effect<Action> {
     guard let page = state.selectedPage, let file = page.file, let server = state.preview.server else { return .none }
     let confirmedSize: Int64?
     if confirmed {
@@ -685,7 +721,7 @@ struct FullscreenViewerFeature {
     } else { confirmedSize = nil }
     if export { state.shareProgress = "Downloading…" } else { state.selectedPage?.phase = .opening }
     return .run { send in
-      for await phase in file.phases(server: server, confirmedSize: confirmedSize, export: export) {
+      for await phase in file.phases(server: server, confirmedSize: confirmedSize, export: export, allowStreaming: allowStreaming) {
         await send(.fileUpdated(page.id, phase, export: export))
       }
     }
@@ -742,6 +778,13 @@ struct FullscreenViewer: View {
   @Bindable private var store: StoreOf<FullscreenViewerFeature>
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Shared(.experimental(.mediaCarousel)) private var mediaCarouselExperiment
+
+  private var showsFilmstrip: Bool {
+    controlsVisible
+      && ExperimentalFeature.mediaCarousel.isActive(mediaCarouselExperiment)
+      && store.preview.pages.count >= 2
+  }
 
   init(store: StoreOf<FullscreenViewerFeature>, viewer: MediaViewerState) {
     self.viewer = viewer
@@ -819,6 +862,17 @@ struct FullscreenViewer: View {
     return Group {
       if pagesVisuals {
         pager(tracksFlight: false)
+          .overlay(alignment: .bottom) {
+            if ExperimentalFeature.mediaCarousel.isActive(mediaCarouselExperiment), store.preview.pages.count >= 2 {
+              Group {
+                if controlsVisible {
+                  filmstripScrubber
+                    .padding(.bottom, 16)
+                }
+              }
+              .animation(Motion.swap.animation(controlsVisible ? .enter : .exit, reduceMotion: reduceMotion), value: controlsVisible)
+            }
+          }
       } else if page.isUnavailable {
         MediaAttachmentUnavailableView(name: page.name)
       } else if let image = page.image {
@@ -845,7 +899,8 @@ struct FullscreenViewer: View {
   private func fileContent(_ page: Page, file: ViewerFile, server: OpenCodeServer) -> some View {
     FileContent(file: file, server: server, phase: page.phase, showsSource: page.showsSource, wrapsLines: store.wrapsLines,
                 retry: { store.send(.loadFile(confirmed: false)) }, confirm: { store.send(.loadFile(confirmed: true)) },
-                open: { store.send(.openFile($0)) }, onZoomChange: { if store.selectedPage?.id == page.id { viewer.isZoomed = $0 } })
+                open: { store.send(.openFile($0)) }, onStreamFailed: { store.send(.streamFailed(page.id, $0)) },
+                onZoomChange: { if store.selectedPage?.id == page.id { viewer.isZoomed = $0 } })
   }
 
   private func pager(tracksFlight: Bool) -> some View {
@@ -923,8 +978,25 @@ struct FullscreenViewer: View {
           .padding([.bottom, .leading], 16)
       }
     }
+    .overlay(alignment: .bottom) {
+      if showsFilmstrip {
+        filmstripScrubber
+          .padding(.bottom, 76)
+      }
+    }
     .animation(Motion.swap.animation(controlsVisible ? .enter : .exit, reduceMotion: reduceMotion), value: controlsVisible)
     .environment(\.colorScheme, .dark)
+  }
+
+  private var filmstripScrubber: some View {
+    MediaFilmstripScrubber(
+      pages: store.preview.pages,
+      selectedID: store.selectedID,
+      server: store.preview.server,
+      onScrubBegan: { store.send(.filmstripScrubBegan) },
+      onScrubSelect: { store.send(.filmstripScrubbed($0)) },
+      onTapSelect: { store.send(.filmstripTapped($0)) }
+    )
   }
 
   private func zoom(_ image: UIImage, page: Page, tracksFlight: Bool) -> some View {

@@ -29,7 +29,7 @@ struct TranscriptLayoutTests {
     )
     controller.landKeyboardMove(at: nil)
     #expect(abs(list.contentOffset.y - before) < 1)
-    #expect(controller.bottomSpring != nil)
+    #expect(controller.visit.bottomSpring != nil)
     let frames = MotionFrameSampler(controller, list, clock: clock)
     _ = frames.waitUntilSettledOnBottom()
     #expect(abs(list.contentOffset.y - controller.contentOffsetBounds.upperBound) < 1)
@@ -219,9 +219,9 @@ struct TranscriptLayoutTests {
     controller.scrollViewDidEndDragging(list, willDecelerate: false)
     await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
     list.layoutIfNeeded()
-    #expect(controller.behavior.mode == .browsing)
-    controller.arrivalsGlideAfter = 0
-    controller.catchUpLandsUntil = 0
+    #expect(controller.visit.behavior.mode == .browsing)
+    controller.visit.arrivalsGlideAfter = 0
+    controller.visit.catchUpLandsUntil = 0
 
     let anchorID = try #require(controller.readingStableID())
     func screenY(_ id: String) throws -> CGFloat {
@@ -245,22 +245,22 @@ struct TranscriptLayoutTests {
     list.layoutIfNeeded()
 
     #expect(abs(try screenY(anchorID) - anchorY) <= 1, "the reading row holds")
-    #expect(controller.growths[belowItem] != nil, "the on-screen row grows")
-    #expect(controller.growths[.message(items[above].id)] == nil, "a row above lands")
-    #expect(controller.growths[.message(items[offScreen].id)] == nil, "a row below the screen lands")
+    #expect(controller.visit.growths[belowItem] != nil, "the on-screen row grows")
+    #expect(controller.visit.growths[.message(items[above].id)] == nil, "a row above lands")
+    #expect(controller.visit.growths[.message(items[offScreen].id)] == nil, "a row below the screen lands")
     var height = try #require(controller.layoutFrame(for: belowItem)).height
     #expect(height - heightBefore < 10, "no snap on the revision's frame")
 
     let frames = MotionFrameSampler(controller, list, clock: clock)
     var largestStep: CGFloat = 0
-    for _ in 0..<90 where controller.growths[belowItem] != nil {
+    for _ in 0..<90 where controller.visit.growths[belowItem] != nil {
       frames.stepFrame()
       let next = try #require(controller.layoutFrame(for: belowItem)).height
       largestStep = max(largestStep, abs(next - height))
       height = next
       #expect(abs(try screenY(anchorID) - anchorY) <= 1, "the reading row holds while the row grows")
     }
-    #expect(controller.growths[belowItem] == nil, "the growth finishes")
+    #expect(controller.visit.growths[belowItem] == nil, "the growth finishes")
     #expect(height - heightBefore > 100, "the row reaches its new height")
     #expect(largestStep < 20, "grows over frames: \(largestStep) pt in one")
   }
@@ -273,6 +273,137 @@ struct TranscriptLayoutTests {
         #expect(abs((y + offset) * scale - ((y + offset) * scale).rounded()) < 0.000001)
       }
     }
+  }
+
+  @Test func sessionSwitchInsideActiveUIViewAnimateLeavesZeroCellOrImageAnimations() throws {
+    let imageCache = DecodedImageCache()
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let png = try #require(
+      UIGraphicsImageRenderer(size: CGSize(width: 64, height: 40), format: format).image { ctx in
+        UIColor.systemIndigo.setFill()
+        ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 40))
+      }.pngData()
+    )
+    let attachments = (0..<4).map { index in
+      OpenCodeImageAttachment(id: "mosaic-img-\(index)", data: png, name: "shot-\(index).png", mime: "image/png")
+    }
+    let longEdge = ToolImageMosaic.thumbnailLongEdge(forImageCount: attachments.count)
+
+    try withDependencies {
+      $0.transcriptImageCache = imageCache
+    } operation: {
+      // Pre-warm tile thumbnails so MediaZoomImageViews mount synchronously on Frame 1.
+      for attachment in attachments {
+        #expect(MediaReferenceResolver.thumbnail(for: attachment, maxLongEdge: longEdge) != nil)
+      }
+
+      let (controller, _, list, window) = try makeTranscriptListHarness(id: "session-a", count: 30, reduceMotion: false)
+      defer { window.isHidden = true }
+
+      let call = OpenCodeToolCall(
+        callID: "call-mosaic",
+        name: "read",
+        status: .completed,
+        input: .object(["path": .string("shots")]),
+        output: [],
+        error: nil,
+        metadata: [:],
+        images: attachments
+      )
+      var items = (0..<18).map { OpenCodeTranscriptItem.userText(id: "b-\($0)", text: "Message \($0)") }
+      items.append(.tool(id: "tool-mosaic", call: call))
+      let nextConfig = TranscriptListViewController.Configuration(
+        sessionID: "session-b",
+        historyGeneration: 0,
+        entries: TranscriptEntry.build(from: items),
+        hasEarlierItems: false,
+        isLoadingEarlier: false,
+        earlierHistoryError: nil,
+        isLoading: false,
+        isRunning: false,
+        hasPendingRequests: false,
+        isDraft: false,
+        queuedInputs: [],
+        sentItemID: nil,
+        sendGeneration: 0
+      )
+
+      UIView.animate(withDuration: 0.4) {
+        controller.update(
+          configuration: nextConfig,
+          composerHeight: 80,
+          top: .init(),
+          reduceMotion: false,
+          jumpRequest: 0
+        )
+      }
+
+      #expect(!list.visibleCells.isEmpty)
+      let listAnimationKeys = list.layer.animationKeys() ?? []
+      #expect(listAnimationKeys.isEmpty)
+      let mountedImages = list.visibleCells.flatMap { descendantImageViews(in: $0) }
+      #expect(mountedImages.count >= 4)
+      for cell in list.visibleCells {
+        #expect(collectAnimationKeys(in: cell.layer).isEmpty)
+      }
+    }
+  }
+
+  @Test func sessionSwitchIgnoresSendGenerationChangeAndSkipsFallbackImageFlight() async throws {
+    let (controller, _, list, window) = try makeTranscriptListHarness(id: "session-a", count: 8, reduceMotion: false)
+    defer { window.isHidden = true }
+    controller.scrollEdgeBridge.composerFrame = CGRect(x: 12, y: 700, width: 350, height: 52)
+    let initialWindowSubviews = window.subviews.count
+
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let png = try #require(
+      UIGraphicsImageRenderer(size: CGSize(width: 48, height: 48), format: format).image { ctx in
+        UIColor.systemGreen.setFill()
+        ctx.fill(CGRect(x: 0, y: 0, width: 48, height: 48))
+      }.pngData()
+    )
+    let sentAttachment = OpenCodeImageAttachment(id: "u-img-0", data: png, name: "photo.png", mime: "image/png")
+    let items: [OpenCodeTranscriptItem] = [
+      .userImages(id: "msg-sent-images", images: [sentAttachment]),
+      .userText(id: "msg-sent", text: "Look at this", source: nil),
+    ]
+    let nextConfig = TranscriptListViewController.Configuration(
+      sessionID: "session-b",
+      historyGeneration: 0,
+      entries: TranscriptEntry.build(from: items),
+      hasEarlierItems: false,
+      isLoadingEarlier: false,
+      earlierHistoryError: nil,
+      isLoading: false,
+      isRunning: false,
+      hasPendingRequests: false,
+      isDraft: false,
+      queuedInputs: [],
+      sentItemID: "msg-sent",
+      sendGeneration: 3
+    )
+
+    controller.update(
+      configuration: nextConfig,
+      composerHeight: 80,
+      top: .init(),
+      reduceMotion: false,
+      jumpRequest: 0
+    )
+
+    // Incoming session's sent row must never be hidden waiting for a flight.
+    #expect(list.visibleCells.allSatisfy { $0.contentView.alpha == 1 })
+
+    // Drain the next turn of the main queue where `scheduleSendLanding` would run.
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+
+    #expect(!controller.scrollEdgeBridge.sendTransition.isPrepared)
+    #expect(!controller.scrollEdgeBridge.sendTransition.images.isSending)
+    #expect(window.subviews.count == initialWindowSubviews)
   }
 }
 
@@ -361,6 +492,35 @@ struct JustifiedImageRowsTests {
     #expect(ToolImageMosaic.change(for: .zero, known: nil, laidOutAt: 1).record == nil)
   }
 
+  @Test func toolImageMosaicCapsOversizedGridsAndPreservesSmallOnes() {
+    let cap = ToolImageMosaic.maxVisibleTiles
+    #expect(cap == 12)
+    #expect(ToolImageMosaic.visibleCount(for: 0) == 0)
+    #expect(ToolImageMosaic.overflowCount(for: 0) == 0)
+    #expect(ToolImageMosaic.visibleCount(for: 1) == 1)
+    #expect(ToolImageMosaic.overflowCount(for: 1) == 0)
+    #expect(ToolImageMosaic.visibleCount(for: 4) == 4)
+    #expect(ToolImageMosaic.overflowCount(for: 4) == 0)
+    #expect(ToolImageMosaic.visibleCount(for: cap) == cap)
+    #expect(ToolImageMosaic.overflowCount(for: cap) == 0)
+    #expect(ToolImageMosaic.visibleCount(for: cap + 1) == cap)
+    #expect(ToolImageMosaic.overflowCount(for: cap + 1) == 1)
+    #expect(ToolImageMosaic.visibleCount(for: 30) == cap)
+    #expect(ToolImageMosaic.overflowCount(for: 30) == 30 - cap)
+    #expect(ToolImageMosaic.visibleCount(for: 10, limit: 4) == 4)
+    #expect(ToolImageMosaic.overflowCount(for: 10, limit: 4) == 6)
+
+    // Lone image keeps full 1,600 px thumbnail sharpness; multi-image grids use 640 px tiles.
+    #expect(ToolImageMosaic.thumbnailLongEdge(forImageCount: 1) == ImageDownsampling.thumbnailLongEdge)
+    #expect(ToolImageMosaic.thumbnailLongEdge(forImageCount: 2) == ImageDownsampling.mosaicThumbnailLongEdge)
+    #expect(ToolImageMosaic.thumbnailLongEdge(forImageCount: 30) == ImageDownsampling.mosaicThumbnailLongEdge)
+
+    // Accessibility labels stay unchanged below the cap and announce overflow counts above it.
+    #expect(ToolImageMosaicTile.accessibilityLabel(index: 0, total: 4, overflowCount: 0) == "Open tool image 1 of 4")
+    #expect(ToolImageMosaicTile.accessibilityLabel(index: 11, total: 13, overflowCount: 1) == "Show 1 more image")
+    #expect(ToolImageMosaicTile.accessibilityLabel(index: 11, total: 30, overflowCount: 18) == "Show 18 more images")
+  }
+
   @Test func markdownImageAndMermaidDiagramReviseRowsOnAsyncHeightChanges() {
     // Cached Markdown images laid out on Frame 0 do not revise the row when `.task` runs.
     #expect(!MarkdownImage.revisesRow(hadImage: true, wasFailed: false, nextImage: true, nextFailed: false))
@@ -377,6 +537,111 @@ struct JustifiedImageRowsTests {
     #expect(MermaidDiagramCard.revisesRow(laidOutSize: nil, renderedSize: preloaded))
     #expect(MermaidDiagramCard.revisesRow(laidOutSize: preloaded, renderedSize: CGSize(width: 320, height: 240)))
   }
+
+  @MainActor
+  @Test func imageLayoutsPlaceZeroAndTinyWidthsWithoutUnclippedOverflow() throws {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let tinyCG = try #require(
+      UIGraphicsImageRenderer(size: CGSize(width: 16, height: 10), format: format).image { ctx in
+        UIColor.systemBlue.setFill()
+        ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 10))
+      }.cgImage
+    )
+    // Logical point size 2000x1250 without allocating a 10 MB bitmap.
+    let huge = UIImage(cgImage: tinyCG, scale: 16.0 / 2000.0, orientation: .up)
+    #expect(abs(huge.size.width - 2000) < 0.01)
+    #expect(abs(huge.size.height - 1250) < 0.01)
+
+    let aspects: [CGFloat] = [1.6, 1.6, 1.6, 1.6]
+    #expect(JustifiedImageRows(aspects: aspects, width: 0).frames.isEmpty)
+    let narrowJustified = JustifiedImageRows(aspects: aspects, width: 8)
+    #expect(narrowJustified.frames.count == 4)
+    #expect(narrowJustified.frames.allSatisfy { $0.width >= 0 && $0.height >= 0 })
+
+    #expect(AgentImageBento(aspects: aspects, width: 0).tiles.isEmpty)
+    let narrowBento = AgentImageBento(aspects: aspects, width: 8)
+    #expect(narrowBento.tiles.count == 4)
+    #expect(narrowBento.frames.allSatisfy { $0.width >= 0 && $0.height >= 0 })
+
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+
+    func verifyHosted<V: View>(_ view: V, width: CGFloat, expectZero: Bool) {
+      let host = UIHostingController(rootView: view)
+      host.view.frame = CGRect(x: 0, y: 0, width: width, height: 200)
+      window.addSubview(host.view)
+      defer { host.view.removeFromSuperview() }
+      host.view.setNeedsLayout()
+      host.view.layoutIfNeeded()
+      let imageViews = descendantImageViews(in: host.view)
+      #expect(imageViews.count == 4)
+      for imageView in imageViews {
+        let size = imageView.bounds.size
+        #expect(size.width >= 0 && size.height >= 0)
+        #expect(size.width < 100 && size.height < 100)
+        if expectZero {
+          #expect(size == .zero)
+        }
+      }
+    }
+
+    let justifiedView = JustifiedImagesLayout(aspects: aspects) {
+      ForEach(0..<4, id: \.self) { index in
+        MediaThumbnail(image: huge, ids: ["j-\(index)"], fits: true)
+      }
+    }
+    verifyHosted(justifiedView, width: 0, expectZero: true)
+    verifyHosted(justifiedView, width: 8, expectZero: false)
+
+    let bentoView = AgentImageBentoLayout(aspects: aspects) {
+      ForEach(0..<4, id: \.self) { index in
+        MediaThumbnail(image: huge, ids: ["b-\(index)"], fits: true)
+      }
+    }
+    verifyHosted(bentoView, width: 0, expectZero: true)
+    verifyHosted(bentoView, width: 8, expectZero: false)
+
+    // Extra subviews beyond aspect count are placed at .zero instead of .unspecified (2000x1250).
+    let extraJustified = UIHostingController(
+      rootView: JustifiedImagesLayout(aspects: [1.6]) {
+        MediaThumbnail(image: huge, ids: ["ej-0"], fits: true)
+        MediaThumbnail(image: huge, ids: ["ej-1"], fits: true)
+      }
+    )
+    extraJustified.view.frame = CGRect(x: 0, y: 0, width: 320, height: 300)
+    window.addSubview(extraJustified.view)
+    defer { extraJustified.view.removeFromSuperview() }
+    extraJustified.view.layoutIfNeeded()
+    let extraViews = descendantImageViews(in: extraJustified.view)
+    #expect(extraViews.count == 2)
+    #expect(extraViews.contains { $0.bounds.size == .zero })
+    #expect(extraViews.allSatisfy { $0.bounds.width <= 320.5 && $0.bounds.height <= 300.5 })
+  }
+}
+
+@MainActor
+private func descendantImageViews(in root: UIView) -> [UIImageView] {
+  var result: [UIImageView] = []
+  var stack = [root]
+  while let view = stack.popLast() {
+    if let imageView = view as? UIImageView { result.append(imageView) }
+    stack.append(contentsOf: view.subviews)
+  }
+  return result
+}
+
+@MainActor
+private func collectAnimationKeys(in root: CALayer) -> [String] {
+  var keys: [String] = []
+  var stack = [root]
+  while let layer = stack.popLast() {
+    if let current = layer.animationKeys() { keys.append(contentsOf: current) }
+    if let sublayers = layer.sublayers { stack.append(contentsOf: sublayers) }
+  }
+  return keys
 }
 
 private final class DraggingListScrollView: UIScrollView {

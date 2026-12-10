@@ -10,7 +10,7 @@ final class CatchUpSwipeLabTests: SessionLabUITestCase {
   /// snap back, with 0 reversal frames across all post-release flights.
   func testCatchUpFastShortFlicksAndSlowDragsVerifyTrace() async throws {
     continueAfterFailure = false
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: ["-lab-catch-up-trace"])
+    try await start(mode: "intro", launchArguments: ["-lab-catch-up-trace"])
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "add"])
     _ = try await fixture(path: "/lab/other-session", body: ["action": "input"])
@@ -80,7 +80,7 @@ final class CatchUpSwipeLabTests: SessionLabUITestCase {
   /// glides upward monotonically on the shortcut spring without a single-frame jump.
   func testCatchUpExitGlidesSessionRowsMonotonically() async throws {
     continueAfterFailure = false
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     defer { Task { try? await self.setLabTimeScale(1.0, force: true) } }
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 1])

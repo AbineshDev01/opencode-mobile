@@ -1,0 +1,13 @@
+[workspace]
+members = ["rune-shim", "procwatch-shim", "rune-mermaid", "rune-ios-ffi"]
+resolver = "2"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+strip = "debuginfo"
+
+[patch.crates-io]
+resvg = { path = "resvg-0.50.0" }

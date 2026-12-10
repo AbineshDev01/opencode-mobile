@@ -352,18 +352,7 @@ struct ConnectionHealthTests {
     for (url, route) in cases {
       #expect(ConnectionRoute(url: url) == route, "\(url)")
     }
-    #expect(OpenCodeServer.reachabilityRank("https://fd.example.com") == 0)
-    #expect(OpenCodeServer.reachabilityRank("https://fcm.example.com") == 0)
-    #expect(OpenCodeServer.reachabilityRank("http://[fc00::1]:4096") == 5)
-    #expect(OpenCodeServer.reachabilityRank("http://[fd7a:115c:a1e0::1]:4096") == 3)
-    #expect(OpenCodeServer.reachabilityRank("http://localhost:4096") == 7)
-    #expect(OpenCodeServer.reachabilityRank("http://127.0.0.2:4096") == 7)
-    #expect(OpenCodeServer.reachabilityRank("http://[::ffff:127.0.0.1]:4096") == 7)
-    #expect(OpenCodeServer.reachabilityRank("http://[::ffff:192.168.1.20]:4096") == 5)
-    #expect(OpenCodeServer.reachabilityRank("http://[::ffff:100.64.0.1]:4096") == 3)
-    #expect(OpenCodeServer.reachabilityRank("http://[::ffff:203.0.113.9]:4096") == 1)
     #expect(OpenCodeServer.isLoopback("http://127.0.0.2:4096"))
-    #expect(OpenCodeServer.reachabilityRank("not a url") == 8)
     #expect(OpenCodeServer.isLoopback("http://[::1]:4096"))
     #expect(!OpenCodeServer.isLoopback("http://localhost.example.com"))
   }

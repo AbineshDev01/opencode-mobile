@@ -153,9 +153,7 @@ nonisolated enum SessionMediaTileLoader {
 
   /// “0:08”, “12:04”, “1:02:03”.
   static func durationText(_ seconds: TimeInterval) -> String {
-    let total = max(0, Int(seconds.rounded()))
-    let (hours, minutes, rest) = (total / 3600, total / 60 % 60, total % 60)
-    return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
+    ClockText.duration(seconds)
   }
 }
 

@@ -196,7 +196,7 @@ struct PastedTextOutboxTests {
     let store = TestStore(initialState: state) { SessionFeature() } withDependencies: {
       $0.uuid = .incrementing
       $0.openCodeClient.sendPrompt = { _, _, _, attachments, _, _, _ in sent.withValue { $0.append(attachments) } }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in throw OpenCodeClientError(message: "Missing", statusCode: 404) }
@@ -306,5 +306,69 @@ struct UserBubbleFoldTests {
     }
     #expect(copied.value == ["Check the upload retry schedule.", foldedText])
     #expect(haptics.value == ["tap", "tap"], "Each copy plays .tap")
+  }
+  @Test func shouldChangeTextInAndPasteAndMatchStyleRouteLargePastesToCard() {
+    var captured: [String] = []
+    var draft = "Prefix: "
+    let input = ComposerTextInput(
+      text: .init(get: { draft }, set: { draft = $0 }),
+      currentText: { draft },
+      isFocused: .constant(false),
+      expanded: true,
+      onImagePaste: { _ in },
+      onLongTextPaste: { captured.append($0) }
+    )
+    let view = ImagePasteTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
+    let coordinator = input.makeCoordinator()
+    view.delegate = coordinator
+    input.configure(view, coordinator: coordinator)
+
+    let hugeLine = String(repeating: "x", count: 100_000)
+    let allowed = coordinator.textView(view, shouldChangeTextIn: NSRange(location: 8, length: 0), replacementText: hugeLine)
+    #expect(!allowed)
+    #expect(captured == [hugeLine])
+    #expect(view.text == "Prefix: ")
+
+    // When answering a request (onLongTextPaste == nil), shouldChangeTextIn allows inline insertion.
+    view.longTextPasteHandler = nil
+    #expect(coordinator.textView(view, shouldChangeTextIn: NSRange(location: 8, length: 0), replacementText: hugeLine))
+  }
+
+  @Test func composerPreservesTextKit2WithoutChipsAndHandles200KBSingleLineWithoutFreezing() {
+    let hugeSingleLine = "/" + String(repeating: "abcdefghij", count: 20_000)
+    let bridge = ComposerAutocompleteTextBridge()
+    bridge.isEnabled = true
+    let view = ImagePasteTextView(frame: CGRect(x: 0, y: 0, width: 340, height: 120))
+    let input = ComposerTextInput(
+      text: .constant(hugeSingleLine),
+      currentText: { hugeSingleLine },
+      isFocused: .constant(false),
+      expanded: true,
+      onImagePaste: { _ in },
+      autocompleteBridge: bridge
+    )
+    let coordinator = input.makeCoordinator()
+    view.delegate = coordinator
+
+    let clock = ContinuousClock()
+    let elapsed = clock.measure {
+      input.configure(view, coordinator: coordinator)
+      let measured = input.measureSize(width: 340, uiView: view)
+      #expect(measured.height > 80 && measured.height < 260)
+      #expect(view.isScrollEnabled)
+      _ = view.sizeThatFits(CGSize(width: 340, height: CGFloat.greatestFiniteMagnitude))
+      view.layoutIfNeeded()
+    }
+    #expect(view.textLayoutManager != nil, "TextKit 2 stays active when no inline chips are present")
+    #expect(elapsed < .milliseconds(500))
+
+    let detectElapsed = clock.measure {
+      #expect(AutocompleteTrigger.detect(in: hugeSingleLine) == nil)
+      #expect(AutocompleteTrigger.detect(in: "/review @kit")?.query == "kit")
+      #expect(AutocompleteTrigger.detect(in: hugeSingleLine + " @kit")?.query == "kit")
+    }
+    #expect(detectElapsed < .milliseconds(50))
+    #expect(PastedText.normalizeLineEndings("a\r\nb\rc\n") == "a\nb\nc\n")
+    #expect(ImagePasteTextView.isSingleAppendedNewline("hello\r\n", after: "hello\r"))
   }
 }

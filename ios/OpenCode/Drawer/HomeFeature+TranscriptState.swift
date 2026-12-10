@@ -188,8 +188,7 @@ extension HomeFeature.State {
     guard now > Date(timeIntervalSince1970: 0) else { return }
     let priority = transcriptCachePriority(for: session, status: statusSnapshot())
     var updated = cachedTranscriptSnapshots
-    updated.touch(serverID: server.persistenceID, sessionID: session.id, priority: priority, at: now)
-    guard updated != cachedTranscriptSnapshots else { return }
+    guard updated.touch(serverID: server.persistenceID, sessionID: session.id, priority: priority, at: now) else { return }
     $cachedTranscriptSnapshots.withLock { $0 = updated }
   }
 
@@ -240,34 +239,49 @@ extension HomeFeature.State {
     let validNow = now > Date(timeIntervalSince1970: 0) ? now : nil
     let status = statusSnapshot()
     let openID = sessionDetail?.session?.id
+    let serverID = server.persistenceID
+    let pinnedKeys = Set(pinnedSessionKeys)
     var validUpdatedAt: [String: Date] = [:]
+    validUpdatedAt.reserveCapacity(sessions.count)
     var priorities: [String: CachedTranscriptSnapshots.Priority] = [:]
+    priorities.reserveCapacity(sessions.count)
     for session in sessions {
       validUpdatedAt[session.id] = session.updatedAt
-      priorities[session.id] = transcriptCachePriority(for: session, status: status)
+      priorities[session.id] = CachedTranscriptSnapshots.Priority(
+        needsInput: status.attention.contains(session.id),
+        isWorking: status.busy.contains(session.id),
+        isPinned: pinnedKeys.contains("\(serverID)|\(session.id)"),
+        isUnread: status.isUnread(session) && !status.isMuted(session.id)
+      )
     }
-    let serverID = server.persistenceID
     let updates = sessions.first { $0.id == sessionID }.flatMap { session in
       transcriptCache[sessionID].map { items -> [CachedTranscriptSnapshots.Entry] in
         // Reading the open session again and finding nothing new keeps the
         // access time opening it stamped (`touchCachedTranscript`): a fresh
         // stamp on every read rewrote the whole cache file each time.
-        let stamps = session.id == openID && cachedTranscriptSnapshots.entries.first {
-          $0.serverID == serverID && $0.sessionID == session.id
-        }?.items != items
+        let existing = session.id == openID
+          ? cachedTranscriptSnapshots.entries.first { $0.serverID == serverID && $0.sessionID == session.id }
+          : nil
+        let itemsUnchanged = existing.map { $0.items == items } ?? false
+        let stamps = session.id == openID && !itemsUnchanged
         return [CachedTranscriptSnapshots.Entry(
           serverID: serverID,
           sessionID: session.id,
           updatedAt: session.updatedAt,
-          items: items,
+          items: itemsUnchanged ? existing!.items : items,
           lastAccessedAt: stamps ? validNow : nil,
           priority: priorities[session.id]?.nonEmpty
         )]
       }
     } ?? []
     var updated = cachedTranscriptSnapshots
-    updated.upsertEntries(for: serverID, with: updates, validUpdatedAt: validUpdatedAt, priorities: priorities, now: validNow)
-    guard updated != cachedTranscriptSnapshots else { return }
+    guard updated.upsertEntries(
+      for: serverID,
+      with: updates,
+      validUpdatedAt: validUpdatedAt,
+      priorities: priorities,
+      now: validNow
+    ) else { return }
     $cachedTranscriptSnapshots.withLock { $0 = updated }
   }
 

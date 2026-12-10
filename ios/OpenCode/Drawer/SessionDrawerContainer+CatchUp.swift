@@ -40,6 +40,8 @@ extension SessionDrawerViewController {
       finishModeTransition()
     }
     if stage != nil, previous == nil {
+      notifyDrawerWillHide()
+      pageStack.finishTransition()
       keyboardHold.letGo()
       if isPresented {
         isPresented = false

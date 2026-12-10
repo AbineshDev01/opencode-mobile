@@ -88,7 +88,7 @@ final class OpticalInsetLabTests: SessionLabUITestCase {
     for (tag, arguments) in Self.appearances {
       app.terminate()
       try await start(
-        mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
+        mode: "markdown",
         launchArguments: arguments + ["-voice-mode-enabled", "<true/>", "-voice-engine", "gpt-live", "-voice-server", "connected", "-tuning-enabled", "NO"],
         environment: voiceDemo(launchEnvironment).merging([
           "OPENCODE_LAB_VOICE_CONNECT_DELAY": "0.5", "OPENCODE_LAB_VOICE_DROP_AT": "0.5",
@@ -151,7 +151,7 @@ final class OpticalInsetLabTests: SessionLabUITestCase {
     }
     app.terminate()
 
-    try await start(mode: "question", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "question", launchArguments: interfaceStyleArguments("dark"))
     let custom = app.buttons["request-custom"]
     if custom.waitForExistence(timeout: 10) {
       try await waitUntilStill([custom, composer])
@@ -243,7 +243,7 @@ final class OpticalInsetLabTests: SessionLabUITestCase {
   }
 
   private func surveyRequestBar(_ tag: String, arguments: [String]) async throws {
-    try await start(mode: "question", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments)
+    try await start(mode: "question", launchArguments: arguments)
     let custom = app.buttons["request-custom"]
     guard custom.waitForExistence(timeout: 10) else { return app.terminate() }
     try await waitUntilStill([custom, composer])
@@ -360,7 +360,7 @@ final class OpticalInsetLabTests: SessionLabUITestCase {
   }
 
   private func openBackgroundWork(arguments: [String]) async throws {
-    try await start(mode: "background-work", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments)
+    try await start(mode: "background-work", launchArguments: arguments)
     XCTAssertTrue(capsule.waitForExistence(timeout: 10))
     XCTAssertTrue(plus.waitForExistence(timeout: 10))
   }

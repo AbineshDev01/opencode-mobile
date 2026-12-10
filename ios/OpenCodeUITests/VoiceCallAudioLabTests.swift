@@ -15,7 +15,7 @@ final class VoiceCallAudioLabTests: SessionLabUITestCase {
   private var row: XCUIElement { app.descendants(matching: .any)["voice-audio-row"] }
 
   func testPlayerRowPausesAndStops() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"))
     startCallFromDrawer()
     try await Task.sleep(for: .seconds(2))
     CFNotificationCenterPostNotification(

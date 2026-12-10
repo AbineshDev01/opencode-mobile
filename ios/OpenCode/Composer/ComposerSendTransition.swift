@@ -45,8 +45,13 @@ final class ComposerSendTransition {
     cancelPrepared()
     images.prepare(attachments, reduceMotion: reduceMotion)
     guard !reduceMotion, let input, !input.text.isEmpty, let window = input.window else { return }
-    input.layoutManager.ensureLayout(for: input.textContainer)
-    let textBounds = input.layoutManager.usedRect(for: input.textContainer)
+    guard let textLayoutManager = input.textLayoutManager else { return }
+    if input.textStorage.length <= ImagePasteTextView.maxFullLayoutLength {
+      textLayoutManager.ensureLayout(for: textLayoutManager.documentRange)
+    } else if let viewport = textLayoutManager.textViewportLayoutController.viewportRange {
+      textLayoutManager.ensureLayout(for: viewport)
+    }
+    let textBounds = textLayoutManager.usageBoundsForTextContainer
       .offsetBy(dx: input.textContainerInset.left, dy: input.textContainerInset.top)
       .intersection(input.bounds)
     guard !textBounds.isEmpty,
@@ -133,6 +138,7 @@ final class ComposerSendTransition {
       flight.chrome = label
     }
     Self.hide(cell.contentView, in: &flight)
+    if imageLanding { images.bringToFront(itemID) }
     flights[itemID] = flight
     LabMarks.mark("send_flight_started", values: ["composer": preparedFromComposer ? 1 : 0])
     return true

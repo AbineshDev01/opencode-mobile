@@ -37,33 +37,7 @@ extension MotionXRay {
 
     appendAutocompleteSurfaces(into: &emitted, zCounter: &zCounter, composerRect: comp.composerRect)
 
-    // 2. AttachmentMenuOverlay (+ Menu) logical surface
-    if let menu = attachmentMenuTelemetry, menu.phase != "closed", menu.menuRect.count == 4, menu.menuRect[2] > 0 {
-      let menuOpacity = menu.handedOff ? 0.0 : 1.0
-      let menuBlur = menu.handedOff ? 10.0 : 0.0
-      emitted.append(LayerRecord(
-        id: "S:plus-menu-surface",
-        label: menu.handedOff ? "Plus Menu Overlay (Handed Off · Faded at .menu)" : "Plus Menu Overlay (Glass + Rows)",
-        group: "Plus Menu",
-        viewClass: "AttachmentMenuOverlay",
-        layerClass: "GlassEffectLayer",
-        swiftUIName: "AttachmentMenuOverlay.glassPanel",
-        accessibilityID: "attachment-menu",
-        textSnippet: "Camera · Photos · Files · Paste",
-        lineage: ["UIWindow(0)", "SessionView", "AttachmentMenuOverlay", "glassPanel"],
-        depth: 4, zOrder: 60, frame: menu.menuRect,
-        opacity: menuOpacity, effectiveOpacity: menuOpacity,
-        cornerRadius: Double(AttachmentMenuMetrics.cornerRadius),
-        blurRadius: menuBlur, isGlass: true, glassMaterial: "Liquid Glass (.regular)",
-        filters: menuBlur > 0 ? ["gaussianBlur(\(Int(menuBlur)))"] : [],
-        tunableAttribution: ["composer.plus.open.duration", "composer.plus.open.bounce", "composer.plus.menuBlur", "composer.plus.menuScale"],
-        solverAttribution: "AttachmentMenuOverlay(phase=\(menu.phase), handedOff=\(menu.handedOff))",
-        sourceLocation: "OpenCode/Composer/AttachmentMenu.swift:649 · OpenCode/Session/SessionView+Attachments.swift:12",
-        isSyntheticSurface: true
-      ))
-    }
-
-    // 3. ComposerMorphSurface (Photo Sheet) logical surfaces
+    // 2. ComposerMorphSurface (Photo Sheet) logical surfaces
     if let morph = morphTelemetry["photo-sheet"], morph.progress > 0.001 || morph.phase != "closed" {
       let glassRect = morph.stretchedRect
       let contentShowing = min(max(morph.reveal, 0), 1)

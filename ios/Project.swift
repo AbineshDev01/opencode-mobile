@@ -37,6 +37,7 @@ let tca = PackageRef(
 )
 let webRTC = PackageRef("WebRTC", url: "https://github.com/stasel/WebRTC", .exact("154.0.0"))
 let swiftMath = PackageRef("SwiftMath", url: "https://github.com/mgriebling/SwiftMath", .exact("1.7.3"))
+let runeKit = PackageRef("RuneKit", path: "Vendor/RuneKit")
 let scrawlKit = PackageRef("ScrawlKit", path: "Vendor/ScrawlKit")
 let hotReloadKit = PackageRef(
     "HotReloadKit",
@@ -64,13 +65,28 @@ let openCodeShare = ExtensionTarget(
         "OpenCode/System/Share/ShareSender.swift",
         "OpenCode/System/Share/ShareConversation.swift",
         "OpenCode/System/Share/ShareComposition.swift",
+        "OpenCode/System/Share/ShareDictation.swift",
         "OpenCode/System/Share/ShareSuggestion.swift",
+        // Share Sheet dictation draws and handles the mic exactly as the composer does.
+        "OpenCode/Core/ScreenVisibility.swift",
+        "OpenCode/Composer/DictationLevels.swift",
+        "OpenCode/Composer/DictationHoldTracker.swift",
+        "OpenCode/Composer/MicPressGesture.swift",
+        "OpenCode/Voice/DotScopeView.swift",
+        "OpenCode/Voice/DotScopeSimulation.swift",
+        "OpenCode/Voice/DotScopeBeamField.swift",
+        "OpenCode/Voice/DotScopeShaders.metal",
     ],
     entitlements: .file(
         "OpenCodeShare/OpenCodeShare.entitlements",
         asserting: [appGroup.capability]
     ),
-    settings: signing <> versioning <> swift6Main <> nonTestableDebug <> appStoreConditions
+    settings: signing
+        <> versioning
+        <> swift6Main
+        <> nonTestableDebug
+        <> .compilationConditions(["OPENCODE_SHARE"])
+        <> appStoreConditions
 )
 
 let openCodeNotifications = ExtensionTarget(
@@ -132,7 +148,7 @@ var openCode = AppTarget(
     sources: [
         .folder(
             "OpenCode",
-            excludes: ["**/AGENTS.md", "**/*.generated.swift"] + (appStore ? ["Settings/WhatsNew/Entries"] : [])
+            excludes: ["**/AGENTS.md", "**/*.generated.swift"] + (appStore ? ["Settings/WhatsNew/Entries", "Settings/Onboarding/SignalFieldShaders.metal"] : [])
         ),
         .generated("OpenCode/Settings/WhatsNew/WhatsNewList.generated.swift"),
         .resources("AppIcon.icon"),
@@ -142,6 +158,8 @@ var openCode = AppTarget(
         tca.product(),
         webRTC.product(),
         swiftMath.product(),
+        runeKit.product("RuneMermaidKit"),
+        runeKit.product("RuneSVGKit"),
     ] + (appStore ? [] : [scrawlKit.product()]),
     embed: [openCodeShare, openCodeWidgets, openCodeNotifications],
     entitlements: .file(
@@ -319,6 +337,8 @@ if hotReload {
 /// Developer page, tuning, the screen-request tool), left out of its unit tests.
 let appStoreExcludedTests = [
     "ScrawlMicrophoneTests.swift", "TraceTests.swift", "DiagnosticsViewTests.swift", "TuningTests.swift",
+    "PlaygroundFixtureTests.swift", "SlowMotionTests.swift", "TuningMotionGroupTests.swift",
+    "OnboardingPlaygroundFeatureTests.swift", "SignalFieldTests.swift", "SessionViewInvalidationTests.swift",
     "ClientToolsTests.swift", "VoiceOpenLinkTests.swift", "VoiceScreenRequestTests.swift", "VoiceCallRowsTests.swift",
 ]
 

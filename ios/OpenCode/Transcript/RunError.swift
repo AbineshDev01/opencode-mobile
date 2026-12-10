@@ -5,11 +5,15 @@ import Foundation
 /// The transcript shows it in the Working line's place, in plain words, with
 /// one way forward; the type and the provider's message stay for Details.
 nonisolated struct OpenCodeRunError: Equatable, Codable, Sendable {
+  static let maxRetryAfterMs = 45 * 86_400_000
+
   var type: String
   var message: String
   var status: Int? = nil
   /// Recorded on the run's `idle` message: nothing replied before it failed.
   var beforeReply = false
+  var retryAfterMs: Int? = nil
+  var resetAt: Date? = nil
 
   /// What to do about it, by what went wrong.
   enum Action: String, Equatable, Codable, Sendable, CaseIterable {
@@ -50,6 +54,11 @@ nonisolated struct OpenCodeRunError: Equatable, Codable, Sendable {
     case "provider.content-filter": "Safety filter blocked the reply"
     case "provider.rate-limit": "Rate limit reached"
     case "provider.quota": "Usage limit reached"
+    case "provider.free-limit": "Free usage limit reached"
+    case "provider.go-limit": "OpenCode Go usage limit reached"
+    case "provider.budget-limit": "Workspace usage limit reached"
+    case "provider.model-budget-limit": "Model spend limit reached"
+    case "provider.chatgpt-limit", "provider.chatgpt-workspace-limit": "ChatGPT usage limit reached"
     case "provider.auth": "The provider rejected its key"
     case "provider.invalid-request": isContextOverflow ? "Session too long for this model" : "The provider rejected the request"
     case "provider.internal": isOverloaded ? "The model is overloaded" : "The provider had a problem"
@@ -59,8 +68,85 @@ nonisolated struct OpenCodeRunError: Equatable, Codable, Sendable {
     case "provider.no-route", "provider.unknown": "This model isn’t available"
     case "provider.unsupported-operation": "This model can’t do that"
     case "tool.execution": "A tool failed and the run stopped"
-    default: "The run stopped with an error"
+    default: cleanedSummary ?? "The run stopped with an error"
     }
+  }
+
+  /// Shown in `RunErrorRow`: includes remaining reset time while a quota/limit window is active.
+  func displayLine(at now: Date = .now) -> String {
+    guard !isStop, let remaining = remainingResetText(at: now) else { return line }
+    return "\(line) · resets in \(remaining)"
+  }
+
+  /// Human-readable countdown while `resetAt` is still in the future.
+  func remainingResetText(at now: Date = .now) -> String? {
+    guard let resetAt else { return nil }
+    let delta = resetAt.timeIntervalSince(now)
+    guard delta > 0, delta <= Double(Self.maxRetryAfterMs) / 1_000 else { return nil }
+    let remainingSeconds = Int(delta.rounded(.up))
+    if remainingSeconds < 60 { return "\(remainingSeconds)s" }
+    let totalMinutes = Int((Double(remainingSeconds) / 60).rounded(.up))
+    if totalMinutes < 60 { return "\(totalMinutes)m" }
+    let hours = totalMinutes / 60
+    let minutes = totalMinutes % 60
+    if hours < 24 {
+      return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
+    }
+    let days = hours / 24
+    let remHours = hours % 24
+    return remHours > 0 ? "\(days)d \(remHours)h" : "\(days)d"
+  }
+
+  /// Unwraps JSON error envelopes and extracts a clean plain-English summary
+  /// for unmapped error types instead of hiding the message (#185).
+  var cleanedSummary: String? {
+    guard !isStop else { return nil }
+    var candidate = Self.unwrapErrorMessage(message)
+    if candidate.lowercased().hasPrefix("error:") {
+      candidate = String(candidate.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    guard let firstLine = candidate
+      .components(separatedBy: .newlines)
+      .map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+      .first(where: { !$0.isEmpty })
+    else { return nil }
+    // Never surface raw JSON objects/arrays or bare error identifiers.
+    if firstLine.hasPrefix("{") || firstLine.hasPrefix("[") { return nil }
+    if !firstLine.contains(" "), (firstLine.contains(".") || firstLine.contains("_")) { return nil }
+    var summary = firstLine
+    while summary.last == "." { summary.removeLast() }
+    guard !summary.isEmpty else { return nil }
+    if summary.count > 120 {
+      summary = String(summary.prefix(119)).trimmingCharacters(in: .whitespaces) + "…"
+    }
+    return summary
+  }
+
+  private static func unwrapErrorMessage(_ raw: String) -> String {
+    var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.lowercased().hasPrefix("error:") {
+      text = String(text.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    for _ in 0..<2 {
+      guard text.hasPrefix("{"), let data = text.data(using: .utf8),
+            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+      else { break }
+      if let errObj = obj["error"] as? [String: Any], let msg = errObj["message"] as? String, !msg.isEmpty {
+        text = msg.trimmingCharacters(in: .whitespacesAndNewlines)
+      } else if let msg = obj["message"] as? String, !msg.isEmpty {
+        text = msg.trimmingCharacters(in: .whitespacesAndNewlines)
+      } else {
+        break
+      }
+    }
+    if let brace = text.range(of: " {") {
+      let tail = String(text[brace.lowerBound...]).trimmingCharacters(in: .whitespaces)
+      if tail.hasSuffix("}"), let data = tail.data(using: .utf8), (try? JSONSerialization.jsonObject(with: data)) != nil {
+        let prefix = String(text[..<brace.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !prefix.isEmpty { text = prefix }
+      }
+    }
+    return text
   }
 
   /// The one action the line offers; the hold menu has the rest.
@@ -69,7 +155,12 @@ nonisolated struct OpenCodeRunError: Equatable, Codable, Sendable {
     case "aborted", "permission.rejected": nil
     case "provider.content-filter": .edit
     case "provider.invalid-request": isContextOverflow ? .compact : .edit
-    case "provider.quota", "provider.auth", "provider.no-route", "provider.unknown", "provider.unsupported-operation": .switchModel
+    case "provider.quota", "provider.free-limit", "provider.go-limit",
+         "provider.budget-limit", "provider.model-budget-limit",
+         "provider.chatgpt-limit", "provider.chatgpt-workspace-limit",
+         "provider.auth", "provider.no-route", "provider.unknown",
+         "provider.unsupported-operation":
+      .switchModel
     default: .tryAgain
     }
   }

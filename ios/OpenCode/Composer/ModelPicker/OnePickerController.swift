@@ -427,12 +427,19 @@ final class OnePickerController {
     launchGeneration &+= 1
     displayLink.stop()
     removeKeyboardObserver()
-    searchFocused = false
-    restoresComposerFocus = false
     handedKeyboardToComposer = false
     awaitsKeyboardCloseSync = false
     ignoresDragUntilRelease = false
-    frozenSections = nil
+    closeSyncWaitElapsed = 0
+    guard simulation.phase != .closed
+            || simulation.isDragging
+            || searchFocused
+            || restoresComposerFocus
+            || frozenSections != nil
+    else { return }
+    if searchFocused { searchFocused = false }
+    if restoresComposerFocus { restoresComposerFocus = false }
+    if frozenSections != nil { frozenSections = nil }
     simulation.reset()
     syncPoseWithoutAnimation()
     #if DEBUG

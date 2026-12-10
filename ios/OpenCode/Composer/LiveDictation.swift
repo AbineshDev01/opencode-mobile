@@ -15,6 +15,7 @@ actor LiveDictation {
     let output: AsyncThrowingStream<String, Error>.Continuation
     let sessionToken: Int
     var capture: DictationCapture?
+    private var captureStopped = false
     var recognition: Task<Void, Never>?
     var model: DictationModel?
     /// The model load this press took, until its model is in hand.
@@ -30,6 +31,12 @@ actor LiveDictation {
       self.press = press
       self.output = output
       self.sessionToken = sessionToken
+    }
+
+    func stopCapture() {
+      guard !captureStopped, let capture else { return }
+      captureStopped = true
+      capture.stop()
     }
   }
 
@@ -61,7 +68,12 @@ actor LiveDictation {
     }
   }
 
+  /// Settle wait before one reconfigure-and-retry after a transient audio
+  /// startup failure (e.g. `com.apple.coreaudio.avfaudio` `1852797029`).
+  static let captureRetryDelay: Duration = .milliseconds(150)
+
   private let engine: DictationEngine
+  private let retrySleep: @Sendable (Duration) async throws -> Void
   private var current: Recording?
   /// Stopped recordings still finalizing, by press: a cancel (a call
   /// starting) discards them too.
@@ -76,8 +88,12 @@ actor LiveDictation {
   /// still call `warmModel()` directly and can recover.
   private var prepareUnsupportedLocale: String?
 
-  init(engine: DictationEngine) {
+  init(
+    engine: DictationEngine,
+    retrySleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+  ) {
     self.engine = engine
+    self.retrySleep = retrySleep
   }
 
   /// Loads the next press's model, or joins the load under way. Never
@@ -164,9 +180,13 @@ actor LiveDictation {
   private func record(_ press: Int) async throws -> AsyncThrowingStream<String, Error> {
     DictationLatency.mark("client_start")
     guard isLive(press) else { throw CancellationError() }
-    // A recording still running finishes on its own; the press doesn't wait.
+    // Stop the old microphone before starting the new engine so two
+    // AVAudioEngine instances never overlap; model finalization still runs
+    // asynchronously so the new press doesn't wait on it.
     if let previous = current {
       current = nil
+      previous.stopCapture()
+      previous.input.end()
       Task { await self.finish(previous) }
     }
     // Already granted (nearly always): straight on, with no hop off the actor.
@@ -184,15 +204,11 @@ actor LiveDictation {
       release(recording)
       throw CancellationError()
     }
-    recording.capture = try engine.startCapture(recording.input) { [weak self, weak recording] event in
-      switch event {
-      case .interrupted:
-        // Finalizing what was heard ends the stream, so the reducer leaves
-        // the dictating state with the words in the draft, unsent. Leaving
-        // the app is no interruption: background audio keeps the mic on.
-        guard let recording else { return }
-        Task { await self?.interrupt(recording) }
-      }
+    recording.capture = try await startCaptureWithRetry(for: recording)
+    guard isLive(press), engine.sessionOwner() == recording.sessionToken else {
+      recording.stopCapture()
+      release(recording)
+      throw CancellationError()
     }
     current = recording
     DictationLatency.mark("mic_live")
@@ -204,6 +220,52 @@ actor LiveDictation {
     }
     recording.recognition = Task { await self.recognize(recording) }
     return transcripts
+  }
+
+  private func startCaptureWithRetry(for recording: Recording) async throws -> DictationCapture {
+    let onEvent: @Sendable (DictationCaptureEvent) -> Void = { [weak self, weak recording] event in
+      switch event {
+      case .interrupted:
+        // Finalizing what was heard ends the stream, so the reducer leaves
+        // the dictating state with the words in the draft, unsent. Leaving
+        // the app is no interruption: background audio keeps the mic on.
+        guard let recording else { return }
+        Task { await self?.interrupt(recording) }
+      }
+    }
+    do {
+      return try engine.startCapture(recording.input, false, onEvent)
+    } catch {
+      guard isLive(recording.press), engine.sessionOwner() == recording.sessionToken else {
+        throw CancellationError()
+      }
+      let summary = DictationError.diagnosticSummary(for: error)
+      guard DictationError.isRetryableCaptureError(error) else {
+        AppLog.voice.error("Dictation capture failed: \(summary)")
+        LabMarks.mark("dictation_capture_failed retry=0 error=\(summary)")
+        throw error
+      }
+      AppLog.voice.notice("Dictation capture failed (\(summary)), retrying once")
+      LabMarks.mark("dictation_capture_retry error=\(summary)")
+      try await retrySleep(Self.captureRetryDelay)
+      guard isLive(recording.press), engine.sessionOwner() == recording.sessionToken else {
+        throw CancellationError()
+      }
+      do {
+        let capture = try engine.startCapture(recording.input, true, onEvent)
+        AppLog.voice.notice("Dictation capture recovered on retry after \(summary)")
+        LabMarks.mark("dictation_capture_recovered")
+        return capture
+      } catch {
+        guard isLive(recording.press), engine.sessionOwner() == recording.sessionToken else {
+          throw CancellationError()
+        }
+        let retrySummary = DictationError.diagnosticSummary(for: error)
+        AppLog.voice.error("Dictation capture failed after retry: \(retrySummary)")
+        LabMarks.mark("dictation_capture_failed retry=1 error=\(retrySummary)")
+        throw error
+      }
+    }
   }
 
   /// Takes the warm model, hands it the audio heard so far, then streams the
@@ -318,7 +380,7 @@ actor LiveDictation {
   private func finish(_ recording: Recording) async {
     finishing[recording.press] = recording
     defer { if finishing[recording.press] === recording { finishing[recording.press] = nil } }
-    recording.capture?.stop()
+    recording.stopCapture()
     // No more audio. A model still loading gets everything heard so far:
     // letting go right after speaking doesn't lose the words.
     recording.input.end()
@@ -332,7 +394,7 @@ actor LiveDictation {
 
   private func discard(_ recording: Recording) async {
     if current === recording { current = nil }
-    recording.capture?.stop()
+    recording.stopCapture()
     recording.input.discard()
     recording.recognition?.cancel()
     recording.results?.cancel()

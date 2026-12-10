@@ -144,7 +144,7 @@ struct FileAttachmentFeatureTests {
       $0.haptics = .recording(haptics)
       $0.openCodeClient.uploadFile = { _, _, _, _ in stream }
       $0.openCodeClient.sendPrompt = { _, _, text, _, files, _, _ in sent.withValue { $0.append((text, files)) } }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in self.session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
@@ -220,6 +220,23 @@ struct FileAttachmentFeatureTests {
     }
     #expect(attempts.value == 2)
     #expect(store.state.canSendPrompt)
+
+    struct RawUploadError: Error {}
+    let rawFile = staged("raw.txt")
+    let rawStore = TestStore(initialState: SessionFeature.State(server: server, session: session, cachedItems: [])) {
+      SessionFeature()
+    } withDependencies: {
+      $0.openCodeClient.uploadFile = { _, _, _, _ in
+        AsyncThrowingStream { $0.finish(throwing: RawUploadError()) }
+      }
+    }
+    await rawStore.send(.filesStaged([rawFile])) {
+      $0.pendingFiles = [ComposerFileAttachment(rawFile)]
+    }
+    await rawStore.receive(.fileUploadFinished(id: rawFile.id, .failure(OpenCodeClientError(message: "Couldn’t upload attachment")))) {
+      $0.pendingFiles[0].status = .failed("Couldn’t upload")
+    }
+    await rawStore.finish()
   }
 
   @Test func removingAnUploadingFileCancelsItAndReleasesAWaitingSend() async {
@@ -235,7 +252,7 @@ struct FileAttachmentFeatureTests {
         }
       }
       $0.openCodeClient.sendPrompt = { _, _, _, _, files, _, _ in #expect(files.isEmpty) }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in self.session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.pendingInputs = { _, _ in [] }

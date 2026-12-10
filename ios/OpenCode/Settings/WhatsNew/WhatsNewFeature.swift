@@ -145,28 +145,22 @@ extension SharedKey where Self == AppStorageKey<Bool>.Default {
 /// switched or added from its server page, a reconnect, leaving Home): a new
 /// Home that keeps the push up keeps the page as it was, and otherwise what
 /// was read is marked seen, as closing the page would have.
-struct WhatsNewAcrossHomes<Base: Reducer>: Reducer where Base.State == AppFeature.State, Base.Action == AppFeature.Action {
-  let base: Base
-
-  func reduce(into state: inout AppFeature.State, action: AppFeature.Action) -> Effect<AppFeature.Action> {
-    let before = state.home?.whatsNew
-    let effect = base.reduce(into: &state, action: action)
-    guard let before, before.isPresented || before.wasViewed else { return effect }
+enum WhatsNewAcrossHomes {
+  static func reconcile(
+    before: WhatsNewFeature.State?,
+    into state: inout AppFeature.State,
+    action: AppFeature.Action
+  ) {
+    guard let before, before.isPresented || before.wasViewed else { return }
     // Closing the page settles it itself.
-    if case .home(.whatsNew(.closed)) = action { return effect }
+    if case .home(.whatsNew(.closed)) = action { return }
     let after = state.home?.whatsNew
-    guard after.map({ !$0.isPresented && !$0.wasViewed }) ?? true else { return effect }
+    guard after.map({ !$0.isPresented && !$0.wasViewed }) ?? true else { return }
     if state.home?.isSettingsShown == true {
       state.home?.whatsNew.isPresented = before.isPresented
       state.home?.whatsNew.wasViewed = before.wasViewed
     } else {
       before.markAllSeen()
     }
-    return effect
   }
-}
-
-extension Reducer where State == AppFeature.State, Action == AppFeature.Action {
-  /// See `WhatsNewAcrossHomes`.
-  func keepingWhatsNewAcrossHomes() -> WhatsNewAcrossHomes<Self> { WhatsNewAcrossHomes(base: self) }
 }

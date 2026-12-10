@@ -132,8 +132,8 @@ SIGNATURE_SPRING_ALLOWLIST: frozenset[str] = frozenset({
     "OpenCode/Drawer/CatchUpFinish.swift",
     "OpenCode/Transcript/TranscriptTextReveal.swift",
     "OpenCode/Transcript/AgentMessageReveal.swift",
-    "OpenCode/Settings/Onboarding/WelcomeStory.swift",
     "OpenCode/Settings/Onboarding/SignalField.swift",
+    "OpenCode/Settings/Onboarding/ResonanceTunables.swift",
 })
 
 # Files whose motion is a measured mirror of a system curve or a render-server loop.

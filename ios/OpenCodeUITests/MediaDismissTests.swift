@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class MediaDismissTests: SessionLabUITestCase {
   private func startLab(_ checkpoint: String, launchArguments: [String] = []) async throws {
-    try await start(mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: launchArguments)
+    try await start(mode: checkpoint, launchArguments: launchArguments)
   }
 
   private var gallery: XCUIElement { app.descendants(matching: .any)["image-gallery"] }

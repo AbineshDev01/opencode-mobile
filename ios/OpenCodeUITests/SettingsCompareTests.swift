@@ -25,8 +25,7 @@ final class SettingsCompareTests: SessionLabUITestCase {
   /// Synchronized dark before/after across Settings, Advanced (Experimental),
   /// and Developer (with Developer Mode on).
   func testSettingsHierarchy() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: ["-voice-call-uploads", "<true/>", "-tuning-enabled", "NO"])
+    try await start(mode: "markdown", launchArguments: ["-voice-call-uploads", "<true/>", "-tuning-enabled", "NO"])
     try await openDrawer()
     tap(button("Settings"))
     XCTAssertTrue(settingsBar.waitForExistence(timeout: 5))
@@ -65,8 +64,7 @@ final class SettingsCompareTests: SessionLabUITestCase {
   /// Settings › Experimental (Advanced on main) from the top: All Experiments
   /// switched on (p217), then scrolled to its end.
   func testExperimentalSettings() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: ["-tuning-enabled", "NO"])
+    try await start(mode: "markdown", launchArguments: ["-tuning-enabled", "NO"])
     // Not `openDrawer()`: an earlier run may have left Inbox Sidebar's rows.
     tap(button("Open sessions"))
     XCTAssertTrue(button("Settings").waitForExistence(timeout: 5))
@@ -121,8 +119,7 @@ final class SettingsCompareTests: SessionLabUITestCase {
   }
 
   func testRemoveHeaderStyleSetting() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: ["-voice-call-uploads", "<true/>", "-tuning-enabled", "NO"])
+    try await start(mode: "markdown", launchArguments: ["-voice-call-uploads", "<true/>", "-tuning-enabled", "NO"])
     try await openDrawer()
     tap(button("Settings"))
     XCTAssertTrue(settingsBar.waitForExistence(timeout: 5))
@@ -143,7 +140,7 @@ final class SettingsCompareTests: SessionLabUITestCase {
   }
 
   private func openLab() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "markdown")
     try await openDrawer()
     let settings = button("Settings")
     XCTAssertTrue(settings.waitForExistence(timeout: 5))
@@ -211,12 +208,7 @@ final class SettingsCompareTests: SessionLabUITestCase {
   /// session, and press Return in the composer to insert a new line instead of
   /// sending.
   func testReturnKeySends() async throws {
-    try await start(
-      mode: "markdown",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: ["-return-key-sends", "<true/>", "-tuning-enabled", "NO"]
-    )
+    try await start(mode: "markdown", launchArguments: ["-return-key-sends", "<true/>", "-tuning-enabled", "NO"])
     try await openDrawer()
     tap(button("Settings"))
     XCTAssertTrue(settingsBar.waitForExistence(timeout: 5))
@@ -295,8 +287,6 @@ final class SettingsCompareTests: SessionLabUITestCase {
   func testVoiceSettingsRedesign() async throws {
     try await start(
       mode: "markdown",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
       launchArguments: [
         "-voice-mode-enabled", "<true/>",
         "-voice-engine", "gpt-live",
@@ -365,8 +355,6 @@ final class SettingsCompareTests: SessionLabUITestCase {
   func testOnboardingAndServerAuditFixes() async throws {
     try await start(
       mode: "markdown",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
       launchArguments: ["-lab-connection-state", "connected", "-voice-call-uploads", "<true/>", "-tuning-enabled", "NO"]
     )
     try await openDrawer()

@@ -67,6 +67,7 @@ final class TranscriptHostingCell: UICollectionViewCell {
   /// only the height the row is given, never its content: the cell answers
   /// from its last measurement instead of measuring SwiftUI again.
   var reusesMeasurement = false
+  private var isMeasuring = false
 #if DEBUG
   /// Hosted SwiftUI measurements this cell ran, for tests.
   private(set) var swiftUIMeasurementsForTesting = 0
@@ -146,6 +147,7 @@ final class TranscriptHostingCell: UICollectionViewCell {
     measuredHeight = 0
     measurement = nil
     reusesMeasurement = false
+    isMeasuring = false
     growthStart = nil
     clipsToBounds = false
     emptyRow = nil
@@ -161,6 +163,13 @@ final class TranscriptHostingCell: UICollectionViewCell {
   }
 
   override func preferredLayoutAttributesFitting(_ attributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
+    guard !isMeasuring else {
+      layoutProbe.enter("cell-sizing-reentrant")
+      layoutProbe.leave()
+      return attributes
+    }
+    isMeasuring = true
+    defer { isMeasuring = false }
     layoutProbe.enter("cell-sizing")
     defer { layoutProbe.leave() }
     guard let fittedHeight else { return measure(attributes) }
