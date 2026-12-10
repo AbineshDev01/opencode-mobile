@@ -139,6 +139,7 @@
     <string name="settings_voice_enable">启用语音</string>
     <string name="settings_voice_model">模型</string>
     <string name="settings_voice_model_description">语音模型</string>
+    <string name="settings_voice_model_automatic">自动</string>
     <string name="settings_voice_call_voice">音色</string>
     <string name="settings_voice_raise_to_talk">抬起通话</string>
     <string name="settings_voice_call_sounds">通话音效</string>

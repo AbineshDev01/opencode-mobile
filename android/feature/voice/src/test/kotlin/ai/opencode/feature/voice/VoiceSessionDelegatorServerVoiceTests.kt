@@ -76,7 +76,7 @@ class VoiceSessionDelegatorServerVoiceTests {
 
     private fun VoiceFeature.State.serverStarted(brand: VoiceProviderOption.Brand, usesDelegator: Boolean, usesSessionDelegator: Boolean) =
         started(VoiceRoute.serverOpenAI(VoiceRoute.OpenAI.gptLive), usesDelegator, usesSessionDelegator)
-            .copy(diagnosesFailure = true, callPlace = VoiceCallPlace(server.friendlyName, brand))
+            .copy(diagnosesFailure = true, callPlace = VoiceCallPlace(server.friendlyName, brand), activeModel = "gpt-live-1")
 
     private fun connected(now: Instant): VoiceFeature.State.() -> VoiceFeature.State = {
         withPhase(VoiceFeature.State.Phase.Live).copy(connectedAt = now)
@@ -160,7 +160,6 @@ class VoiceSessionDelegatorServerVoiceTests {
 
         // 1. Server Voice + Built-in -> `delegation: {type: "responses", ...}`, `unboundSpeechUsesInstructions: false`, handled by `VoiceDelegator.runOnCall`.
         shared.set(VoiceSharedKeys.voiceServerChoice, VoiceServerChoice.Automatic)
-        shared.set(VoiceSharedKeys.serverVoiceProvider, ServerVoiceProvider.openAI)
         shared.set(VoiceSharedKeys.serverVoiceSupportByServer, mapOf(server.persistenceID to ServerVoiceSupport.supported))
         shared.set(VoiceSharedKeys.voiceDelegatorChoice, VoiceDelegatorChoice.BuiltIn)
 
@@ -257,11 +256,10 @@ class VoiceSessionDelegatorServerVoiceTests {
         val at = 9_500L
         val now = Instant.ofEpochSecond(at)
 
-        shared.set(VoiceSharedKeys.serverVoiceProvider, ServerVoiceProvider.openAI)
         shared.set(VoiceSharedKeys.serverVoiceSupportByServer, mapOf(server.persistenceID to ServerVoiceSupport.supported))
         shared.set(
             VoiceSharedKeys.voiceModelsByServer,
-            mapOf(server.persistenceID to ServerVoiceModelsAnswer.Listed(listOf(ServerVoiceModel(model = "gpt-live-1", provider = "opencode", available = true)))),
+            mapOf(voiceServerID(server) to ServerVoiceModelsAnswer.Listed(listOf(ServerVoiceModel(model = "gpt-live-1", provider = "opencode", available = true, engine = "openai-live")))),
         )
         shared.set(VoiceSharedKeys.voiceDelegatorChoice, VoiceDelegatorChoice.AutomaticSession)
 
@@ -366,6 +364,7 @@ class VoiceSessionDelegatorServerVoiceTests {
             viewing = null,
         )
         val realtimeConfig = route.sessionConfig(
+            model = "gpt-live-1",
             voice = CallVoice.marin,
             context = context,
             isAtEar = false,

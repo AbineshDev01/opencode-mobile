@@ -1,7 +1,9 @@
 package ai.opencode.feature.drawer
 
 import ai.opencode.feature.session.*
+import ai.opencode.core.sharing.SharedKeys
 import ai.opencode.core.sharing.shared
+import ai.opencode.feature.settings.HomeSettingsFeature
 import ai.opencode.feature.voice.VoiceSharedKeys
 import ai.opencode.feature.voice.hasActiveSessionDelegatorTurn
 import ai.opencode.feature.voice.VoiceFeature
@@ -21,6 +23,7 @@ import ai.opencode.feature.session.SessionFeature
 import ai.opencode.feature.session.waitingSessionIDs
 import ai.opencode.feature.settings.ModelVisibilityFeature
 import ai.opencode.feature.voice.ServerVoiceSupport
+import ai.opencode.feature.voice.voiceServerID
 import ai.opencode.server.OpenCodeLiveContentEvent
 import ai.opencode.server.OpenCodeServerEvent
 import ai.opencode.server.model.OpenCodeProject
@@ -62,14 +65,19 @@ internal fun HomeFeature.reduceServerEvent(state: State, event: OpenCodeServerEv
             }
             // It may have been set up, updated or come back since: what Voice Provider knew of it,
             // and anything still being asked, no longer counts.
-            VoiceModelsCache.invalidate(serverID)
+            VoiceModelsCache.invalidate(voiceServerID(state.server))
             val voiceReconnect: Effect<Action> = if (s.sessionDetail?.voice?.hasActiveSessionDelegatorTurn == true) {
                 Effect.send(Action.detail(SessionFeature.Action.voicePresented(VoiceFeature.Action.SessionDelegatorStreamReconnected)))
             } else {
                 Effect.none()
             }
+            val voiceModels: Effect<Action> = if (shared(SharedKeys.voiceModeEnabled).value) {
+                Effect.send(Action.Settings(HomeSettingsFeature.Action.CheckServerVoiceSupport))
+            } else {
+                Effect.none()
+            }
             val refreshed = familyAndListRefresh(s)
-            return Reduced(refreshed.state, Effect.merge(refreshed.effect, voiceReconnect))
+            return Reduced(refreshed.state, Effect.merge(refreshed.effect, voiceReconnect, voiceModels))
         }
 
         is OpenCodeServerEvent.SessionCreated -> {

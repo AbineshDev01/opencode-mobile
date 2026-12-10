@@ -67,9 +67,6 @@ object SharedKeys {
     /** Agent Selection: the agent new sessions start with (an agent ID); empty is the server's default. */
     val defaultAgentID = SharedKey.appStorage("default-agent", "")
 
-    /** Whether the one-time migration moving saved voice engines to GPT-Live has run on this install. */
-    val voiceEngineMigratedToGPTLive = SharedKey.appStorage("voice-engine-migrated-to-gpt-live", false)
-
     /** Whether the OpenCode Console sign-in earlier builds kept has been deleted (no-op on Android; kept for parity). */
     val consoleSignInRemoved = SharedKey.appStorage("console-sign-in-removed", false)
 
