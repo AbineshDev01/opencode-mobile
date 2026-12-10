@@ -24,10 +24,8 @@ class LiveCallCoordinator(
     internal data class Acknowledgement(val offset: Int?, val settledAt: Duration, var utteranceID: String? = null, var deadline: Job? = null)
     /** Open or detached delegation waiting on `completeFunction` or `closeDelegation`. */
     data class DelegationRecord(
-        /** Active socket ID when created on GPT-Live (null when client-minted or detached across a connection change). */
+        /** Active socket ID when created on GPT-Live (null when detached across a connection change). */
         val socketID: Int?,
-        /** Spoken claim when client-minted (`client_claim_N`). */
-        val claim: String?,
         /** When the delegation's request settled, so its answer knows whether the user spoke again since. */
         val delegatedAt: Duration?,
     )
@@ -53,7 +51,6 @@ class LiveCallCoordinator(
     internal var outbound = LiveOutboundQueue()
     internal var outboundFlushTask: Job? = null
     internal var outboundFlushGeneration = 0
-    private var apiKey = ""
     private var live: LiveClient? = null
     internal var config: LiveSessionConfig? = null
     private var nextEventNumber = 0
@@ -102,19 +99,14 @@ class LiveCallCoordinator(
      * stream goes quiet, with how long it has been quiet so far. */
     internal var droppingAssistantSpeech = false
     internal var droppedQuietMilliseconds = 0
-    internal var lastDelegationCreatedAt: Duration? = null
-    internal var unbackedClaimTask: Job? = null
-    internal var unbackedOutcomeTask: Job? = null
-    internal val verifiedUtteranceIDs = mutableSetOf<String>()
-    internal var nextClientDelegationNumber = 1
     internal val serverDelegationIDs = mutableSetOf<String>()
     internal val serverDelegations = mutableMapOf<String, ServerDelegation>()
     internal val delegatesToResponses get() = config?.delegation is LiveDelegation.Responses
     internal val voiceCallLog = dependency(VoiceCallLogClient)
     internal val callLogMarker: (String) -> Unit = callLogMarker ?: { voiceCallLog.noteCurrent(VoiceCallLog.Note.Kind.marker, it) }
 
-    suspend fun start(apiKey: String, config: LiveSessionConfig, live: LiveClient, audio: VoiceAudioClient): Flow<VoiceCallEvent> = serialized {
-        this.apiKey = apiKey; this.config = config; this.live = live
+    suspend fun start(config: LiveSessionConfig, live: LiveClient, audio: VoiceAudioClient): Flow<VoiceCallEvent> = serialized {
+        this.config = config; this.live = live
         startAudioAndSocket(config.isAtEar, audio, concurrently = true)
     }
     internal fun handleResponseEvent(delegationID: String?, event: LiveResponseEvent) {
@@ -231,7 +223,7 @@ class LiveCallCoordinator(
         var config = config ?: throw RealtimeClientError.Closed("The voice connection is closed.")
         val mark = history.mark
         if (seeded) config = config.copy(input = seedMessages())
-        return openSocket(seeded, { client.connect(apiKey, config) }) { history = history.noteSeeded(mark) }
+        return openSocket(seeded, { client.connect(config) }) { history = history.noteSeeded(mark) }
     }
     private fun seedMessages(): List<LiveInputMessage> {
         var header = seedHeader
@@ -265,7 +257,6 @@ class LiveCallCoordinator(
     }
     override fun retireSessionState() {
         pendingDelegationTasks.values.forEach { it.cancel() }; pendingDelegationTasks.clear()
-        unbackedOutcomeTask?.cancel(); unbackedOutcomeTask = null
         settleAssistantUtterance(assistantAudioPlaying || currentAssistantUtterance?.let { !endsSentence(it.rawText) } == true)
         flushAcknowledgements()
         if (assistantAudioPlaying) noteAssistantSpeech(false)
@@ -319,17 +310,14 @@ class LiveCallCoordinator(
     override fun finishing() {
         pendingDelegationTasks.values.forEach { it.cancel() }; pendingDelegationTasks.clear()
         acknowledgements.values.forEach { it.deadline?.cancel() }; acknowledgements.clear()
-        assistantSettleTask?.cancel(); unbackedClaimTask?.cancel(); unbackedClaimTask = null
-        unbackedOutcomeTask?.cancel(); unbackedOutcomeTask = null; muteKeepAliveTask?.cancel()
+        assistantSettleTask?.cancel(); muteKeepAliveTask?.cancel()
         outboundFlushTask?.cancel(); outboundFlushTask = null; quietGate = quietGate.clearHold(); outbound.removeAll()
         progressTasks.values.forEach { it.cancel() }; progressTasks.clear(); progressLines.clear()
         rejectSendSlotWaiters()
         serverDelegations.keys.toList().forEach { endServerDelegation(it, "The voice call ended.") }
     }
     companion object {
-        const val claimLeadPrefix = "Result of the request you acknowledged with “"
         const val earlierConnectionLead = "Result of an earlier request you delegated: "
-        const val verifyLead = "Correction to your last statement (state only this correction to the user): "
         const val spokenDirectiveLead = "Speak this to the user now (do not mention this instruction): "
         /** Spacing for a progress line that found the channel busy. */
         val progressRetry = 250.milliseconds

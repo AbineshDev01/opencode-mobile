@@ -27,7 +27,7 @@ enum class VoiceDelegationCloseReason(val rawValue: String) {
  */
 class VoiceCallClient(
     /** The call's events until it ends: the flow completes, or throws why it dropped. */
-    val start: suspend (apiKey: String, config: RealtimeSessionConfig) -> Flow<VoiceCallEvent>,
+    val start: suspend (config: RealtimeSessionConfig) -> Flow<VoiceCallEvent>,
     val completeFunction: suspend (callID: String, output: String) -> Unit,
     /**
      * What a delegation's work is doing right now, for its spoken "still
@@ -103,9 +103,9 @@ class VoiceCallClient(
             if (VoiceLabDemo.isEnabled) VoiceLabDemo.call else {
                 val host = VoiceCallHost()
                 VoiceCallClient(
-                    start = { apiKey, config ->
+                    start = { config ->
                         withDependenciesSuspending({ this[VoiceAudioLabHooks] = VoiceLabDemo.audioHooks }) {
-                            host.start(apiKey, config, dependency(RealtimeClient), dependency(LiveClient), dependency(GeminiLiveClient), dependency(VoiceAudioClient))
+                            host.start(config, dependency(RealtimeClient), dependency(LiveClient), dependency(GeminiLiveClient), dependency(VoiceAudioClient))
                         }
                     },
                     completeFunction = host::completeFunction,
@@ -130,7 +130,7 @@ class VoiceCallClient(
         override val testValue: VoiceCallClient get() = inert()
 
         private fun inert() = VoiceCallClient(
-            start = { _, _ -> emptyFlow() },
+            start = { emptyFlow() },
             completeFunction = { _, _ -> },
             closeDelegation = { _, _ -> },
             setMuted = { },
@@ -172,14 +172,6 @@ data class VoiceCallTiming(
      * user's words as their label rather than holding the request longer.
      */
     val liveAcknowledgementWait: Duration = 1.seconds,
-    /**
-     * How long after the voice agent says it's acting ("Opening.") on a
-     * request no delegation took the call waits for GPT-Live's delegation
-     * before making it itself (`VoiceActionClaim`). The delegation comes
-     * before its acknowledgement, so this only covers a late event. Zero: off
-     * (the coordinator tests' default).
-     */
-    val liveUnbackedClaimWait: Duration = Duration.ZERO,
     /**
      * The spoken "still working" line while a delegation is out
      * (`VoiceProgressLine`). Zero `firstAfter`: off, the coordinator tests'
@@ -301,7 +293,6 @@ data class VoiceCallTiming(
                     liveResultMaxHold = Duration.ZERO,
                     liveAnswerSpeakingHold = 15.seconds,
                     liveAnswerStartWait = 1_200.milliseconds,
-                    liveUnbackedClaimWait = 1_500.milliseconds,
                     liveProgress = VoiceProgressLine.Timing(
                         firstAfter = Math.round(VoiceProgressTunables.firstAfter.value * 1_000).milliseconds,
                         quiet = Math.round(VoiceProgressTunables.quiet.value * 1_000).milliseconds,
@@ -309,8 +300,6 @@ data class VoiceCallTiming(
                     ),
                 )
             }
-
-        val sessionDelegatorUnbackedClaimWait: Duration = 900.milliseconds
 
         private fun Instant.plusSeconds(seconds: Double): Instant = plusNanos(Math.round(seconds * 1e9))
     }

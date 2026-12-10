@@ -4,7 +4,6 @@
     <string name="voice_call_ended_title">Η κλήση τερματίστηκε</string>
     <string name="voice_call_ended_rejoin">Επανασύνδεση</string>
     <string name="voice_failure_title">Αδυναμία φωνητικής σύνδεσης</string>
-    <string name="voice_failure_check_api_key">Έλεγχος API κλειδιού</string>
     <string name="voice_failure_start_title">Αδυναμία έναρξης κλήσης</string>
 
     <!-- Floating call -->
@@ -99,23 +98,14 @@
     <string name="voice_provider_state_no_key">Χωρίς κλειδί</string>
     <string name="voice_provider_state_needs_update">Ενημέρωση OpenCode</string>
     <string name="voice_provider_state_offline">Εκτός σύνδεσης</string>
-    <string name="voice_provider_place_phone">Αυτό το κινητό</string>
-    <string name="voice_provider_place_tablet">Αυτό το τάμπλετ</string>
-    <string name="voice_provider_brand_openai_account">Ο λογαριασμός σας OpenAI</string>
     <string name="voice_provider_name">%1$s σε %2$s</string>
     <string name="voice_provider_subtitle">Σε %1$s</string>
-    <string name="voice_provider_key_row_title">Κλειδί %1$s</string>
-    <string name="voice_provider_key_placeholder">API κλειδί %1$s</string>
 
     <!-- Voice key source -->
-    <string name="voice_key_source_server_row_title">Κλειδί στον διακομιστή σας</string>
-    <string name="voice_key_source_phone_footer">Οι κλήσεις χρησιμοποιούν το δικό σας κλειδί OpenAI ή xAI.</string>
     <string name="voice_key_source_server_footer">Οι κλήσεις χρησιμοποιούν το κλειδί %1$s του διακομιστή σας.</string>
     <string name="voice_key_source_opencode_footer">Οι κλήσεις χρεώνονται στον χώρο εργασίας σας στο OpenCode Console.</string>
 
     <!-- Call failure fixes and diagnosis -->
-    <string name="voice_fix_set_up_on_phone">Ρύθμιση σε αυτό το κινητό</string>
-    <string name="voice_fix_set_up_on_tablet">Ρύθμιση σε αυτό το τάμπλετ</string>
     <string name="voice_fix_choose_provider">Επιλογή παρόχου</string>
     <string name="voice_fix_update_opencode">Ενημέρωση OpenCode</string>
     <string name="voice_diagnosis_needs_update">%1$s: Απαιτείται νεότερη έκδοση του OpenCode για φωνητικές κλήσεις.</string>
@@ -126,8 +116,6 @@
     <string name="voice_diagnosis_your_server_unreachable">Αδυναμία σύνδεσης με τον διακομιστή σας.</string>
     <string name="voice_diagnosis_failed">%1$s: Αδυναμία έναρξης κλήσης.</string>
     <string name="voice_diagnosis_your_server_failed">Ο διακομιστής σας δεν μπόρεσε να ξεκινήσει την κλήση.</string>
-    <string name="voice_diagnosis_key_rejected">Η OpenAI δεν αποδέχτηκε το κλειδί σε αυτό το %1$s.</string>
-    <string name="voice_diagnosis_missing_phone_key">Προσθέστε το API κλειδί σας %1$s για να κάνετε κλήσεις από αυτό το %2$s.</string>
 
     <!-- Call errors -->
     <string name="voice_error_microphone_denied">Επιτρέψτε την πρόσβαση στο μικρόφωνο από τις Ρυθμίσεις για να μιλήσετε στη συνεδρία σας.</string>
@@ -138,21 +126,12 @@
     <string name="voice_error_invalid_response">Αδυναμία έναρξης φωνής: Ο διακομιστής επέστρεψε μη έγκυρη απάντηση.</string>
     <string name="voice_error_start_voice_detail">Αδυναμία έναρξης φωνής: %1$s</string>
     <string name="voice_error_start_voice_http">Αδυναμία έναρξης φωνής (HTTP %1$d).</string>
-    <string name="voice_error_openai_rejected_key">Το OpenAI απέρριψε το API κλειδί.</string>
-    <string name="voice_error_openai_verify_http">Το OpenAI δεν μπόρεσε να επαληθεύσει αυτό το κλειδί (HTTP %1$d).</string>
-    <string name="voice_error_no_connection">Δεν υπάρχει σύνδεση.</string>
-    <string name="voice_error_model_address_invalid">Η διεύθυνση του μοντέλου φωνής δεν είναι έγκυρη.</string>
-    <string name="voice_error_xai_rejected_key">Το xAI απέρριψε το API κλειδί.</string>
-    <string name="voice_error_xai_verify_http">Το xAI δεν μπόρεσε να επαληθεύσει αυτό το κλειδί (HTTP %1$d).</string>
-    <string name="voice_error_xai_key_disabled">Αυτό το API κλειδί xAI είναι απενεργοποιημένο.</string>
-    <string name="voice_error_xai_key_blocked">Αυτό το API κλειδί xAI είναι αποκλεισμένο.</string>
     <string name="voice_error_service_address_invalid">Η διεύθυνση της υπηρεσίας φωνής δεν είναι έγκυρη.</string>
     <string name="voice_error_connection_lost">Η φωνητική σύνδεση χάθηκε.</string>
     <string name="voice_error_connection_closed">Η φωνητική σύνδεση είναι κλειστή.</string>
     <string name="voice_error_connection_setup">Δεν ήταν δυνατή η δημιουργία φωνητικής σύνδεσης.</string>
     <string name="voice_error_safety_filter">Ένα φίλτρο ασφαλείας τερμάτισε τη φωνητική κλήση.</string>
     <string name="voice_error_audio_reset">Το σύστημα έκανε επαναφορά του ήχου. Ξεκινήστε ξανά την κλήση.</string>
-    <string name="voice_error_missing_phone_key">Προσθέστε το API κλειδί σας για το %1$s στις Ρυθμίσεις για χρήση φωνής.</string>
 
     <!-- Voice accents -->
     <string name="voice_accent_australian_english">Αγγλικά Αυστραλίας</string>
@@ -162,8 +141,6 @@
     <string name="voice_accent_brazilian_portuguese">Πορτογαλικά Βραζιλίας</string>
     <string name="voice_accent_filipino_english">Αγγλικά Φιλιππίνων</string>
     <string name="voice_accent_southern_us_english">Αγγλικά νότιων ΗΠΑ</string>
-    <string name="voice_accent_indian_english">Αγγλικά Ινδίας</string>
-    <string name="voice_preview_error">Αδυναμία αναπαραγωγής προεπισκόπησης</string>
 
     <!-- Call sound packs -->
     <string name="voice_sound_pack_breath_ping">Ήχος ανάσας</string>

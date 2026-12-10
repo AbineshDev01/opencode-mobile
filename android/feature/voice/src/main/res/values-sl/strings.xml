@@ -4,7 +4,6 @@
     <string name="voice_call_ended_title">Klic končan</string>
     <string name="voice_call_ended_rejoin">Pridruži se znova</string>
     <string name="voice_failure_title">Glasovna povezava ni uspela</string>
-    <string name="voice_failure_check_api_key">Preveri ključ API</string>
     <string name="voice_failure_start_title">Klica ni bilo mogoče začeti</string>
 
     <!-- Floating call -->
@@ -103,23 +102,14 @@
     <string name="voice_provider_state_no_key">Ni ključa</string>
     <string name="voice_provider_state_needs_update">Posodobi OpenCode</string>
     <string name="voice_provider_state_offline">Brez povezave</string>
-    <string name="voice_provider_place_phone">Ta telefon</string>
-    <string name="voice_provider_place_tablet">Ta tablica</string>
-    <string name="voice_provider_brand_openai_account">Vaš račun OpenAI</string>
     <string name="voice_provider_name">%1$s na %2$s</string>
     <string name="voice_provider_subtitle">Na %1$s</string>
-    <string name="voice_provider_key_row_title">Ključ za %1$s</string>
-    <string name="voice_provider_key_placeholder">Ključ API za %1$s</string>
 
     <!-- Voice key source -->
-    <string name="voice_key_source_server_row_title">Ključ na vašem strežniku</string>
-    <string name="voice_key_source_phone_footer">Klici uporabljajo vaš ključ OpenAI ali xAI.</string>
     <string name="voice_key_source_server_footer">Klici uporabljajo ključ za %1$s na vašem strežniku.</string>
     <string name="voice_key_source_opencode_footer">Klici se obračunajo vašemu delovnemu prostoru v OpenCode Console.</string>
 
     <!-- Call failure fixes and diagnosis -->
-    <string name="voice_fix_set_up_on_phone">Nastavi na tem telefonu</string>
-    <string name="voice_fix_set_up_on_tablet">Nastavi na tej tablici</string>
     <string name="voice_fix_choose_provider">Izberi ponudnika</string>
     <string name="voice_fix_update_opencode">Posodobi OpenCode</string>
     <string name="voice_diagnosis_needs_update">%1$s za glasovne klice potrebuje novejši OpenCode.</string>
@@ -130,8 +120,6 @@
     <string name="voice_diagnosis_your_server_unreachable">Vaš strežnik ni dosegljiv.</string>
     <string name="voice_diagnosis_failed">%1$s ni mogel začeti klica.</string>
     <string name="voice_diagnosis_your_server_failed">Vaš strežnik ni mogel začeti klica.</string>
-    <string name="voice_diagnosis_key_rejected">OpenAI ni sprejel ključa na tej napravi (%1$s).</string>
-    <string name="voice_diagnosis_missing_phone_key">Dodajte svoj ključ API za %1$s za klicanje s te naprave (%2$s).</string>
 
     <!-- Call errors -->
     <string name="voice_error_microphone_denied">V nastavitvah dovolite dostop do mikrofona za pogovor s sejo.</string>
@@ -142,21 +130,12 @@
     <string name="voice_error_invalid_response">Glasovnega pogovora ni bilo mogoče začeti: strežnik je vrnil neveljaven odziv.</string>
     <string name="voice_error_start_voice_detail">Glasovnega pogovora ni bilo mogoče začeti: %1$s</string>
     <string name="voice_error_start_voice_http">Glasovnega pogovora ni bilo mogoče začeti (HTTP %1$d).</string>
-    <string name="voice_error_openai_rejected_key">OpenAI je zavrnil ključ API.</string>
-    <string name="voice_error_openai_verify_http">OpenAI ni mogel preveriti tega ključa (HTTP %1$d).</string>
-    <string name="voice_error_no_connection">Ni povezave.</string>
-    <string name="voice_error_model_address_invalid">Naslov glasovnega modela ni veljaven.</string>
-    <string name="voice_error_xai_rejected_key">xAI je zavrnil ključ API.</string>
-    <string name="voice_error_xai_verify_http">xAI ni mogel preveriti tega ključa (HTTP %1$d).</string>
-    <string name="voice_error_xai_key_disabled">Ta ključ API za xAI je onemogočen.</string>
-    <string name="voice_error_xai_key_blocked">Ta ključ API za xAI je blokiran.</string>
     <string name="voice_error_service_address_invalid">Naslov glasovne storitve ni veljaven.</string>
     <string name="voice_error_connection_lost">Glasovna povezava je bila izgubljena.</string>
     <string name="voice_error_connection_closed">Glasovna povezava je zaprta.</string>
     <string name="voice_error_connection_setup">Glasovne povezave ni bilo mogoče vzpostaviti.</string>
     <string name="voice_error_safety_filter">Varnostni filter je končal glasovni klic.</string>
     <string name="voice_error_audio_reset">Sistem je ponastavil zvok. Znova začnite klic.</string>
-    <string name="voice_error_missing_phone_key">Za glasovne pogovore v nastavitvah dodajte svoj ključ API za %1$s.</string>
 
     <!-- Voice accents -->
     <string name="voice_accent_australian_english">Avstralska angleščina</string>
@@ -166,8 +145,6 @@
     <string name="voice_accent_brazilian_portuguese">Brazilska portugalščina</string>
     <string name="voice_accent_filipino_english">Filipinska angleščina</string>
     <string name="voice_accent_southern_us_english">Angleščina juga ZDA</string>
-    <string name="voice_accent_indian_english">Indijska angleščina</string>
-    <string name="voice_preview_error">Predvajanje predogleda ni uspelo</string>
 
     <!-- Call sound packs -->
     <string name="voice_sound_pack_breath_ping">Zven diha</string>

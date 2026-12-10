@@ -4,7 +4,6 @@
     <string name="voice_call_ended_title">Arama sona erdi</string>
     <string name="voice_call_ended_rejoin">Yeniden katıl</string>
     <string name="voice_failure_title">Ses bağlantısı kurulamadı</string>
-    <string name="voice_failure_check_api_key">API anahtarını kontrol et</string>
     <string name="voice_failure_start_title">Arama başlatılamadı</string>
 
     <!-- Floating call -->
@@ -99,23 +98,14 @@
     <string name="voice_provider_state_no_key">Anahtar yok</string>
     <string name="voice_provider_state_needs_update">OpenCode\'u güncelle</string>
     <string name="voice_provider_state_offline">Çevrimdışı</string>
-    <string name="voice_provider_place_phone">Bu telefon</string>
-    <string name="voice_provider_place_tablet">Bu tablet</string>
-    <string name="voice_provider_brand_openai_account">OpenAI hesabınız</string>
     <string name="voice_provider_name">%2$s üzerinde %1$s</string>
     <string name="voice_provider_subtitle">%1$s üzerinde</string>
-    <string name="voice_provider_key_row_title">%1$s anahtarı</string>
-    <string name="voice_provider_key_placeholder">%1$s API anahtarı</string>
 
     <!-- Voice key source -->
-    <string name="voice_key_source_server_row_title">Sunucunuzdaki anahtar</string>
-    <string name="voice_key_source_phone_footer">Aramalarda kendi OpenAI veya xAI anahtarınız kullanılır.</string>
     <string name="voice_key_source_server_footer">Aramalarda sunucunuzdaki %1$s anahtarı kullanılır.</string>
     <string name="voice_key_source_opencode_footer">Aramalar OpenCode Console çalışma alanınıza faturalandırılır.</string>
 
     <!-- Call failure fixes and diagnosis -->
-    <string name="voice_fix_set_up_on_phone">Bu telefonda kur</string>
-    <string name="voice_fix_set_up_on_tablet">Bu tablette kur</string>
     <string name="voice_fix_choose_provider">Sağlayıcı seç</string>
     <string name="voice_fix_update_opencode">OpenCode\'u güncelle</string>
     <string name="voice_diagnosis_needs_update">%1$s, sesli aramalar için daha yeni bir OpenCode sürümüne ihtiyaç duyuyor.</string>
@@ -126,8 +116,6 @@
     <string name="voice_diagnosis_your_server_unreachable">Sunucunuza ulaşılamadı.</string>
     <string name="voice_diagnosis_failed">%1$s aramayı başlatamadı.</string>
     <string name="voice_diagnosis_your_server_failed">Sunucunuz aramayı başlatamadı.</string>
-    <string name="voice_diagnosis_key_rejected">OpenAI bu %1$s üzerindeki anahtarı kabul etmedi.</string>
-    <string name="voice_diagnosis_missing_phone_key">Bu %2$s üzerinden arama yapmak için %1$s API anahtarınızı ekleyin.</string>
 
     <!-- Call errors -->
     <string name="voice_error_microphone_denied">Oturumunuzla konuşmak için Ayarlar\'dan mikrofon erişimine izin verin.</string>
@@ -138,21 +126,12 @@
     <string name="voice_error_invalid_response">Ses başlatılamadı: Sunucu geçersiz bir yanıt döndürdü.</string>
     <string name="voice_error_start_voice_detail">Ses başlatılamadı: %1$s</string>
     <string name="voice_error_start_voice_http">Ses başlatılamadı (HTTP %1$d).</string>
-    <string name="voice_error_openai_rejected_key">OpenAI API anahtarını reddetti.</string>
-    <string name="voice_error_openai_verify_http">OpenAI bu anahtarı doğrulayamadı (HTTP %1$d).</string>
-    <string name="voice_error_no_connection">Bağlantı yok.</string>
-    <string name="voice_error_model_address_invalid">Ses modeli adresi geçersiz.</string>
-    <string name="voice_error_xai_rejected_key">xAI API anahtarını reddetti.</string>
-    <string name="voice_error_xai_verify_http">xAI bu anahtarı doğrulayamadı (HTTP %1$d).</string>
-    <string name="voice_error_xai_key_disabled">Bu xAI API anahtarı devre dışı.</string>
-    <string name="voice_error_xai_key_blocked">Bu xAI API anahtarı engellendi.</string>
     <string name="voice_error_service_address_invalid">Ses hizmeti adresi geçersiz.</string>
     <string name="voice_error_connection_lost">Ses bağlantısı kesildi.</string>
     <string name="voice_error_connection_closed">Ses bağlantısı kapalı.</string>
     <string name="voice_error_connection_setup">Ses bağlantısı kurulamadı.</string>
     <string name="voice_error_safety_filter">Bir güvenlik filtresi sesli aramayı sonlandırdı.</string>
     <string name="voice_error_audio_reset">Ses sistem tarafından sıfırlandı. Aramayı yeniden başlatın.</string>
-    <string name="voice_error_missing_phone_key">Sesi kullanmak için Ayarlar\'dan %1$s API anahtarınızı ekleyin.</string>
 
     <!-- Voice accents -->
     <string name="voice_accent_australian_english">Avustralya İngilizcesi</string>
@@ -162,8 +141,6 @@
     <string name="voice_accent_brazilian_portuguese">Brezilya Portekizcesi</string>
     <string name="voice_accent_filipino_english">Filipin İngilizcesi</string>
     <string name="voice_accent_southern_us_english">Güney ABD İngilizcesi</string>
-    <string name="voice_accent_indian_english">Hint İngilizcesi</string>
-    <string name="voice_preview_error">Önizleme oynatılamadı</string>
 
     <!-- Call sound packs -->
     <string name="voice_sound_pack_breath_ping">Nefes tınısı</string>

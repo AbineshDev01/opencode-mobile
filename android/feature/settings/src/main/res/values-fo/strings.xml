@@ -118,31 +118,21 @@
     <string name="settings_delegator_another_server">%1$s · Annar ambætari</string>
 
     <!-- Voice › Key Editor -->
-    <string name="settings_voice_key_hide_description">Goym lykil</string>
-    <string name="settings_voice_key_show_description">Vís lykil</string>
-    <string name="settings_voice_key_verify">Staðfest</string>
 
     <!-- Voice › Voice Provider -->
     <string name="settings_voice_provider_title">Raddveitari</string>
     <string name="settings_voice_provider_place">Á %1$s</string>
-    <string name="settings_voice_api_key_title">API lykil</string>
     <string name="settings_voice_provider_automatic_footer">Tá ið %1$s ikki er klárur, brúka samrøður ein annan, sum er klárur.</string>
     <string name="settings_voice_provider_choose_automatically">Vel sjálvvirkandi</string>
     <string name="settings_voice_provider_others_header">Aðrir veitarar</string>
     <string name="settings_voice_provider_use_description">Brúka %1$s</string>
     <string name="settings_voice_provider_use">Brúka</string>
-    <string name="settings_voice_provider_set_up">Set upp</string>
     <plurals name="settings_voice_provider_not_available_count">
         <item quantity="one">%d ikki tøkur</item>
         <item quantity="other">%d ikki tøkir</item>
     </plurals>
 
     <!-- Voice › API Key -->
-    <string name="settings_voice_account_title">Tín OpenAI-konta</string>
-    <string name="settings_voice_account_place">Á hesi telefonini</string>
-    <string name="settings_voice_account_place_tablet">Á hesum teldlinum</string>
-    <string name="settings_voice_account_key_footer">Samrøður brúka tína OpenAI-kontu í staðin fyri ein ambætara.</string>
-    <string name="settings_voice_account_use_for_calls">Brúka til samrøður</string>
 
     <!-- Voice -->
     <string name="settings_voice_title">Rødd</string>
@@ -156,19 +146,9 @@
     <string name="settings_voice_raise_to_talk">Lyft fyri at tosa</string>
     <string name="settings_voice_call_sounds">Samrøðuljóð</string>
     <string name="settings_voice_call_history">Samrøðusøga</string>
-    <string name="settings_voice_edit_key_label">Rætta tín %1$s API lykil</string>
-    <string name="settings_voice_key_verified">Staðfestur</string>
-    <string name="settings_voice_key_checking">Kanna…</string>
-    <string name="settings_voice_key_saved">Goymdur</string>
-    <string name="settings_voice_key_missing">Vantar</string>
-    <string name="settings_voice_preview_disabled_hint">Legg tín %1$s-lykil afturat fyri at royna røddir</string>
 
     <!-- Voice › Voice Picker -->
-    <string name="settings_voice_picker_add_key_footer">Legg tín %1$s-lykil afturat fyri at royna røddir.</string>
     <string name="settings_voice_picker_unavailable_footer">%1$s er ikki tøk á %2$s, so samrøður brúka %3$s.</string>
-    <string name="settings_voice_stop_preview_description">Steðga roynd av %1$s</string>
-    <string name="settings_voice_preview_description">Royn %1$s</string>
-    <string name="settings_voice_preview_playing">Spælir</string>
     <string name="settings_voice_call_voice_unavailable">%1$s · %2$s ikki tøk</string>
 
     <!-- Settings root -->

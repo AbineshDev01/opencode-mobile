@@ -4,7 +4,6 @@
     <string name="voice_call_ended_title">ඇමතුම අවසන් විය</string>
     <string name="voice_call_ended_rejoin">නැවත එක්වන්න</string>
     <string name="voice_failure_title">හඬ සම්බන්ධ කිරීමට නොහැකි විය</string>
-    <string name="voice_failure_check_api_key">API යතුර පරීක්ෂා කරන්න</string>
     <string name="voice_failure_start_title">ඇමතුම ඇරඹීමට නොහැකි විය</string>
 
     <!-- Floating call -->
@@ -99,23 +98,14 @@
     <string name="voice_provider_state_no_key">යතුරක් නැත</string>
     <string name="voice_provider_state_needs_update">OpenCode යාවත්කාලීන කරන්න</string>
     <string name="voice_provider_state_offline">නොබැඳි</string>
-    <string name="voice_provider_place_phone">මෙම දුරකථනය</string>
-    <string name="voice_provider_place_tablet">මෙම ටැබ්ලටය</string>
-    <string name="voice_provider_brand_openai_account">ඔබේ OpenAI ගිණුම</string>
     <string name="voice_provider_name">%2$s හි %1$s</string>
     <string name="voice_provider_subtitle">%1$s හි</string>
-    <string name="voice_provider_key_row_title">%1$s යතුර</string>
-    <string name="voice_provider_key_placeholder">%1$s API යතුර</string>
 
     <!-- Voice key source -->
-    <string name="voice_key_source_server_row_title">ඔබේ සේවාදායකයේ යතුර</string>
-    <string name="voice_key_source_phone_footer">ඇමතුම් සඳහා ඔබේම OpenAI හෝ xAI යතුර භාවිත කරයි.</string>
     <string name="voice_key_source_server_footer">ඇමතුම් සඳහා ඔබේ සේවාදායකයේ %1$s යතුර භාවිත කරයි.</string>
     <string name="voice_key_source_opencode_footer">ඇමතුම් ගාස්තු ඔබේ OpenCode Console වැඩබිමට අය කෙරේ.</string>
 
     <!-- Call failure fixes and diagnosis -->
-    <string name="voice_fix_set_up_on_phone">මෙම දුරකථනයේ සකසන්න</string>
-    <string name="voice_fix_set_up_on_tablet">මෙම ටැබ්ලටයේ සකසන්න</string>
     <string name="voice_fix_choose_provider">සපයන්නා තෝරන්න</string>
     <string name="voice_fix_update_opencode">OpenCode යාවත්කාලීන කරන්න</string>
     <string name="voice_diagnosis_needs_update">හඬ ඇමතුම් සඳහා %1$s වෙත වඩා අලුත් OpenCode අනුවාදයක් අවශ්‍යයි.</string>
@@ -126,8 +116,6 @@
     <string name="voice_diagnosis_your_server_unreachable">ඔබේ සේවාදායකයට සම්බන්ධ වීමට නොහැකි විය.</string>
     <string name="voice_diagnosis_failed">%1$s වෙත ඇමතුම ඇරඹීමට නොහැකි විය.</string>
     <string name="voice_diagnosis_your_server_failed">ඔබේ සේවාදායකයට ඇමතුම ඇරඹීමට නොහැකි විය.</string>
-    <string name="voice_diagnosis_key_rejected">OpenAI මෙම %1$s තුළ ඇති යතුර පිළිගත්තේ නැත.</string>
-    <string name="voice_diagnosis_missing_phone_key">මෙම %2$s හරහා ඇමතුම් ගැනීමට ඔබේ %1$s API යතුර එකතු කරන්න.</string>
 
     <!-- Call errors -->
     <string name="voice_error_microphone_denied">ඔබේ සැසියට කතා කිරීමට සැකසීම් තුළ මයික්‍රෆෝනය භාවිතයට අවසර දෙන්න.</string>
@@ -138,21 +126,12 @@
     <string name="voice_error_invalid_response">හඬ ඇරඹීමට නොහැකි විය: සේවාදායකයෙන් ලැබුණු ප්රතිචාරය වලංගු නැත.</string>
     <string name="voice_error_start_voice_detail">හඬ ඇරඹීමට නොහැකි විය: %1$s</string>
     <string name="voice_error_start_voice_http">හඬ ඇරඹීමට නොහැකි විය (HTTP %1$d).</string>
-    <string name="voice_error_openai_rejected_key">OpenAI API යතුර ප්‍රතික්ෂේප කළේය.</string>
-    <string name="voice_error_openai_verify_http">OpenAI වෙත මෙම යතුර තහවුරු කිරීමට නොහැකි විය (HTTP %1$d).</string>
-    <string name="voice_error_no_connection">සම්බන්ධතාවයක් නැත.</string>
-    <string name="voice_error_model_address_invalid">හඬ ආකෘතියේ ලිපිනය වලංගු නැත.</string>
-    <string name="voice_error_xai_rejected_key">xAI API යතුර ප්‍රතික්ෂේප කළේය.</string>
-    <string name="voice_error_xai_verify_http">xAI වෙත මෙම යතුර තහවුරු කිරීමට නොහැකි විය (HTTP %1$d).</string>
-    <string name="voice_error_xai_key_disabled">මෙම xAI API යතුර අක්‍රිය කර ඇත.</string>
-    <string name="voice_error_xai_key_blocked">මෙම xAI API යතුර අවහිර කර ඇත.</string>
     <string name="voice_error_service_address_invalid">හඬ සේවාවේ ලිපිනය වලංගු නැත.</string>
     <string name="voice_error_connection_lost">හඬ සම්බන්ධතාවය බිඳ වැටුණි.</string>
     <string name="voice_error_connection_closed">හඬ සම්බන්ධතාවය වසා ඇත.</string>
     <string name="voice_error_connection_setup">හඬ සම්බන්ධතාවය සැකසීමට නොහැකි විය.</string>
     <string name="voice_error_safety_filter">ආරක්ෂක පෙරහනක් හඬ ඇමතුම අවසන් කළේය.</string>
     <string name="voice_error_audio_reset">පද්ධතිය ශ්රව්ය යළි පිහිටුවා ඇත. ඇමතුම නැවත අරඹන්න.</string>
-    <string name="voice_error_missing_phone_key">හඬ භාවිත කිරීමට සැකසීම් තුළ ඔබේ %1$s API යතුර එකතු කරන්න.</string>
 
     <!-- Voice accents -->
     <string name="voice_accent_australian_english">ඕස්ට්‍රේලියානු ඉංග්‍රීසි</string>
@@ -162,8 +141,6 @@
     <string name="voice_accent_brazilian_portuguese">බ්‍රසීල පෘතුගීසි</string>
     <string name="voice_accent_filipino_english">පිලිපීන ඉංග්‍රීසි</string>
     <string name="voice_accent_southern_us_english">දකුණු ඇමරිකා එක්සත් ජනපද ඉංග්‍රීසි</string>
-    <string name="voice_accent_indian_english">ඉන්දියානු ඉංග්‍රීසි</string>
-    <string name="voice_preview_error">පෙරදසුන වාදනය කිරීමට නොහැකි විය</string>
 
     <!-- Call sound packs -->
     <string name="voice_sound_pack_breath_ping">හුස්ම නාදය</string>

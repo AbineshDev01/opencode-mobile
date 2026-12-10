@@ -6,7 +6,6 @@ import ai.opencode.core.dependencies.DependencyValues
 import ai.opencode.core.dependencies.TestClock
 import ai.opencode.core.sharing.ExperimentalFeature
 import ai.opencode.core.sharing.ExperimentalFeatures
-import ai.opencode.core.sharing.SharedKeys
 import ai.opencode.core.testing.eventually
 import ai.opencode.feature.voice.VoiceFeatureTestSupport.copy
 import ai.opencode.feature.voice.VoiceSessionDelegatorTestSupport.liveDelegatorState
@@ -32,7 +31,6 @@ import ai.opencode.server.model.OpenCodeSession
 import ai.opencode.server.model.PromptContext
 import ai.opencode.server.testing.WireDecoders
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -46,7 +44,6 @@ import org.junit.Test
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class VoiceSessionDelegatorTests {
@@ -100,26 +97,12 @@ class VoiceSessionDelegatorTests {
         assertFalse(geminiAvail.isAvailable)
         assertEquals(true, geminiAvail.explanation?.contains("Gemini Live"))
 
-        val realtimeAvail = VoiceDelegatorRouteAvailability.resolve(
-            route = VoiceRoute.PhoneKey(VoiceEngine.realtime),
-            selectedEngine = VoiceEngine.realtime,
-        )
-        assertFalse(realtimeAvail.isAvailable)
-        assertEquals(true, realtimeAvail.explanation?.contains("GPT-Live"))
-
         val serverRealtimeAvail = VoiceDelegatorRouteAvailability.resolve(
             route = VoiceRoute.serverOpenAI(VoiceRoute.OpenAI.realtime),
             selectedEngine = VoiceEngine.realtime,
         )
         assertFalse(serverRealtimeAvail.isAvailable)
         assertEquals(true, serverRealtimeAvail.explanation?.contains("GPT-Live"))
-
-        val phoneLiveAvail = VoiceDelegatorRouteAvailability.resolve(
-            route = VoiceRoute.PhoneKey(VoiceEngine.gptLive),
-            selectedEngine = VoiceEngine.gptLive,
-        )
-        assertTrue(phoneLiveAvail.isAvailable)
-        assertNull(phoneLiveAvail.explanation)
     }
 
     @Test fun startSupportsSessionDelegatorOnServerVoiceAndPhoneKeyGPTLive() = runTest {
@@ -141,7 +124,7 @@ class VoiceSessionDelegatorTests {
             val serverStore = voiceTestStore(shared, { serverState }) {
                 this[DateClient] = DateClient.constant(Instant.ofEpochSecond(100))
                 this[ExperimentalFeatures] = ExperimentalFeatures.enabling(setOf(ExperimentalFeature.voiceSessionDelegator))
-                this[VoiceDelegatorClient] = VoiceDelegatorClient(isEnabled = true) { _, _, _ -> throw AssertionError("Unused") }
+                this[VoiceDelegatorClient] = VoiceDelegatorClient(isEnabled = true)
                 this[VoiceCallLogClient] = VoiceCallLogClient(recorder = recorder)
                 this[VoiceWorkClient] = testVoiceWork(recentMessages = { _, _, _ -> emptyList() })
                 this[ServerVoiceClient] = ServerVoiceClient(
@@ -149,8 +132,7 @@ class VoiceSessionDelegatorTests {
                     models = { null },
                     createSession = { _, _ -> throw AssertionError("Unused") },
                 )
-                this[VoiceCallClient] = testVoiceCall(start = { key, config ->
-                    assertTrue(key.isEmpty())
+                this[VoiceCallClient] = testVoiceCall(start = { config ->
                     startedConfigs += config
                     emptyFlow()
                 })
@@ -163,33 +145,6 @@ class VoiceSessionDelegatorTests {
             assertFalse(serverStore.state.usesDelegator)
             assertTrue(serverStore.state.usesSessionDelegator)
             assertEquals(LiveDelegation.client, startedConfigs.firstOrNull()?.liveDelegation)
-            assertEquals(true, startedConfigs.firstOrNull()?.unboundSpeechUsesInstructions)
-
-            // 2. Phone-key GPT-Live -> locks in OpenCode Session Delegator & unboundSpeechUsesInstructions.
-            startedConfigs.clear()
-            shared.set(VoiceSharedKeys.voiceServerChoice, VoiceServerChoice.Phone)
-            shared.set(SharedKeys.openAIAPIKey, "sk-test")
-            shared.set(SharedKeys.verifiedVoiceKeyFingerprint, VoiceKeyFingerprint.make(key = "sk-test", model = VoiceEngine.gptLive.modelID))
-
-            val phoneState = shared.read { VoiceFeature.State(server, session) }
-            val phoneStore = voiceTestStore(shared, { phoneState }) {
-                this[DateClient] = DateClient.constant(Instant.ofEpochSecond(110))
-                this[ExperimentalFeatures] = ExperimentalFeatures.enabling(setOf(ExperimentalFeature.voiceSessionDelegator))
-                this[VoiceDelegatorClient] = VoiceDelegatorClient(isEnabled = true) { _, _, _ -> throw AssertionError("Unused") }
-                this[VoiceCallLogClient] = VoiceCallLogClient(recorder = recorder)
-                this[VoiceWorkClient] = testVoiceWork(recentMessages = { _, _, _ -> emptyList() })
-                this[VoiceCallClient] = testVoiceCall(start = { _, config ->
-                    startedConfigs += config
-                    emptyFlow()
-                })
-            }
-            phoneStore.exhaustive = false
-            phoneStore.send(VoiceFeature.Action.Start)
-            phoneStore.receive({ it == VoiceFeature.Action.Delegate(VoiceFeature.DelegateAction.Ended) }, "ended", 5.seconds)
-            phoneStore.finish()
-            assertEquals(VoiceRoute.PhoneKey(VoiceEngine.gptLive), phoneStore.state.activeRoute)
-            assertFalse(phoneStore.state.usesDelegator)
-            assertTrue(phoneStore.state.usesSessionDelegator)
             assertEquals(true, startedConfigs.firstOrNull()?.unboundSpeechUsesInstructions)
         } finally {
             logDir.deleteRecursively()
@@ -885,7 +840,7 @@ class VoiceSessionDelegatorTests {
         deleteEffects.skipInFlightEffects()
     }
 
-    // MARK: - Point 3: GPT-Live Wire Framing & 900 ms Action-Claim Backstop
+    // MARK: - Point 3: GPT-Live Wire Framing
 
     @Test fun sessionDelegatorAnswersBoundDelegationWithCommentaryAndUnboundSpeechAndClaimBackstopWithInstructions() = runTest {
         val harness = LiveHarness(
@@ -897,7 +852,6 @@ class VoiceSessionDelegatorTests {
                 liveDelegationSettle = Duration.ZERO,
                 liveTranscriptSettle = 5.seconds,
                 liveAcknowledgementWait = Duration.ZERO,
-                liveUnbackedClaimWait = VoiceCallTiming.sessionDelegatorUnbackedClaimWait,
                 liveAppendQuiet = Duration.ZERO,
             ),
         )
@@ -931,34 +885,6 @@ class VoiceSessionDelegatorTests {
             socket.commands.any { it is LiveCommand.AppendCommentary && it.delegationID == null },
         )
 
-        // 3. Unbacked action claim ("Let me check the logs for you.") fires at 900 ms and answers via session.instructions.append.
-        delay(2.seconds)
-        socket.yieldEvent(LiveServerEvent.InputTranscriptDelta(delta = "Check the server logs", startMilliseconds = 1_000, endMilliseconds = 1_500))
-        assertEquals(VoiceCallEvent.UserTranscript(itemID = "live-u-2", text = "Check the server logs", final = true), events.next())
-        socket.yieldEvent(LiveServerEvent.OutputTranscriptDelta(delta = "Let me check the logs for you.", startMilliseconds = 1_600, endMilliseconds = 2_000))
-        assertEquals(VoiceCallEvent.AssistantDelta(itemID = "live-a-1", delta = "Let me check the logs for you."), events.next())
-        harness.audioEvent(VoiceAudioEvent.interrupted)
-        assertEquals(VoiceCallEvent.AssistantDone(itemID = "live-a-1", text = "Let me check the logs for you."), events.next())
-        assertEquals(VoiceCallEvent.AudioInterrupted, events.next())
-        harness.audioEvent(VoiceAudioEvent.resumed)
-        assertEquals(VoiceCallEvent.AudioResumed, events.next())
-
-        delay(899.milliseconds)
-        delay(1.milliseconds)
-        assertEquals(
-            VoiceCallEvent.FunctionCall(
-                callID = "client_claim_1",
-                name = "delegate",
-                arguments = RealtimeJSONs.obj("text" to RealtimeJSONs.string("Let me check the logs for you.")),
-            ),
-            events.next(),
-        )
-
-        harness.coordinator.completeFunction(callID = "client_claim_1", output = "[COMPLETE] The server logs are clean.")
-        assertTrue(waitUntil {
-            socket.commands.any { it is LiveCommand.AppendInstructions && it.delegationID == null && it.content.contains("The server logs are clean.") }
-        })
-        assertFalse(socket.commands.any { it is LiveCommand.AppendCommentary && it.delegationID == null })
         harness.coordinator.end()
     }
 }

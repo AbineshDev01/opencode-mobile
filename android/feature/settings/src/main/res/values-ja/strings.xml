@@ -116,30 +116,20 @@
     <string name="settings_delegator_another_server">%1$s · 別のサーバー</string>
 
     <!-- Voice › Key Editor -->
-    <string name="settings_voice_key_hide_description">キーを非表示</string>
-    <string name="settings_voice_key_show_description">キーを表示</string>
-    <string name="settings_voice_key_verify">確認</string>
 
     <!-- Voice › Voice Provider -->
     <string name="settings_voice_provider_title">音声プロバイダー</string>
     <string name="settings_voice_provider_place">%1$s上</string>
-    <string name="settings_voice_api_key_title">APIキー</string>
     <string name="settings_voice_provider_automatic_footer">%1$sが使えない場合は、利用可能なプロバイダーで通話します。</string>
     <string name="settings_voice_provider_choose_automatically">自動で選択</string>
     <string name="settings_voice_provider_others_header">その他のプロバイダー</string>
     <string name="settings_voice_provider_use_description">%1$sを使用</string>
     <string name="settings_voice_provider_use">使用</string>
-    <string name="settings_voice_provider_set_up">設定</string>
     <plurals name="settings_voice_provider_not_available_count">
         <item quantity="other">%d件利用不可</item>
     </plurals>
 
     <!-- Voice › API Key -->
-    <string name="settings_voice_account_title">自分のOpenAIアカウント</string>
-    <string name="settings_voice_account_place">このスマホ上</string>
-    <string name="settings_voice_account_place_tablet">このタブレット上</string>
-    <string name="settings_voice_account_key_footer">サーバーの代わりに自分のOpenAIアカウントで通話します。</string>
-    <string name="settings_voice_account_use_for_calls">通話に使用</string>
 
     <!-- Voice -->
     <string name="settings_voice_title">音声</string>
@@ -153,19 +143,9 @@
     <string name="settings_voice_raise_to_talk">耳に近づけて通話</string>
     <string name="settings_voice_call_sounds">通話音</string>
     <string name="settings_voice_call_history">通話履歴</string>
-    <string name="settings_voice_edit_key_label">%1$sのAPIキーを編集</string>
-    <string name="settings_voice_key_verified">確認済み</string>
-    <string name="settings_voice_key_checking">確認中…</string>
-    <string name="settings_voice_key_saved">保存済み</string>
-    <string name="settings_voice_key_missing">未設定</string>
-    <string name="settings_voice_preview_disabled_hint">%1$sのキーを追加すると声を試聴できます</string>
 
     <!-- Voice › Voice Picker -->
-    <string name="settings_voice_picker_add_key_footer">%1$sのキーを追加すると声を試聴できます。</string>
     <string name="settings_voice_picker_unavailable_footer">%2$sでは%1$sを利用できないため、通話には%3$sを使います。</string>
-    <string name="settings_voice_stop_preview_description">%1$sの試聴を停止</string>
-    <string name="settings_voice_preview_description">%1$sを試聴</string>
-    <string name="settings_voice_preview_playing">再生中</string>
     <string name="settings_voice_call_voice_unavailable">%1$s · %2$sは利用できません</string>
 
     <!-- Settings root -->

@@ -47,7 +47,6 @@ import ai.opencode.feature.composer.SharedDraftTarget
 import ai.opencode.feature.composer.SharedLocation
 import ai.opencode.feature.composer.LocationClientError
 import ai.opencode.feature.media.UniversalLinkClient
-import ai.opencode.feature.voice.LiveSocketWarmerClient
 import ai.opencode.feature.voice.VoiceFeature
 import ai.opencode.feature.voice.VoiceServerChoice
 import ai.opencode.feature.voice.ServerVoiceProvider
@@ -313,8 +312,6 @@ class SessionFeature : Reducer<SessionFeature.State, SessionFeature.Action> {
         val modelVariants: Shared<Map<String, String>> = shared(SharedKeys.modelVariants),
         val modelDisplayNamesByServer: Shared<Map<String, ModelDisplayNames>> = shared(ModelDisplayNames.modelDisplayNamesByServer),
         val voiceModeEnabled: Shared<Boolean> = shared(SharedKeys.voiceModeEnabled),
-        val openAIAPIKey: Shared<String?> = shared(SharedKeys.openAIAPIKey),
-        val xaiAPIKey: Shared<String?> = shared(SharedKeys.xaiAPIKey),
         val voiceEngine: Shared<VoiceEngine> = shared(VoiceSharedKeys.voiceEngine),
         val serverVoiceProvider: Shared<ServerVoiceProvider> = shared(VoiceSharedKeys.serverVoiceProvider),
         val voiceServer: Shared<VoiceServerChoice> = shared(VoiceSharedKeys.voiceServerChoice),
@@ -1077,7 +1074,6 @@ class SessionFeature : Reducer<SessionFeature.State, SessionFeature.Action> {
     internal val universalLinks by Dependency(UniversalLinkClient)
     internal val experimentalFeatures by Dependency(ExperimentalFeatures)
     internal val sessionTimers by Dependency(SessionTimers)
-    internal val liveSocketWarmer by Dependency(LiveSocketWarmerClient)
 
     // endregion
 

@@ -4,7 +4,6 @@
     <string name="voice_call_ended_title">Llamada finalizada</string>
     <string name="voice_call_ended_rejoin">Volver a unirse</string>
     <string name="voice_failure_title">No se pudo conectar la voz</string>
-    <string name="voice_failure_check_api_key">Comprobar clave API</string>
     <string name="voice_failure_start_title">No se pudo iniciar la llamada</string>
 
     <!-- Floating call -->
@@ -101,23 +100,14 @@
     <string name="voice_provider_state_no_key">Sin clave</string>
     <string name="voice_provider_state_needs_update">Actualizar OpenCode</string>
     <string name="voice_provider_state_offline">Sin conexión</string>
-    <string name="voice_provider_place_phone">Este teléfono</string>
-    <string name="voice_provider_place_tablet">Esta tableta</string>
-    <string name="voice_provider_brand_openai_account">Tu cuenta de OpenAI</string>
     <string name="voice_provider_name">%1$s en %2$s</string>
     <string name="voice_provider_subtitle">En %1$s</string>
-    <string name="voice_provider_key_row_title">Clave de %1$s</string>
-    <string name="voice_provider_key_placeholder">Clave API de %1$s</string>
 
     <!-- Voice key source -->
-    <string name="voice_key_source_server_row_title">Clave en tu servidor</string>
-    <string name="voice_key_source_phone_footer">Las llamadas usan tu propia clave de OpenAI o xAI.</string>
     <string name="voice_key_source_server_footer">Las llamadas usan la clave de %1$s de tu servidor.</string>
     <string name="voice_key_source_opencode_footer">Las llamadas se facturan a tu espacio de trabajo de OpenCode Console.</string>
 
     <!-- Call failure fixes and diagnosis -->
-    <string name="voice_fix_set_up_on_phone">Configurar en este teléfono</string>
-    <string name="voice_fix_set_up_on_tablet">Configurar en esta tableta</string>
     <string name="voice_fix_choose_provider">Elegir proveedor</string>
     <string name="voice_fix_update_opencode">Actualizar OpenCode</string>
     <string name="voice_diagnosis_needs_update">%1$s necesita una versión más reciente de OpenCode para las llamadas de voz.</string>
@@ -128,8 +118,6 @@
     <string name="voice_diagnosis_your_server_unreachable">No se pudo conectar con tu servidor.</string>
     <string name="voice_diagnosis_failed">%1$s no pudo iniciar la llamada.</string>
     <string name="voice_diagnosis_your_server_failed">Tu servidor no pudo iniciar la llamada.</string>
-    <string name="voice_diagnosis_key_rejected">OpenAI no aceptó la clave de tu %1$s.</string>
-    <string name="voice_diagnosis_missing_phone_key">Añade tu clave API de %1$s para llamar desde tu %2$s.</string>
 
     <!-- Call errors -->
     <string name="voice_error_microphone_denied">Permite el acceso al micrófono en Ajustes para hablar con tu sesión.</string>
@@ -140,21 +128,12 @@
     <string name="voice_error_invalid_response">No se pudo iniciar la voz: el servidor devolvió una respuesta no válida.</string>
     <string name="voice_error_start_voice_detail">No se pudo iniciar la voz: %1$s</string>
     <string name="voice_error_start_voice_http">No se pudo iniciar la voz (HTTP %1$d).</string>
-    <string name="voice_error_openai_rejected_key">OpenAI rechazó la clave API.</string>
-    <string name="voice_error_openai_verify_http">OpenAI no pudo verificar esta clave (HTTP %1$d).</string>
-    <string name="voice_error_no_connection">Sin conexión.</string>
-    <string name="voice_error_model_address_invalid">La dirección del modelo de voz no es válida.</string>
-    <string name="voice_error_xai_rejected_key">xAI rechazó la clave API.</string>
-    <string name="voice_error_xai_verify_http">xAI no pudo verificar esta clave (HTTP %1$d).</string>
-    <string name="voice_error_xai_key_disabled">Esta clave API de xAI está deshabilitada.</string>
-    <string name="voice_error_xai_key_blocked">Esta clave API de xAI está bloqueada.</string>
     <string name="voice_error_service_address_invalid">La dirección del servicio de voz no es válida.</string>
     <string name="voice_error_connection_lost">Se perdió la conexión de voz.</string>
     <string name="voice_error_connection_closed">La conexión de voz está cerrada.</string>
     <string name="voice_error_connection_setup">No se pudo establecer la conexión de voz.</string>
     <string name="voice_error_safety_filter">Un filtro de seguridad finalizó la llamada de voz.</string>
     <string name="voice_error_audio_reset">El sistema restableció el audio. Inicia la llamada de nuevo.</string>
-    <string name="voice_error_missing_phone_key">Añade tu clave API de %1$s en Ajustes para usar la voz.</string>
 
     <!-- Voice accents -->
     <string name="voice_accent_australian_english">Inglés australiano</string>
@@ -164,8 +143,6 @@
     <string name="voice_accent_brazilian_portuguese">Portugués brasileño</string>
     <string name="voice_accent_filipino_english">Inglés filipino</string>
     <string name="voice_accent_southern_us_english">Inglés del sur de EE. UU.</string>
-    <string name="voice_accent_indian_english">Inglés de la India</string>
-    <string name="voice_preview_error">No se pudo reproducir la vista previa</string>
 
     <!-- Call sound packs -->
     <string name="voice_sound_pack_breath_ping">Pulso de aire</string>

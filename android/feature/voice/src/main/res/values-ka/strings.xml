@@ -4,7 +4,6 @@
     <string name="voice_call_ended_title">ზარი დასრულდა</string>
     <string name="voice_call_ended_rejoin">ხელახლა შეერთება</string>
     <string name="voice_failure_title">ხმოვანი კავშირი ვერ დამყარდა</string>
-    <string name="voice_failure_check_api_key">API გასაღების შემოწმება</string>
     <string name="voice_failure_start_title">ზარის დაწყება ვერ მოხერხდა</string>
 
     <!-- Floating call -->
@@ -99,23 +98,14 @@
     <string name="voice_provider_state_no_key">გასაღები არ არის</string>
     <string name="voice_provider_state_needs_update">განაახლეთ OpenCode</string>
     <string name="voice_provider_state_offline">ქსელგარეშე</string>
-    <string name="voice_provider_place_phone">ეს ტელეფონი</string>
-    <string name="voice_provider_place_tablet">ეს პლანშეტი</string>
-    <string name="voice_provider_brand_openai_account">თქვენი OpenAI ანგარიში</string>
     <string name="voice_provider_name">%1$s %2$s-ზე</string>
     <string name="voice_provider_subtitle">%1$s-ზე</string>
-    <string name="voice_provider_key_row_title">%1$s-ის გასაღები</string>
-    <string name="voice_provider_key_placeholder">%1$s-ის API გასაღები</string>
 
     <!-- Voice key source -->
-    <string name="voice_key_source_server_row_title">გასაღები თქვენს სერვერზე</string>
-    <string name="voice_key_source_phone_footer">ზარებისთვის თქვენი OpenAI ან xAI გასაღები გამოიყენება.</string>
     <string name="voice_key_source_server_footer">ზარებისთვის თქვენს სერვერზე არსებული %1$s-ის გასაღები გამოიყენება.</string>
     <string name="voice_key_source_opencode_footer">ზარების საფასური თქვენს OpenCode Console სამუშაო სივრცეს ერიცხება.</string>
 
     <!-- Call failure fixes and diagnosis -->
-    <string name="voice_fix_set_up_on_phone">ამ ტელეფონზე გამართვა</string>
-    <string name="voice_fix_set_up_on_tablet">ამ პლანშეტზე გამართვა</string>
     <string name="voice_fix_choose_provider">აირჩიეთ პროვაიდერი</string>
     <string name="voice_fix_update_opencode">განაახლეთ OpenCode</string>
     <string name="voice_diagnosis_needs_update">%1$s-ს ხმოვანი ზარებისთვის OpenCode-ის ახალი ვერსია სჭირდება.</string>
@@ -126,8 +116,6 @@
     <string name="voice_diagnosis_your_server_unreachable">თქვენს სერვერთან დაკავშირება ვერ მოხერხდა.</string>
     <string name="voice_diagnosis_failed">%1$s-მა ზარი ვერ დაიწყო.</string>
     <string name="voice_diagnosis_your_server_failed">თქვენმა სერვერმა ზარი ვერ დაიწყო.</string>
-    <string name="voice_diagnosis_key_rejected">OpenAI-მ არ მიიღო გასაღები, რომელსაც ეს %1$s იყენებს.</string>
-    <string name="voice_diagnosis_missing_phone_key">დაამატეთ %1$s-ის API გასაღები, რომ ეს %2$s ზარებისთვის გამოიყენოთ.</string>
 
     <!-- Call errors -->
     <string name="voice_error_microphone_denied">სესიასთან სასაუბროდ პარამეტრებში მიკროფონზე წვდომა დაუშვით.</string>
@@ -138,21 +126,12 @@
     <string name="voice_error_invalid_response">ხმა ვერ ჩაირთო: სერვერმა არასწორი პასუხი დააბრუნა.</string>
     <string name="voice_error_start_voice_detail">ხმა ვერ ჩაირთო: %1$s</string>
     <string name="voice_error_start_voice_http">ხმა ვერ ჩაირთო (HTTP %1$d).</string>
-    <string name="voice_error_openai_rejected_key">OpenAI-მ API გასაღები არ მიიღო.</string>
-    <string name="voice_error_openai_verify_http">OpenAI-მ ეს გასაღები ვერ შეამოწმა (HTTP %1$d).</string>
-    <string name="voice_error_no_connection">კავშირი არ არის.</string>
-    <string name="voice_error_model_address_invalid">ხმის მოდელის მისამართი არასწორია.</string>
-    <string name="voice_error_xai_rejected_key">xAI-მ API გასაღები არ მიიღო.</string>
-    <string name="voice_error_xai_verify_http">xAI-მ ეს გასაღები ვერ შეამოწმა (HTTP %1$d).</string>
-    <string name="voice_error_xai_key_disabled">ეს xAI API გასაღები გამორთულია.</string>
-    <string name="voice_error_xai_key_blocked">ეს xAI API გასაღები დაბლოკილია.</string>
     <string name="voice_error_service_address_invalid">ხმის სერვისის მისამართი არასწორია.</string>
     <string name="voice_error_connection_lost">ხმოვანი კავშირი გაწყდა.</string>
     <string name="voice_error_connection_closed">ხმოვანი კავშირი დახურულია.</string>
     <string name="voice_error_connection_setup">ხმოვანი კავშირის დამყარება ვერ მოხერხდა.</string>
     <string name="voice_error_safety_filter">უსაფრთხოების ფილტრმა ხმოვანი ზარი დაასრულა.</string>
     <string name="voice_error_audio_reset">სისტემამ აუდიო გადატვირთა. ზარი თავიდან დაიწყეთ.</string>
-    <string name="voice_error_missing_phone_key">ხმის გამოსაყენებლად პარამეტრებში დაამატეთ თქვენი %1$s-ის API გასაღები.</string>
 
     <!-- Voice accents -->
     <string name="voice_accent_australian_english">ავსტრალიური ინგლისური</string>
@@ -162,8 +141,6 @@
     <string name="voice_accent_brazilian_portuguese">ბრაზილიური პორტუგალიური</string>
     <string name="voice_accent_filipino_english">ფილიპინური ინგლისური</string>
     <string name="voice_accent_southern_us_english">აშშ-ის სამხრეთული ინგლისური</string>
-    <string name="voice_accent_indian_english">ინდური ინგლისური</string>
-    <string name="voice_preview_error">წინასწარი მოსმენა ვერ მოხერხდა</string>
 
     <!-- Call sound packs -->
     <string name="voice_sound_pack_breath_ping">სუნთქვის სიგნალი</string>
