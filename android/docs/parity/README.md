@@ -50,7 +50,10 @@ Each area has one file listing **every** iOS source file it owns:
 [sync.json](sync.json) records the iOS commit these tables describe (`synced`) and, during a
 sync, the commit being caught up to (`target`). The first port was taken from iOS `062f3732`
 (2026-10-24); every Lines count in these tables matched that commit exactly.
-`scripts/ios-sync.py` (iOS checkout in `$OPENCODE_IOS`) moves it forward:
+`scripts/ios-sync.py` moves it forward. It reads the iOS history of the repo in `sync.json`'s
+`repo`: for `anomalyco/opencode-ios`, a clone in `$OPENCODE_IOS`, else `opencode-ios` beside this
+repo's checkout; for `anomalyco/opencode-mobile`, this repo's `ios/`. Either way, iOS paths are
+relative to the iOS app (`OpenCode/...`):
 
 1. `scripts/ios-sync.py status --to origin/main`: what changed, per area.
 2. `scripts/ios-sync.py plan --to <sha>` writes `sync/<from>-<to>.md`: every changed iOS file
@@ -63,6 +66,12 @@ sync, the commit being caught up to (`target`). The first port was taken from iO
    back to `done`/`partial`/`n/a` and ticks them in the plan.
 5. When `scripts/ios-sync.py check` is clean with nothing waiting, `scripts/ios-sync.py advance`
    makes the target the synced commit.
+
+iOS still lands in `anomalyco/opencode-ios`. This repo's `6b2a21db` copied opencode-ios `52f51794`
+into `ios/` with the same source and test files (it left out `packages/`). Once iOS lands here, move
+the sync at a pair of commits whose iOS source files match: sync to the opencode-ios commit first,
+then set `repo` to `anomalyco/opencode-mobile`, `branch` to `dev` and `synced` to the matching
+commit of this repo.
 
 ## Tests
 
