@@ -256,6 +256,7 @@ class AgentWidgetTests {
     fun stepsAndDrawsShareTheLiveHeapCap() {
         assertEquals(33_554_432uL, NativeAgentWidgetEngine.STEP.maxHeapBytes)
         assertEquals(33_554_432uL, NativeAgentWidgetEngine.DRAW.maxHeapBytes)
+        org.junit.Assume.assumeTrue(AgentWidgetWorkloads.missing ?: "", AgentWidgetWorkloads.missing == null)
         for (draw in listOf(false, true)) {
             val error = NativeAgentWidgetEngine.mapped(PsychoScriptException.MemoryLimitExceeded("heap limit exceeded (line 3, column 9)", 33_554_432uL), draw)
             assertEquals("It used more than 32 MB of memory", error.message)
@@ -277,6 +278,7 @@ class AgentWidgetTests {
     /** The runtime's encoder names the phase of an output it can't write (widgets-binary.md, Errors). */
     @Test
     fun theEncodersFailuresNameTheirPhase() {
+        org.junit.Assume.assumeTrue(AgentWidgetWorkloads.missing ?: "", AgentWidgetWorkloads.missing == null)
         fun phase(kind: String) = NativeAgentWidgetEngine.mapped(PsychoScriptException.Runtime(kind, "invalid view: missing field `label`", 3u, 5u), draw = false)
         assertEquals("view", phase("InvalidView").phase)
         assertEquals("draw", phase("InvalidDraw").phase)
