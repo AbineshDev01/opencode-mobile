@@ -4,8 +4,9 @@ The short rules are in AGENTS.md. This is the detail.
 
 ## Versions
 
-- Every first-parent commit on `main` gets its own app version from git history
-  (`scripts/version.sh`); nobody bumps it. From the baseline (`ec7d822` = 0.2.0): patch
+- Every first-parent commit on `dev` that changes `ios/` gets its own app version from git
+  history (`scripts/version.sh`); nobody bumps it. From the baseline (`BASE_COMMIT` and
+  `BASE_VERSION` in the script, set when the app moved to opencode-mobile): patch
   per commit, minor for 400+ changed lines (generated and lock files excluded), major
   only for a breaking-change marker (`type!:` or `BREAKING CHANGE`). Use `!` only when
   the user asks for a major. Don't change the baseline, threshold, or rules without
@@ -63,17 +64,17 @@ The short rules are in AGENTS.md. This is the detail.
   `monotonicSeconds` anchored to app launch, `C617.1`/`3B52.1` file timestamps; verified
   by `PrivacyManifestTests`). Developer Mode trace and call-log uploads are internal-only
   and intentionally not declared in `NSPrivacyCollectedDataTypes`.
-- The only release path is a GitHub Release. Its `v*` tag starts the existing Xcode Cloud
-  workflow (`Default`, tag start condition `v` prefix; pushes to `main` no longer build),
+- The only release path is a GitHub Release. Its `ios/v*` tag starts the existing Xcode Cloud
+  workflow (`Default`, tag start condition `ios/v` prefix; pushes to `dev` don't build),
   which archives with App Store Connect distribution and distributes to the `External`
   group with tester notification. Never create a replacement workflow or duplicate
   post-action.
-- `.github/workflows/scheduled-release.yml` releases `main` automatically at noon and
-  6 p.m. Central when it has commits since the last release. That is how `main` ships.
+- `.github/workflows/ios-release.yml` (at the repo root) releases `dev` automatically at noon and
+  6 p.m. Central when `ios/` changed since the last release. That is how `dev` ships.
 - Never cut a release by hand (Ryan and Kit, November 2026): every release pings external
   testers, and agents cut eight in one day. Only an urgent fix gets one, and only with Kit's explicit OK
-  for that release, from a green `main` commit:
-  `gh release create "v$(scripts/version.sh <sha>)" --target "$(git rev-parse <sha>)" --generate-notes`
+  for that release, from a green `dev` commit:
+  `gh release create "ios/v$(scripts/version.sh <sha>)" --target "$(git rev-parse <sha>)" --generate-notes --latest=false`
   (`--target` needs the full SHA). Report the tag, the Xcode Cloud run, and the TestFlight
   build number.
 - Xcode Cloud owns the build number. Never archive and upload a build yourself (`asc
@@ -83,7 +84,7 @@ The short rules are in AGENTS.md. This is the detail.
   705–712 and 717–718, November 2026). If that error appears, raise the next build number
   above the highest uploaded one in App Store Connect › Xcode Cloud › Settings, then
   re-run the release.
-- Cloud failures: read check runs (`gh api repos/anomalyco/opencode-ios/commits/<sha>/check-runs`,
+- Cloud failures: read check runs (`gh api repos/anomalyco/opencode-mobile/commits/<sha>/check-runs`,
   including `output.title`, `output.summary`, `output.text`). Name the failing phase
   (resolution, compilation, signing, distribution) before changing code.
 - Use the `app-store-connect` skill and `asc`; `appstoreconnect.json` is the manifest.
@@ -103,7 +104,7 @@ The short rules are in AGENTS.md. This is the detail.
 
 ## App Store build
 
-The App Store variant is the same `main` with `APP_STORE=1` in the environment when the
+The App Store variant is the same `dev` with `APP_STORE=1` in the environment when the
 project is generated and built. `Project.swift` then adds the `APP_STORE` Swift compilation
 condition to the app, its three extensions and `OpenCodeTests` (every configuration, so a
 Debug run or a unit test sees the same app), drops the ScrawlKit package and leaves the

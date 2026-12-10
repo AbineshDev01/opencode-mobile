@@ -37,11 +37,11 @@ scripts/ensure-project.sh
 
 ## Release through Xcode Cloud
 
-Builds come only from Xcode Cloud. `.github/workflows/scheduled-release.yml`
-cuts a GitHub Release of `main` at noon and 6 p.m. Central when it has new
-commits; its `v*` tag starts the existing workflow, which archives, numbers and
-uploads the build and distributes it to external TestFlight. Pushing `main`
-doesn't build. This app repository uses `main`; `v2` refers to the separate
+Builds come only from Xcode Cloud. `.github/workflows/ios-release.yml` (at the repo root)
+cuts a GitHub Release of `dev` at noon and 6 p.m. Central when `ios/` has new
+commits; its `ios/v*` tag starts the existing workflow, which archives, numbers and
+uploads the build and distributes it to external TestFlight. Pushing `dev`
+doesn't build. This repository uses `dev`; `v2` refers to the separate
 OpenCode server repository.
 
 Never cut a release by hand (no `gh release create`, release scripts or manual

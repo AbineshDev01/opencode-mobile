@@ -7,7 +7,7 @@ The OpenCode apps for iOS and Android, the notification relay, and the packages 
 | [ios/](ios/) | OpenCode for iOS | SwiftUI, TCA, Tuist-style `Project.swift` |
 | [android/](android/) | OpenCode for Android | Kotlin, Jetpack Compose, Gradle |
 | [relay/](relay/) | Notify relay: completion callbacks to APNs and FCM | Cloudflare Worker, Bun |
-| [packages/voice-lab/](packages/voice-lab/), [packages/voice-logs/](packages/voice-logs/) | Voice test lab and developer log sink | TypeScript, Worker |
+| [packages/voice-logs/](packages/voice-logs/) | Developer log sink | TypeScript, Worker |
 
 ## Branches and releases
 
