@@ -62,6 +62,7 @@ import ai.opencode.server.live.requestSendPrompt
 import ai.opencode.server.live.requestServerCapabilities
 import ai.opencode.server.live.requestSessionFamily
 import ai.opencode.server.live.requestSetMCPConnected
+import ai.opencode.server.live.requestSetSessionInstruction
 import ai.opencode.server.live.requestSetPendingInputDelivery
 import ai.opencode.server.live.requestSetPushSessionMuted
 import ai.opencode.server.live.requestShell
@@ -237,6 +238,11 @@ data class OpenCodeClient(
     val mcpAppResource: suspend (server: OpenCodeServer, directory: String?, sessionID: String, mcpServer: String, uri: String) -> List<JsonObject>,
     /** A tool call from an MCP App's view, which asks permission as the model's call would: the tool's result. */
     val callMCPAppTool: suspend (server: OpenCodeServer, directory: String?, sessionID: String, mcpServer: String, name: String, arguments: JsonObject) -> JsonObject,
+    /**
+     * Android only (the assistant): sets a session instruction entry, or removes it when [value] is
+     * null (`PUT`/`DELETE /api/experimental/session/{id}/instructions/entries/{key}`).
+     */
+    val setSessionInstruction: suspend (server: OpenCodeServer, sessionID: String, key: String, value: String?) -> Unit,
     val startIntegrationOAuth: suspend (server: OpenCodeServer, integrationID: String) -> OpenCodeOAuthAttempt,
     val integrationOAuthStatus: suspend (server: OpenCodeServer, integrationID: String, attemptID: String) -> OpenCodeOAuthStatus,
     val completeIntegrationOAuth: suspend (server: OpenCodeServer, integrationID: String, attemptID: String, code: String) -> Unit,
@@ -371,6 +377,7 @@ data class OpenCodeClient(
             setMCPConnected = ::requestSetMCPConnected,
             mcpAppResource = ::requestMCPAppResource,
             callMCPAppTool = ::requestCallMCPAppTool,
+            setSessionInstruction = ::requestSetSessionInstruction,
             startIntegrationOAuth = ::requestStartIntegrationOAuth,
             integrationOAuthStatus = ::requestIntegrationOAuthStatus,
             completeIntegrationOAuth = ::requestCompleteIntegrationOAuth,
@@ -459,6 +466,7 @@ data class OpenCodeClient(
                     setMCPConnected = { _, _, _ -> },
                     mcpAppResource = { _, _, _, _, _ -> unimplemented("mcpAppResource") },
                     callMCPAppTool = { _, _, _, _, _, _ -> unimplemented("callMCPAppTool") },
+                    setSessionInstruction = { _, _, _, _ -> },
                     startIntegrationOAuth = { _, _ -> throw OpenCodeClientError("Unstubbed") },
                     integrationOAuthStatus = { _, _, _ -> OpenCodeOAuthStatus.Pending },
                     completeIntegrationOAuth = { _, _, _, _ -> },

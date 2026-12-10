@@ -54,6 +54,12 @@ sealed interface SettingsPage {
     /** Settings › Voice › Call History › one call (`VoiceCallReplayView`, `:feature:voice`). */
     data class CallReplay(val log: VoiceCallLog) : SettingsPage
     data object Notifications : SettingsPage
+    /** Settings › Assistant (Android only, experimental): making OpenCode the side button's assistant. */
+    data object Assistant : SettingsPage
+    /** Settings › Assistant › Pinned Session (Android only). */
+    data object AssistantSession : SettingsPage
+    /** Settings › Assistant › Permissions (Android only). */
+    data object AssistantPermissions : SettingsPage
     data object WhatsNew : SettingsPage
     /** One entry's page in What's New. */
     data class WhatsNewDetail(val entryID: String) : SettingsPage
@@ -259,7 +265,16 @@ class SettingsFeature : Reducer<SettingsFeature.State, SettingsFeature.Action> {
         Action.ShowSettingsRoot -> Reduced(
             state.copy(root = State.Root.settings, path = emptyList(), whatsNew = state.whatsNew.copy(isPresented = false)),
         )
-        is Action.Settings -> Reduced(state)
+        is Action.Settings -> when (action.action) {
+            // Picking the pinned session closes the picker, back on Settings › Assistant.
+            is HomeSettingsFeature.Action.AssistantSessionPinned ->
+                if (state.path.lastOrNull() == SettingsPage.AssistantSession) {
+                    setPath(state, state.path.dropLast(1))
+                } else {
+                    Reduced(state)
+                }
+            else -> Reduced(state)
+        }
         is Action.WhatsNew -> whatsNew(state, action.action)
         is Action.ServerDetails, is Action.ModelVisibility, is Action.Voice -> Reduced(state)
         is Action.Delegate -> when (action.action) {
