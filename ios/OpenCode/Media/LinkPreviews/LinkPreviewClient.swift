@@ -145,7 +145,7 @@ nonisolated final class CoalescedDiskCache<
         Self.setRetention(record.retentionDate, of: file)
         return record.retentionDate
       }
-      if (retention ?? .distantPast) <= current { try? FileManager.default.removeItem(at: file) }
+      if !(current < (retention ?? .distantPast)) { try? FileManager.default.removeItem(at: file) }
     }
     guard let maxBytes else { return }
     let records = files.compactMap { file -> (URL, Int, Date)? in

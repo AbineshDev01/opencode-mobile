@@ -30,7 +30,7 @@ final class TimelineMotionLabTests: SessionLabUITestCase {
 
   private func open(_ checkpoint: String, appearance: String = "dark") async throws {
     try await start(
-      mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: checkpoint,
       launchArguments: interfaceStyleArguments(appearance) + ["-lab-motion-trace", "-lab-scroll-trace"] + extraArguments
     )
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))

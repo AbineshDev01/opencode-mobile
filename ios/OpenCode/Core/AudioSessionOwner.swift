@@ -41,6 +41,8 @@ nonisolated final class AudioSessionOwner: @unchecked Sendable {
   /// Stops a borrowed sound as a holder activates, under the lock and before
   /// the holder touches the session.
   private var borrowerStop: (@Sendable () -> Void)?
+  /// Per-holder callbacks fired outside the lock when a different holder activates.
+  private var peerActivations: [Int: @Sendable () -> Void] = [:]
 
   func onHolderActivating(_ stop: @escaping @Sendable () -> Void) {
     lock.withLock { borrowerStop = stop }
@@ -49,10 +51,14 @@ nonisolated final class AudioSessionOwner: @unchecked Sendable {
   /// Creation does not activate or supersede anything. Releasing before
   /// activation permanently cancels admission. A `deactivate` that throws is
   /// retried while nothing else has activated since.
-  func holder(deactivate: @escaping @Sendable () throws -> Void) -> Holder {
+  func holder(
+    deactivate: @escaping @Sendable () throws -> Void,
+    onSuperseded: (@Sendable () -> Void)? = nil
+  ) -> Holder {
     lock.withLock {
       nextID += 1
       live.insert(nextID)
+      if let onSuperseded { peerActivations[nextID] = onSuperseded }
       return Holder(owner: self, id: nextID, deactivate: deactivate)
     }
   }
@@ -101,7 +107,7 @@ nonisolated final class AudioSessionOwner: @unchecked Sendable {
     /// Only release ends ownership; a successful activation permits engine starts.
     func activate(_ body: () throws -> Void) throws {
       try Task.checkCancellation()
-      try owner.lock.withLock {
+      let peers: [@Sendable () -> Void] = try owner.lock.withLock {
         guard owner.live.contains(id) else { throw CancellationError() }
         owner.borrowerStop?()
         owner.active.insert(id)
@@ -111,7 +117,9 @@ nonisolated final class AudioSessionOwner: @unchecked Sendable {
         try Task.checkCancellation()
         guard owner.live.contains(id) else { throw CancellationError() }
         owner.ready.insert(id)
+        return owner.peerActivations.compactMap { $0.key != id ? $0.value : nil }
       }
+      for notify in peers { notify() }
     }
 
     /// An OS interruption invalidates activation, not ownership.
@@ -138,6 +146,7 @@ nonisolated final class AudioSessionOwner: @unchecked Sendable {
       owner.lock.withLock {
         owner.live.remove(id)
         owner.ready.remove(id)
+        owner.peerActivations.removeValue(forKey: id)
       }
     }
 
@@ -148,6 +157,7 @@ nonisolated final class AudioSessionOwner: @unchecked Sendable {
       owner.lock.withLock {
         owner.live.remove(id)
         owner.ready.remove(id)
+        owner.peerActivations.removeValue(forKey: id)
         guard owner.active.remove(id) != nil, owner.active.isEmpty else { return false }
         return owner.deactivate(deactivate)
       }

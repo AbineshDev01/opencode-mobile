@@ -1,3 +1,4 @@
+#if !APP_STORE
 import AVFoundation
 import ComposableArchitecture
 import Foundation
@@ -370,3 +371,4 @@ nonisolated extension DependencyValues {
     set { self[OnboardingCameraClient.self] = newValue }
   }
 }
+#endif

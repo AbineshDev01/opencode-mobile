@@ -19,12 +19,16 @@ nonisolated enum TuningEvent: Equatable, Sendable {
   case rollUndoGroups([String])
   /// A preset set registered.
   case presets(TuningPresets)
+#if !APP_STORE
   /// Playground state changed on the phone.
   case playgroundStatus(PlaygroundStatus)
+#endif
   /// Live jump detections updated.
   case jumps([MotionWatchEvent])
+#if !APP_STORE
   /// A full scenario capture finished.
   case capture(MotionCaptureWire)
+#endif
   #if DEBUG
   /// A full Motion X-Ray layer + spring capture finished.
   case xrayCapture(MotionXRayCaptureWire)
@@ -47,11 +51,12 @@ nonisolated final class TuningStore: Observable, Sendable {
     var hiddenGroups: Set<String> = []
     /// Each group's values before its last dice roll (`nil` means default).
     var lastRollBefore: [String: [String: TuneValue?]] = [:]
-    var lastReadGroup: String?
     var appContext = TuningContext.session
     var playgroundOverride: (token: UUID, context: TuningContext)?
     var effectiveContext: TuningContext { playgroundOverride?.context ?? appContext }
+#if !APP_STORE
     var playgroundStatus = PlaygroundStatus()
+#endif
     var jumps: [MotionWatchEvent] = []
     var labHeaderStyle: SessionHeaderStyle?
     var revision = 0
@@ -129,8 +134,6 @@ nonisolated final class TuningStore: Observable, Sendable {
     guard enabled.load(ordering: .relaxed) else { return tunable.defaultValue }
     var sanitized = false
     let stored = state.withLock { state -> TuneValue? in
-      let group = String(tunable.key.prefix { $0 != "." })
-      if state.lastReadGroup != group { state.lastReadGroup = group }
       if state.descriptors[tunable.key] == nil { sanitized = register(tunable.descriptor, in: &state) }
       return state.overrides[tunable.key]
     }
@@ -305,11 +308,7 @@ nonisolated final class TuningStore: Observable, Sendable {
     }
   }
 
-  /// The group of the tunable read most recently: what's likely on screen.
-  var lastReadGroup: String? {
-    state.withLock { $0.lastReadGroup }
-  }
-
+#if !APP_STORE
   /// Current playground status reported to the Mac page.
   var playgroundStatus: PlaygroundStatus {
     state.withLock { $0.playgroundStatus }
@@ -322,6 +321,7 @@ nonisolated final class TuningStore: Observable, Sendable {
       emit(.playgroundStatus(status), in: state)
     }
   }
+#endif
 
   /// Current recorded motion jumps reported to the Mac page.
   var jumps: [MotionWatchEvent] {
@@ -336,11 +336,13 @@ nonisolated final class TuningStore: Observable, Sendable {
     }
   }
 
+#if !APP_STORE
   func emitCapture(_ capture: MotionCaptureWire) {
     state.withLock { state in
       emit(.capture(capture), in: state)
     }
   }
+#endif
 
   #if DEBUG
   func emitXRayCapture(_ capture: MotionXRayCaptureWire) {

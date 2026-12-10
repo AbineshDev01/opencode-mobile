@@ -1,3 +1,4 @@
+import AVFoundation
 import ComposableArchitecture
 import Foundation
 import Testing
@@ -561,5 +562,76 @@ struct VoiceProviderTests {
     settings.$voiceEngine.withLock { $0 = .grok }
     #expect(!settings.showsProviderRow)
     #expect(settings.modelRowValue == "xAI · \(VoiceEngine.grok.title)")
+  }
+
+  @Test func rawAudioAndTransportErrorsAreSanitizedWhileCuratedMessagesStayIntact() async {
+    reset()
+    defer { reset() }
+    let nope = NSError(domain: "com.apple.coreaudio.avfaudio", code: 1_852_797_029)
+    let siri = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.siriIsRecording.rawValue)
+    let busy = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.isBusy.rawValue)
+    let urlErr = URLError(.cannotConnectToHost)
+    struct RawError: Error {}
+
+    #expect(VoiceCallUserMessage.message(for: nope) == "Couldn’t start call audio. Try again in a moment.")
+    #expect(VoiceCallUserMessage.message(for: nope, didConnect: true) == "Couldn’t keep call audio running")
+    #expect(VoiceCallUserMessage.message(for: siri) == "Couldn’t start call audio while Siri is listening")
+    #expect(VoiceCallUserMessage.message(for: busy) == "Couldn’t start call audio while another app is using the mic")
+    #expect(VoiceCallUserMessage.message(for: urlErr) == "Couldn’t connect to voice right now")
+    #expect(VoiceCallUserMessage.message(for: urlErr, didConnect: true) == "The voice connection was lost.")
+    #expect(VoiceCallUserMessage.message(for: RawError()) == "Couldn’t start the voice call")
+    #expect(VoiceCallUserMessage.message(for: OpenCodeClientError(message: "Server unavailable")) == "Server unavailable")
+    #expect(VoiceCallUserMessage.message(for: VoiceAudioError.microphoneDenied) == VoiceAudioError.microphoneDenied.errorDescription)
+    #expect(VoiceCallUserMessage.message(for: ServerVoiceError.unsupportedRoute) == ServerVoiceError.unsupportedServerNotice)
+    #expect(VoiceCallUserMessage.diagnosticSummary(for: nope) == "com.apple.coreaudio.avfaudio/1852797029 (nope)")
+    #expect(!VoiceCallUserMessage.statusBarMessage(for: nope.localizedDescription).contains("avfaudio"))
+    #expect(!VoiceCallUserMessage.statusBarMessage(for: nope.localizedDescription).hasSuffix("."))
+
+#if !APP_STORE
+    // End-to-end phone-key call start throwing raw AVFAudio NSError surfaces curated copy, never OSStatus.
+    savePhoneKey()
+    var initial = VoiceFeature.State(server: server, session: session)
+    initial.$voiceServer.withLock { $0 = .phone }
+    let store = TestStore(initialState: initial) {
+      VoiceFeature()
+    } withDependencies: {
+      $0.date.now = Date(timeIntervalSince1970: 6_000)
+      $0.realtimePreflight.verify = { _, _ in }
+      $0.voiceWork.recentMessages = { _, _, _ in [] }
+      $0.voiceCall.start = { _, _ in throw nope }
+      $0.voiceCall.end = {}
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+    await store.send(.start)
+    await store.receive(.callEnded(errorMessage: "Couldn’t start call audio. Try again in a moment."))
+    #expect(store.state.failureDiagnosis?.sentence == "Couldn’t start call audio. Try again in a moment.")
+    #expect(store.state.statusText == "Couldn’t start call audio. Try again in a moment")
+    #expect(store.state.failureDiagnosis?.sentence.contains("avfaudio") == false)
+    await store.finish()
+
+    // VoiceSettingsFeature key verification maps non-preflight raw errors to plain English.
+    struct KeyTransportError: Error {}
+    let settingsStore = TestStore(initialState: VoiceSettingsFeature.State(server: nil)) {
+      VoiceSettingsFeature()
+    } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.realtimePreflight.verify = { _, _ in throw KeyTransportError() }
+    }
+    defer {
+      settingsStore.state.$voiceModeEnabled.withLock { $0 = false }
+      settingsStore.state.$openAIAPIKey.withLock { $0 = nil }
+    }
+    settingsStore.exhaustivity = .off(showSkippedAssertions: false)
+    settingsStore.state.$voiceModeEnabled.withLock { $0 = true }
+    settingsStore.state.$openAIAPIKey.withLock { $0 = "sk-raw-err" }
+    await settingsStore.send(.verifyKeyTapped)
+    await settingsStore.receive(.keyVerificationFinished(
+      key: "sk-raw-err",
+      model: VoiceEngine.gptLive.modelID,
+      .failure(.service("Couldn’t verify API key"))
+    ))
+    #expect(settingsStore.state.keyVerificationError == "Couldn’t verify API key")
+    await settingsStore.finish()
+#endif
   }
 }

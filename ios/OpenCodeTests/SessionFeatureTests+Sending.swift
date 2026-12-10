@@ -26,7 +26,7 @@ extension SessionFeatureTests {
         #expect(delivery == .steer)
         try? await Task.sleep(for: .milliseconds(400))
       }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [.userText(id: "m1", text: "first")] }
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in throw OpenCodeClientError(message: "Not promoted") }
@@ -127,7 +127,7 @@ extension SessionFeatureTests {
         #expect(text == "hello")
         #expect(messageID == "msg_00000000000100000000000000")
       }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in replied }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in OpenCodePendingRequests(permissions: []) }
@@ -220,7 +220,7 @@ extension SessionFeatureTests {
         return echoed
       }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in echoed }
     }
@@ -260,7 +260,7 @@ extension SessionFeatureTests {
         #expect(sessionID == "ses_new")
         #expect(text == "hello")
       }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.transcript = { _, _, _ in replied }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in OpenCodePendingRequests(permissions: []) }
     }
@@ -473,7 +473,7 @@ extension SessionFeatureTests {
     store.dependencies.openCodeClient.createSession = { _, _, _ in created }
     store.dependencies.openCodeClient.getSession = { _, _ in created }
     store.dependencies.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-    store.dependencies.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+    store.dependencies.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
 
     await store.send(.sendTapped)
     #expect(store.state.workingRun.startID == 1)
@@ -540,7 +540,7 @@ extension SessionFeatureTests {
         calls.withValue { $0.append("prompt \(sessionID) \(text)") }
       }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }

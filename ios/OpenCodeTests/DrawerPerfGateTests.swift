@@ -207,8 +207,9 @@ struct DrawerPerfGateTests {
 
   // MARK: Row press
 
-  /// A finger that rests or taps reads the session's transcript ahead of
-  /// the tap; one whose touch the list takes for a scroll never does.
+  /// A resting finger pre-warms the session's transcript ahead of the tap;
+  /// a scrolling finger and a quick tap (which goes straight to `select`)
+  /// do not fire a duplicate speculative read.
   @Test func rowPressWaitsToSeeTheFingerIsntScrolling() async throws {
     let presses = Mutex(0)
     let coordinator = DrawerRowInteraction.Coordinator(row: DrawerRowInteraction(
@@ -230,13 +231,14 @@ struct DrawerPerfGateTests {
 
     coordinator.touchBegan(in: row)
     coordinator.touchEnded(cancelled: false)
-    #expect(presses.withLock { $0 } == 1, "A tap reads at once")
+    try await Task.sleep(for: .milliseconds(150))
+    #expect(presses.withLock { $0 } == 0, "A quick tap lets select own the read without a duplicate")
 
     coordinator.touchBegan(in: row)
     try await Task.sleep(for: .milliseconds(150))
-    #expect(presses.withLock { $0 } == 2, "A resting finger reads after the delay")
+    #expect(presses.withLock { $0 } == 1, "A resting finger reads after the delay")
     coordinator.touchEnded(cancelled: false)
-    #expect(presses.withLock { $0 } == 2, "Once")
+    #expect(presses.withLock { $0 } == 1, "Once")
   }
 
   // MARK: List model

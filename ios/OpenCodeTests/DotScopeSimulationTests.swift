@@ -110,6 +110,66 @@ struct DotScopeSimulationTests {
     try await Task.sleep(for: .milliseconds(250))
     #expect(scope.isPaused)
   }
+
+  /// An explicit `isActive` override lets `OpenCodeShare` follow
+  /// `NSExtensionHost` notifications even if SwiftUI resets `\.scenePhase`.
+  @Test @MainActor func explicitIsActiveOverridesScenePhase() async throws {
+    _ = try #require(DotScopeRenderer.make())
+    func content(isActive: Bool?, phase: ScenePhase) -> AnyView {
+      AnyView(
+        DotScopeView(mode: .dictation(leadingInset: 50, trailingInset: 96), isActive: isActive)
+          .frame(width: 390, height: 56)
+          .environment(\.scenePhase, phase)
+      )
+    }
+    func findScope(_ view: UIView) -> DotScopeMTKView? {
+      if let scope = view as? DotScopeMTKView { return scope }
+      return view.subviews.lazy.compactMap(findScope).first
+    }
+    let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+    let host = UIHostingController(rootView: content(isActive: true, phase: .background))
+    window.rootViewController = host
+    window.isHidden = false
+    defer { window.isHidden = true; window.rootViewController = nil }
+    #expect(await eventually { findScope(host.view)?.isPaused == false })
+    let scope = try #require(findScope(host.view))
+
+    host.rootView = content(isActive: false, phase: .active)
+    #expect(await eventually { scope.isPaused })
+
+    host.rootView = content(isActive: nil, phase: .background)
+    #expect(await eventually { scope.isPaused })
+
+    host.rootView = content(isActive: nil, phase: .active)
+    #expect(await eventually { !scope.isPaused })
+  }
+
+  /// Mounting under an initially transparent ancestor (such as an insertion
+  /// opacity transition) wakes the display link once the ancestor becomes visible.
+  @Test @MainActor func scopeWakesAfterTransparentAncestorReveals() async throws {
+    let renderer = try #require(DotScopeRenderer.make())
+    let counter = ScopeDrawCounter(renderer)
+    let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+    let window = UIWindow(windowScene: scene)
+    let controller = UIViewController()
+    window.rootViewController = controller
+    let ancestor = UIView(frame: CGRect(x: 0, y: 100, width: 390, height: 56))
+    ancestor.layer.opacity = 0
+    let scope = MTKView.makeDotScope(device: renderer.device, delegate: counter)
+    scope.frame = ancestor.bounds
+    ancestor.addSubview(scope)
+    controller.view.addSubview(ancestor)
+    window.isHidden = false
+    defer { scope.isPaused = true; scope.delegate = nil; window.isHidden = true; window.rootViewController = nil }
+
+    scope.setRendering(isStill: false, isPaused: false, redraw: true)
+    #expect(scope.isPaused)
+    #expect(counter.draws == 0)
+
+    ancestor.layer.opacity = 1
+    #expect(await eventually { !scope.isPaused && counter.draws > 0 })
+  }
+
   @Test(arguments: [false, true]) @MainActor
   func browserAndCatchUpPauseScopesAndUnhideRedraws(still: Bool) async throws {
     let counter = ScopeDrawCounter(try #require(DotScopeRenderer.make()))

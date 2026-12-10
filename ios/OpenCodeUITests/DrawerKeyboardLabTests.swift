@@ -21,7 +21,7 @@ final class DrawerKeyboardLabTests: SessionLabUITestCase {
   /// composer holding the keyboard.
   func startWithTheKeyboardUp() async throws {
     let arguments = interfaceStyleArguments(LabCompare.appearance ?? "dark") + (reducesMotion ? ["-lab-reduce-motion", "YES"] : []) + ["-lab-drawer-keyboard-trace", "-lab-drawer-controls-trace"]
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments)
+    try await start(mode: "long", launchArguments: arguments)
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "add"])
     XCTAssertTrue(message.waitForExistence(timeout: 10))
@@ -187,7 +187,7 @@ final class DrawerKeyboardLabTests: SessionLabUITestCase {
 
   func testDrawerSearchKeepsTheSessionCardAndComposerStill() async throws {
     let arguments = interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-drawer-keyboard-trace"]
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments)
+    try await start(mode: "long", launchArguments: arguments)
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "add"])
     XCTAssertTrue(message.waitForExistence(timeout: 10))
@@ -251,7 +251,7 @@ final class DrawerKeyboardCompareTests: SessionLabUITestCase {
   }
 
   func testDrawerWithTheKeyboardUp() async throws {
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "long")
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "add"])
     let message = answerField(named: "Message")
@@ -289,7 +289,7 @@ final class DrawerKeyboardCompareTests: SessionLabUITestCase {
   /// is up: mid-pan, resting open, closed back onto the session, reopened by
   /// button, and switching sessions.
   func testDrawerBottomEdgeWithTheKeyboardUp() async throws {
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "long")
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "add"])
     let titles = [
@@ -368,7 +368,7 @@ final class DrawerKeyboardCompareTests: SessionLabUITestCase {
   func testDrawerSearchGlassAndStationarySessionCard() async throws {
     var env = launchEnvironment
     env["OPENCODE_LAB_SERVER_NAME"] = "Kit’s MacBook Pro"
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab", environment: env)
+    try await start(mode: "long", environment: env)
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 12])
     try await Task.sleep(for: .seconds(1))

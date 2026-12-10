@@ -68,8 +68,8 @@ final class RecentPhotoPeek {
   }
 
   func hide() {
-    highlighted = nil
-    isShown = false
+    if highlighted != nil { highlighted = nil }
+    if isShown { isShown = false }
   }
 
   static func tile(atX x: CGFloat, in tiles: [Tile]) -> String? {

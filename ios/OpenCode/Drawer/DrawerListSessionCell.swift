@@ -8,9 +8,9 @@ struct DrawerListRowActions {
   var beginDrag: (any UIDragSession, UIView?) -> Void
   var lifted: (String?) -> Void
   var togglePin: () -> Void
+  var rename: () -> Void
   var toggleRead: () -> Void
-  var toggleMute: () -> Void
-  var toggleHidden: () -> Void
+  var unhide: (() -> Void)? = nil
   var archive: () -> Void
   var delete: () -> Void
   var movePinUp: () -> Void
@@ -112,6 +112,8 @@ final class DrawerListSessionCell: UICollectionViewCell {
 
   override func prepareForReuse() {
     super.prepareForReuse()
+    coordinator?.releaseHeldIfNotDragging()
+    setHeld(false)
     tile.prepareForReuse()
     landing.layer.removeAllAnimations()
     landing.alpha = 0
@@ -191,9 +193,13 @@ final class DrawerListSessionCell: UICollectionViewCell {
     element.accessibilityTraits = row.selected ? [.button, .selected] : .button
     var custom = [
       UIAccessibilityCustomAction(name: row.isPinnedSection ? "Unpin" : "Pin") { _ in actions.togglePin(); return true },
+      UIAccessibilityCustomAction(name: "Rename") { _ in actions.rename(); return true },
       UIAccessibilityCustomAction(name: row.unread ? "Mark as Read" : "Mark as Unread") { _ in actions.toggleRead(); return true },
-      UIAccessibilityCustomAction(name: row.muted ? "Unmute" : "Mute") { _ in actions.toggleMute(); return true },
-      UIAccessibilityCustomAction(name: row.hidden ? "Unhide" : "Hide") { _ in actions.toggleHidden(); return true },
+    ]
+    if row.hidden, let unhide = actions.unhide {
+      custom.append(UIAccessibilityCustomAction(name: "Unhide") { _ in unhide(); return true })
+    }
+    custom += [
       UIAccessibilityCustomAction(name: "Archive") { _ in actions.archive(); return true },
       UIAccessibilityCustomAction(name: "Delete") { _ in actions.delete(); return true },
     ]

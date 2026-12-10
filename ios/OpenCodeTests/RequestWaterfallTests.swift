@@ -132,10 +132,9 @@ struct RequestWaterfallTests {
     store.exhaustivity = .off(showSkippedAssertions: false)
 
     await store.send(.serverEvent(.contentBatch(sessionID: "other", events: [.textDelta(messageID: "m", ordinal: 0, delta: "A")])))
-    #expect(store.state.refreshingTranscripts == ["other"])
-    #expect(store.state.fetchingTranscripts.isEmpty)
+    #expect(store.state.backgroundTranscriptReads == ["other": .delayed])
     await store.send(.drawerRowPressed("other"))
-    #expect(store.state.fetchingTranscripts == ["other"])
+    #expect(store.state.backgroundTranscriptReads == ["other": .fetching()])
     #expect(await eventually { reads.count("other") == 1 })
     await clock.advance(by: HomeFeature.cachedTranscriptRefreshDelay)
     for _ in 0..<20 { await Task.yield() }
@@ -195,8 +194,7 @@ struct RequestWaterfallTests {
     #expect(await eventually { reads.count("other") == 1 })
     await store.send(.connectionLost)
     #expect(await eventually { reads.cancelled.value == ["other"] })
-    #expect(store.state.refreshingTranscripts.isEmpty)
-    #expect(store.state.fetchingTranscripts.isEmpty)
+    #expect(store.state.backgroundTranscriptReads.isEmpty)
     #expect(store.state.dirtyCachedTranscriptIDs == ["other"])
     await store.skipInFlightEffects()
   }

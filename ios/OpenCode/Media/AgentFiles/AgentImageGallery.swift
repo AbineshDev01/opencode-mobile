@@ -102,6 +102,8 @@ nonisolated struct AgentImagePlan: Equatable {
 
   /// Read from the session's own location, which is already running.
   static func isInside(_ target: AgentFileReference.Target, directory: String?) -> Bool {
+    // A machine file starts no location, so it loads like one in the project.
+    if target.machine != nil { return true }
     guard let directory else { return false }
     return target.location == directory || target.location == AgentFileReference.normalized(directory)
   }
@@ -359,7 +361,7 @@ struct AgentImageGallery: View {
       .accessibilityHint("Loads the image")
       .accessibilityIdentifier("agent-image-outside")
     case let .cards(indices):
-      AgentFileCards(files: indices.map { files[$0] }, onOpen: onOpenFile)
+      AgentFileCards(files: indices.map { files[$0] }, server: server, directory: directory, onOpen: onOpenFile)
         .background {
           ZStack {
             // An image whose read failed keeps its marker, so it's read again.

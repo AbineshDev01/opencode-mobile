@@ -7,7 +7,7 @@ extension LabCompareTests {
   /// OPENCODE link, which opens that session.
   func testSessionLinks() async throws {
     try await start(
-      mode: "session-links", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "session-links",
       launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark")
     )
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
@@ -40,7 +40,7 @@ final class SessionLinkChipLabTests: SessionLabUITestCase {
         let style = option + 1
         app.terminate()
         try await start(
-          mode: "session-links", expectsReview: false, sessionTitle: "Session rendering lab",
+          mode: "session-links",
           launchArguments: interfaceStyleArguments(appearance) + ["-lab-session-chip-radius", radius]
         )
         XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))

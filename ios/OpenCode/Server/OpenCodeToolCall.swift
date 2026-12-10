@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import Synchronization
 
 nonisolated enum OpenCodeJSONValue: Hashable, Codable, Sendable {
   case null
@@ -96,13 +98,269 @@ nonisolated enum OpenCodeJSONValue: Hashable, Codable, Sendable {
 /// window or the live stream, so a live call and its settled read match.
 nonisolated enum OpenCodeToolBounds {
   static let textLimit = 20_000
+  /// Total UTF-8 budget across all text chunks in `output: [String]`.
+  static let totalOutputLimit = 20_000
+  static let maxOutputChunks = 32
+  static let collectionLimit = 100
+  /// Maximum nested container levels inside tool `metadata`.
+  static let metadataDepthLimit = 4
+  /// Total byte budget across keys and strings in tool `metadata`.
+  static let metadataByteLimit = 32_768
+  private static let truncationMarker = "\n… output truncated"
+  /// Small UI-read keys preserved whole (up to `textLimit`) outside the shared
+  /// byte budget so large values such as `answers` or diffs can never starve them.
+  private static let essentialIdentityKeys: Set<String> = [
+    "shellID", "sessionID", "jobID", "title", "name", "exit", "status",
+  ]
 
-  static func output(_ texts: [String]) -> [String] { texts.map { $0.bounded(to: textLimit) } }
+  static func output(_ texts: [String]) -> [String] {
+    guard !texts.isEmpty else { return texts }
+    if texts.count == 1 {
+      let bounded = texts[0].bounded(to: textLimit)
+      return bounded.utf8.count == texts[0].utf8.count ? texts : [bounded]
+    }
+    var remaining = totalOutputLimit
+    var result: [String] = []
+    result.reserveCapacity(min(texts.count, maxOutputChunks))
+    var changed = false
+    for (index, text) in texts.enumerated() {
+      guard index < maxOutputChunks, remaining > 0 else {
+        changed = true
+        if result.last?.hasSuffix("… output truncated") != true {
+          result.append("… output truncated")
+        }
+        break
+      }
+      let limit = min(textLimit, remaining)
+      let bounded = text.bounded(to: limit)
+      let wasTruncated = bounded.utf8.count != text.utf8.count
+      if wasTruncated { changed = true }
+      result.append(bounded)
+      remaining = wasTruncated ? 0 : max(0, remaining - text.utf8.count)
+    }
+    return changed ? result : texts
+  }
 
   static func metadata(_ metadata: [String: OpenCodeJSONValue]) -> [String: OpenCodeJSONValue] {
-    metadata.values.contains { $0.needsBounding(stringLimit: textLimit, collectionLimit: 100) }
-      ? metadata.mapValues { $0.bounded() }
-      : metadata
+    guard !metadata.isEmpty else { return metadata }
+    var checkBudget = metadataByteLimit
+    var needsBound = metadata.count > collectionLimit
+    if !needsBound {
+      for (key, value) in metadata {
+        checkBudget -= key.utf8.count
+        if checkBudget < 0 || jsonNeedsBounding(value, depthRemaining: metadataDepthLimit, bytesRemaining: &checkBudget) {
+          needsBound = true
+          break
+        }
+      }
+    }
+    guard needsBound else { return metadata }
+    // Deterministic ordering shared by REST and SSE: copy essential identity/scalar
+    // keys whole first (outside the shared budget), then prioritize `answers`, then
+    // remaining keys alphabetically within `metadataByteLimit`.
+    func tier(of key: String) -> Int {
+      if essentialIdentityKeys.contains(key) { return 0 }
+      if key == "answers" { return 1 }
+      return 2
+    }
+    let orderedKeys = metadata.keys.sorted { a, b in
+      let ta = tier(of: a)
+      let tb = tier(of: b)
+      if ta != tb { return ta < tb }
+      return a < b
+    }
+    var remaining = metadataByteLimit
+    var bounded: [String: OpenCodeJSONValue] = [:]
+    bounded.reserveCapacity(min(metadata.count, collectionLimit))
+    for key in orderedKeys.prefix(collectionLimit) {
+      guard let value = metadata[key] else { continue }
+      if essentialIdentityKeys.contains(key) {
+        switch value {
+        case .null, .bool, .number:
+          bounded[key] = value
+        case let .string(text):
+          bounded[key] = .string(text.bounded(to: textLimit))
+        case .array, .object:
+          var dedicatedBudget = textLimit
+          bounded[key] = boundJSON(value, depthRemaining: metadataDepthLimit, bytesRemaining: &dedicatedBudget)
+        }
+        continue
+      }
+      guard remaining > 0 else { break }
+      remaining = max(0, remaining - key.utf8.count)
+      bounded[key] = boundJSON(value, depthRemaining: metadataDepthLimit, bytesRemaining: &remaining)
+    }
+    return bounded
+  }
+
+  private static func jsonNeedsBounding(
+    _ value: OpenCodeJSONValue,
+    depthRemaining: Int,
+    bytesRemaining: inout Int
+  ) -> Bool {
+    switch value {
+    case .null, .bool, .number:
+      bytesRemaining -= 8
+      return bytesRemaining < 0
+    case let .string(text):
+      bytesRemaining -= text.utf8.count
+      if bytesRemaining < 0 { return true }
+      guard text.utf8.count > textLimit,
+            let end = text.index(text.startIndex, offsetBy: textLimit, limitedBy: text.endIndex)
+      else { return false }
+      return end < text.endIndex
+    case let .array(values):
+      if depthRemaining <= 0 || values.count > collectionLimit { return true }
+      for item in values {
+        if jsonNeedsBounding(item, depthRemaining: depthRemaining - 1, bytesRemaining: &bytesRemaining) {
+          return true
+        }
+      }
+      return false
+    case let .object(values):
+      if depthRemaining <= 0 || values.count > collectionLimit { return true }
+      for (key, item) in values {
+        bytesRemaining -= key.utf8.count
+        if bytesRemaining < 0
+            || jsonNeedsBounding(item, depthRemaining: depthRemaining - 1, bytesRemaining: &bytesRemaining) {
+          return true
+        }
+      }
+      return false
+    }
+  }
+
+  private static func boundJSON(
+    _ value: OpenCodeJSONValue,
+    depthRemaining: Int,
+    bytesRemaining: inout Int
+  ) -> OpenCodeJSONValue {
+    switch value {
+    case .null, .bool, .number:
+      bytesRemaining = max(0, bytesRemaining - 8)
+      return value
+    case let .string(text):
+      let limit = min(textLimit, max(0, bytesRemaining))
+      let cut = text.bounded(to: limit)
+      let consumed = cut.hasSuffix(truncationMarker) ? limit : cut.utf8.count
+      bytesRemaining = max(0, bytesRemaining - consumed)
+      return .string(cut)
+    case let .array(values):
+      guard depthRemaining > 0 else { return .string("… output truncated") }
+      var items: [OpenCodeJSONValue] = []
+      items.reserveCapacity(min(values.count, collectionLimit))
+      for item in values.prefix(collectionLimit) {
+        guard bytesRemaining > 0 else { break }
+        items.append(boundJSON(item, depthRemaining: depthRemaining - 1, bytesRemaining: &bytesRemaining))
+      }
+      return .array(items)
+    case let .object(values):
+      guard depthRemaining > 0 else { return .string("… output truncated") }
+      var dict: [String: OpenCodeJSONValue] = [:]
+      dict.reserveCapacity(min(values.count, collectionLimit))
+      for key in values.keys.sorted().prefix(collectionLimit) {
+        guard bytesRemaining > 0, let item = values[key] else { break }
+        bytesRemaining = max(0, bytesRemaining - key.utf8.count)
+        dict[key] = boundJSON(item, depthRemaining: depthRemaining - 1, bytesRemaining: &bytesRemaining)
+      }
+      return .object(dict)
+    }
+  }
+}
+
+private nonisolated final class ToolPayloadDigestBox: Sendable {
+  struct Summary: Sendable {
+    var digest: SHA256.Digest
+    var isASCII: Bool
+    var hasNaN: Bool
+  }
+
+  private let cached = Mutex<Summary?>(nil)
+
+  func summary(
+    input: OpenCodeJSONValue,
+    output: [String],
+    metadata: [String: OpenCodeJSONValue]
+  ) -> Summary {
+    if let hit = cached.withLock({ $0 }) { return hit }
+    var hasher = SHA256()
+    var isASCII = true
+    var hasNaN = false
+
+    func feedInt(_ value: Int) {
+      var le = Int64(value).littleEndian
+      withUnsafeBytes(of: &le) { hasher.update(bufferPointer: $0) }
+    }
+
+    func feedByte(_ byte: UInt8) {
+      var b = byte
+      withUnsafeBytes(of: &b) { hasher.update(bufferPointer: $0) }
+    }
+
+    func feedString(_ string: String) {
+      let utf8 = string.utf8
+      feedInt(utf8.count)
+      let fed = utf8.withContiguousStorageIfAvailable { buf -> Bool in
+        hasher.update(bufferPointer: UnsafeRawBufferPointer(buf))
+        if isASCII {
+          for byte in buf where byte >= 0x80 {
+            isASCII = false
+            break
+          }
+        }
+        return true
+      } ?? false
+      if !fed {
+        let bytes = Array(utf8)
+        bytes.withUnsafeBytes { hasher.update(bufferPointer: $0) }
+        if isASCII, bytes.contains(where: { $0 >= 0x80 }) { isASCII = false }
+      }
+    }
+
+    func feedJSON(_ value: OpenCodeJSONValue) {
+      switch value {
+      case .null:
+        feedByte(0)
+      case let .bool(b):
+        feedByte(b ? 1 : 2)
+      case let .number(n):
+        feedByte(3)
+        if n.isNaN {
+          hasNaN = true
+        } else {
+          let normalized = n == 0 ? 0.0 : n
+          var bits = normalized.bitPattern.littleEndian
+          withUnsafeBytes(of: &bits) { hasher.update(bufferPointer: $0) }
+        }
+      case let .string(s):
+        feedByte(4)
+        feedString(s)
+      case let .array(arr):
+        feedByte(5)
+        feedInt(arr.count)
+        for item in arr { feedJSON(item) }
+      case let .object(dict):
+        feedByte(6)
+        feedInt(dict.count)
+        for (k, v) in dict.sorted(by: { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) }) {
+          feedString(k)
+          feedJSON(v)
+        }
+      }
+    }
+
+    feedJSON(input)
+    feedInt(output.count)
+    for chunk in output { feedString(chunk) }
+    feedInt(metadata.count)
+    for (k, v) in metadata.sorted(by: { $0.key.utf8.lexicographicallyPrecedes($1.key.utf8) }) {
+      feedString(k)
+      feedJSON(v)
+    }
+
+    let result = Summary(digest: hasher.finalize(), isASCII: isASCII, hasNaN: hasNaN)
+    cached.withLock { $0 = result }
+    return result
   }
 }
 
@@ -113,12 +371,18 @@ nonisolated struct OpenCodeToolCall: Equatable, Codable, Sendable {
   var messageID: String? = nil
   var name: String
   var status: Status
-  var input: OpenCodeJSONValue
-  var output: [String]
+  var input: OpenCodeJSONValue {
+    didSet { payloadDigest = ToolPayloadDigestBox() }
+  }
+  var output: [String] {
+    didSet { payloadDigest = ToolPayloadDigestBox() }
+  }
   var error: String?
   /// The error's `type`, such as `permission.rejected`.
   var errorType: String? = nil
-  var metadata: [String: OpenCodeJSONValue]
+  var metadata: [String: OpenCodeJSONValue] {
+    didSet { payloadDigest = ToolPayloadDigestBox() }
+  }
   /// Optional for snapshots saved before tool images were supported.
   var images: [OpenCodeImageAttachment]? = nil
   var movies: [OpenCodeTranscriptFile]? = nil
@@ -127,6 +391,67 @@ nonisolated struct OpenCodeToolCall: Equatable, Codable, Sendable {
   var startedAt: Date? = nil
   /// When it settled (`time.completed`), from REST windows only.
   var completedAt: Date? = nil
+  private var payloadDigest = ToolPayloadDigestBox()
+
+  init(
+    callID: String,
+    messageID: String? = nil,
+    name: String,
+    status: Status,
+    input: OpenCodeJSONValue,
+    output: [String],
+    error: String?,
+    errorType: String? = nil,
+    metadata: [String: OpenCodeJSONValue],
+    images: [OpenCodeImageAttachment]? = nil,
+    movies: [OpenCodeTranscriptFile]? = nil,
+    startedAt: Date? = nil,
+    completedAt: Date? = nil
+  ) {
+    self.callID = callID
+    self.messageID = messageID
+    self.name = name
+    self.status = status
+    self.input = input
+    self.output = output
+    self.error = error
+    self.errorType = errorType
+    self.metadata = metadata
+    self.images = images
+    self.movies = movies
+    self.startedAt = startedAt
+    self.completedAt = completedAt
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case callID, messageID, name, status, input, output, error, errorType, metadata, images, movies, startedAt, completedAt
+  }
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    guard lhs.callID == rhs.callID,
+          lhs.status == rhs.status,
+          lhs.name == rhs.name,
+          lhs.messageID == rhs.messageID,
+          lhs.startedAt == rhs.startedAt,
+          lhs.completedAt == rhs.completedAt,
+          lhs.errorType == rhs.errorType,
+          lhs.error == rhs.error,
+          lhs.output.count == rhs.output.count,
+          lhs.metadata.count == rhs.metadata.count,
+          lhs.images?.count == rhs.images?.count,
+          lhs.movies?.count == rhs.movies?.count
+    else { return false }
+    guard lhs.images == rhs.images, lhs.movies == rhs.movies else { return false }
+    if lhs.payloadDigest === rhs.payloadDigest { return true }
+    let a = lhs.payloadDigest.summary(input: lhs.input, output: lhs.output, metadata: lhs.metadata)
+    let b = rhs.payloadDigest.summary(input: rhs.input, output: rhs.output, metadata: rhs.metadata)
+    if a.hasNaN || b.hasNaN {
+      return lhs.input == rhs.input && lhs.output == rhs.output && lhs.metadata == rhs.metadata
+    }
+    if a.digest == b.digest { return true }
+    if a.isASCII && b.isASCII { return false }
+    return lhs.input == rhs.input && lhs.output == rhs.output && lhs.metadata == rhs.metadata
+  }
 
   var imageAttachments: [OpenCodeImageAttachment] { images ?? [] }
 

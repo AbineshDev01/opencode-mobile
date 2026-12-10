@@ -135,6 +135,10 @@ final class TranscriptAgentMessageReveal {
 
   func arrival(of messageID: String) -> TimeInterval? { arrivals[messageID] }
 
+  func reset() {
+    arrivals.removeAll()
+  }
+
 #if DEBUG
   /// The lab's Replay Reveal.
   func replay(_ messageID: String, at time: TimeInterval) { arrivals[messageID] = time }

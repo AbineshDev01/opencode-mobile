@@ -239,7 +239,6 @@ struct CatchUpTests {
     await store.send(.catchUpTapped)
     await store.send(.sessionTapped("running"))
     #expect(store.state.catchUp == nil)
-    await store.receive(\.sessionNavigationReady)
     await store.finish()
     #expect(store.state.sessionDetail?.session?.id == "running")
     #expect(store.state.sessionDetail?.readsOnView == true)
@@ -523,6 +522,23 @@ struct CatchUpTests {
       whatsNewMounted: false
     )
     #expect(model.shortcuts.catchUpCount == 1, "the drawer's Catch Up row counts roots")
+
+    var archivingState = state
+    archivingState.inboxSidebarStatus.archivedIDs = [root.id]
+    #expect(archivingState.catchUpSessions.isEmpty)
+    let archivingModel = DrawerListModel.build(
+      state: archivingState,
+      inputs: DrawerListInputs(
+        selectedSessionID: nil, reducedMotion: false, increasedContrast: false,
+        isDrawerVisible: true, customBottom: false, hardBottomEdge: false, topGap: 0, bottomGap: 0,
+        style: DrawerListStyle()
+      ),
+      liftedID: nil,
+      catchUpMounted: true,
+      whatsNewMounted: false
+    )
+    #expect(archivingModel.shortcuts.catchUpCount == 0, "in-flight archives leave the drawer Catch Up count at once")
+    #expect(!archivingModel.shortcuts.canMarkAllRead)
   }
 
   /// A request inside a subagent waits in its parent's card: Home reports
@@ -788,6 +804,7 @@ struct CatchUpTests {
     print(String(format: "[CatchUpPerf:Reducer] open=%.2fms swipe_p50=%.2fms swipe_p95=%.2fms swipe_max=%.2fms exit=%.2fms", openMs, p50, p95, maxMs, exitMs))
   }
 
+#if !APP_STORE
   @Test
   func hostedTwelveCardCatchUpOpenSwipeAndExitProfile() async throws {
     let pgHost = PlaygroundSessionHost(initialPreset: .streaming)
@@ -938,6 +955,7 @@ struct CatchUpTests {
       openCPUMs, openWallMs, meanMs, sendMean, layoutMean, p50, p95, maxMs, exitCPUMs, rssBefore, peakRSS, rssAfter
     ))
   }
+#endif
 
   @Test
   func catchUpFeatureReducesUndoExitAndReceiptsExhaustively() async {
@@ -1050,12 +1068,10 @@ struct CatchUpTests {
 
     let refreshedItems: [OpenCodeTranscriptItem] = [.userText(id: "u_refreshed", text: "Refreshed preview")]
     await store.send(.drawerRowPressed("newer")) {
-      $0.refreshingTranscripts = ["newer"]
-      $0.fetchingTranscripts = ["newer"]
+      $0.backgroundTranscriptReads = ["newer": .fetching()]
     }
     await store.receive(.cachedTranscriptRefreshed(sessionID: "newer", items: refreshedItems)) {
-      $0.refreshingTranscripts = []
-      $0.fetchingTranscripts = []
+      $0.backgroundTranscriptReads = [:]
       $0.transcriptReadAt["newer"] = now
       $0.noteUnopenedCopy(sessionID: "newer")
       $0.publishTranscript(sessionID: "newer", items: refreshedItems)

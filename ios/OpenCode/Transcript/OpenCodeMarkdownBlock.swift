@@ -1,3 +1,4 @@
+import Dependencies
 import Foundation
 
 nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Sendable {
@@ -18,9 +19,17 @@ nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Send
     case files([AgentFileReference])
     /// Display math (`$$…$$`, `\[…\]`), typeset natively.
     case math(MathBlock)
-    /// A finished ```` ```mermaid ```` fence, drawn as a diagram. While its
-    /// fence is still open it streams as code.
+    /// A finished ```` ```mermaid ```` fence, drawn as a diagram.
     case mermaid(String)
+    /// An open ```` ```mermaid ```` fence streaming live with complete lines
+    /// under Native Mermaid (falls back to `.code` while off or before a first
+    /// drawable element arrives).
+    case streamingMermaid(String)
+
+    var isStreamingMermaid: Bool {
+      if case .streamingMermaid = self { return true }
+      return false
+    }
   }
 
   struct MathBlock: Equatable, Codable, Sendable {
@@ -113,20 +122,20 @@ nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Send
     case let .heading(level, text): String(repeating: "#", count: level) + " " + Self.markdown(inline: text)
     case let .code(code): "```\(code.language ?? "")\n\(code.source)\n```"
     case let .table(header, rows):
-      ([header.map { Self.markdown(inline: $0) }, header.map { _ in "---" }] + rows.map { $0.map { Self.markdown(inline: $0) } })
+      ([header.map { Self.markdown(inline: $0, escapingPipes: true) }, header.map { _ in "---" }] + rows.map { $0.map { Self.markdown(inline: $0, escapingPipes: true) } })
         .map { "| " + $0.joined(separator: " | ") + " |" }
         .joined(separator: "\n")
     case let .image(alt, source): "![\(alt)](\(source))"
     case .divider: "---"
     case let .math(math): math.raw
-    case let .mermaid(source): "```mermaid\n\(source)\n```"
+    case let .mermaid(source), let .streamingMermaid(source): "```mermaid\n\(source)\n```"
     // Derived from text that is already in the reply.
     case .pullRequest, .files: nil
     }
   }
 
   /// Inline formatting back as Markdown: bold, italic, code, and links.
-  static func markdown(inline text: AttributedString) -> String {
+  static func markdown(inline text: AttributedString, escapingPipes: Bool = false) -> String {
     var result = ""
     for run in text.runs {
       var piece = String(text[run.range].characters)
@@ -136,8 +145,11 @@ nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Send
         piece = math.open + piece + math.close
       }
       if intent.contains(.code), math == nil {
-        piece = "`\(piece)`"
+        piece = inlineCodeMarkdown(piece, escapingPipes: escapingPipes)
       } else {
+        if escapingPipes, math == nil {
+          piece = escapeTablePipes(piece)
+        }
         if intent.contains(.emphasized) { piece = "*\(piece)*" }
         if intent.contains(.stronglyEmphasized) { piece = "**\(piece)**" }
       }
@@ -147,11 +159,131 @@ nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Send
     return result
   }
 
+  private static func inlineCodeMarkdown(_ piece: String, escapingPipes: Bool = false) -> String {
+    let body = escapingPipes ? piece.replacingOccurrences(of: #"\|"#, with: #"\\|"#) : piece
+    var longest = 0
+    var current = 0
+    for character in body {
+      if character == "`" {
+        current += 1
+        if current > longest { longest = current }
+      } else {
+        current = 0
+      }
+    }
+    let fence = String(repeating: "`", count: longest + 1)
+    let needsPadding = body.first == "`"
+      || body.last == "`"
+      || (body.first == " " && body.last == " " && body.contains { $0 != " " })
+    return needsPadding ? "\(fence) \(body) \(fence)" : "\(fence)\(body)\(fence)"
+  }
+
+  private static func escapeTablePipes(_ text: String) -> String {
+    guard text.contains("|") else { return text }
+    var result = ""
+    result.reserveCapacity(text.count + 4)
+    var backslashes = 0
+    for character in text {
+      if character == "\\" {
+        backslashes += 1
+        result.append(character)
+      } else if character == "|" {
+        if backslashes > 0 {
+          result.append(String(repeating: "\\", count: backslashes))
+          backslashes = 0
+        }
+        result.append("\\|")
+      } else {
+        backslashes = 0
+        result.append(character)
+      }
+    }
+    return result
+  }
+
+  static func nativeMermaidEnabled() -> Bool {
+    @Dependency(\.experimentalFeatures) var experimentalFeatures
+    return experimentalFeatures(.nativeMermaid)
+  }
+
+  /// Fast UTF-8 precheck so documents without a fenced `mermaid` block never
+  /// consult `ExperimentalFeatures` or split cache entries on the flag.
+  static func mayContainMermaid(_ text: String) -> Bool {
+    guard text.utf8.count >= 10 else { return false }
+    return text.utf8.withContiguousStorageIfAvailable { bytes in
+      let n = bytes.count
+      var i = 0
+      var fenceEnd = -1
+      while i + 2 < n {
+        if bytes[i] == 0x60 && bytes[i + 1] == 0x60 && bytes[i + 2] == 0x60 {
+          fenceEnd = i + 3
+          break
+        }
+        i += 1
+      }
+      guard fenceEnd >= 0 else { return false }
+      var j = fenceEnd
+      while j + 6 < n {
+        if (bytes[j] | 0x20) == 0x6D
+          && (bytes[j + 1] | 0x20) == 0x65
+          && (bytes[j + 2] | 0x20) == 0x72
+          && (bytes[j + 3] | 0x20) == 0x6D
+          && (bytes[j + 4] | 0x20) == 0x61
+          && (bytes[j + 5] | 0x20) == 0x69
+          && (bytes[j + 6] | 0x20) == 0x64 {
+          return true
+        }
+        j += 1
+      }
+      return false
+    } ?? (text.contains("```") && text.range(of: "mermaid", options: .caseInsensitive) != nil)
+  }
+
+  /// Extracts complete lines only (everything before the last newline in the raw
+  /// fence body, handling both LF and CRLF) for an open ```` ```mermaid ```` fence.
+  static func completeMermaidPrefix(in segment: String) -> String? {
+    guard let firstNewline = segment.firstIndex(where: \.isNewline) else { return nil }
+    let hint = segment[..<firstNewline].trimmingCharacters(in: .whitespacesAndNewlines)
+    guard hint.lowercased() == "mermaid" else { return nil }
+    let rawBody = segment[segment.index(after: firstNewline)...]
+    guard let lastNewline = rawBody.lastIndex(where: \.isNewline) else { return nil }
+    let prefix = rawBody[..<lastNewline].trimmingCharacters(in: .whitespacesAndNewlines)
+    return prefix.isEmpty ? nil : prefix
+  }
+
+  /// Resolves a `mermaid` fenced segment into `.mermaid` (closed), `.streamingMermaid`
+  /// (open with Native Mermaid enabled and a drawable complete-line prefix), or `nil`
+  /// (leave as `.code`), warming only the active renderer off-main.
+  static func mermaidBlockKind(
+    segment: String,
+    closed: Bool,
+    code: String,
+    nativeMermaid: Bool
+  ) -> Kind? {
+    if closed {
+      if nativeMermaid {
+        NativeMermaidCache.warm(code)
+      } else {
+        MermaidLayout.warm(code)
+      }
+      return .mermaid(code)
+    }
+    guard nativeMermaid,
+          let rawPrefix = completeMermaidPrefix(in: segment),
+          let streamable = NativeMermaidCache.streamablePrefix(for: rawPrefix)
+    else {
+      return nil
+    }
+    return .streamingMermaid(streamable)
+  }
+
   static func blocks(
     from text: String,
     inlineCache: InlineCache? = InlineCache.shared,
-    reusing previous: [OpenCodeMarkdownBlock] = []
+    reusing previous: [OpenCodeMarkdownBlock] = [],
+    nativeMermaid: Bool? = nil
   ) -> [OpenCodeMarkdownBlock] {
+    var resolvedNativeMermaid = nativeMermaid
     // The previous row already owns these values. No growing code cache or
     // incremental grammar state survives a stream or a navigation change.
     var previousCodes: [HighlightedCode] = []
@@ -175,11 +307,21 @@ nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Send
       } else {
         let (language, code) = fence(segment)
         guard !code.isEmpty else { continue }
-        // Only a closed fence is drawn; an open one is still streaming.
-        if index + 1 < segments.count, language?.lowercased() == "mermaid" {
-          MermaidLayout.warm(code)
-          blocks.append(OpenCodeMarkdownBlock(id: blocks.count, kind: .mermaid(code)))
-          continue
+        if language?.lowercased() == "mermaid" {
+          let useNativeMermaid = resolvedNativeMermaid ?? {
+            let enabled = nativeMermaidEnabled()
+            resolvedNativeMermaid = enabled
+            return enabled
+          }()
+          if let kind = mermaidBlockKind(
+            segment: segment,
+            closed: index + 1 < segments.count,
+            code: code,
+            nativeMermaid: useNativeMermaid
+          ) {
+            blocks.append(OpenCodeMarkdownBlock(id: blocks.count, kind: kind))
+            continue
+          }
         }
         let currentOrdinal = codeOrdinal
         codeOrdinal += 1
@@ -220,8 +362,8 @@ nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Send
   static func fence(_ segment: String) -> (language: String?, code: String) {
     var language: String?
     let body: Substring
-    if let newline = segment.firstIndex(of: "\n") {
-      let hint = segment[..<newline].trimmingCharacters(in: .whitespaces)
+    if let newline = segment.firstIndex(where: \.isNewline) {
+      let hint = segment[..<newline].trimmingCharacters(in: .whitespacesAndNewlines)
       language = hint.isEmpty ? nil : hint
       body = segment[segment.index(after: newline)...]
     } else {
@@ -461,18 +603,414 @@ nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Send
   }
 
   static func uncachedTableRow(_ line: String, cache: InlineCache?) -> InlineCache.TableRowEntry {
-    var body = line
-    if body.hasPrefix("|") { body.removeFirst() }
-    if body.hasSuffix("|") { body.removeLast() }
     var cardFiles: [AgentFileReference] = []
-    let cells = body
-      .split(separator: "|", omittingEmptySubsequences: false)
-      .map { cell in
-        let parsed = inlineEntry(cell.trimmingCharacters(in: .whitespaces), cache: cache)
-        if !parsed.cardFiles.isEmpty { cardFiles.append(contentsOf: parsed.cardFiles) }
-        return parsed.attributed
-      }
+    let cells = splitTableCells(line).map { cell in
+      let parsed = inlineEntry(cell, cache: cache)
+      if !parsed.cardFiles.isEmpty { cardFiles.append(contentsOf: parsed.cardFiles) }
+      return parsed.attributed
+    }
     return InlineCache.TableRowEntry(cells: cells, cardFiles: cardFiles)
+  }
+
+  /// Splits a pipe-table row into trimmed cell Markdown strings in a single
+  /// linear pass. Pipes inside closed backtick code spans, inline math spans
+  /// (`$…$`, `$$…$$`, `\(…\)`), and escaped `\|` stay inside their cell.
+  static func splitTableCells(_ line: String) -> [String] {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    guard trimmed.contains("|") else { return [trimmed] }
+    let characters = Array(trimmed)
+    let count = characters.count
+    var index = characters.first == "|" ? 1 : 0
+    var cells: [String] = []
+    var current = ""
+    current.reserveCapacity(count)
+
+    var backtickRuns: [Int: ArraySlice<Int>]?
+    var parityCache: [Int: Bool]?
+    var hasClosingParen = true
+
+    while index < count {
+      let character = characters[index]
+
+      if character == "`" {
+        var end = index + 1
+        while end < count, characters[end] == "`" { end += 1 }
+        let run = end - index
+        if let close = nextClosingBackticks(for: run, from: end, in: characters, cache: &backtickRuns) {
+          current.append(contentsOf: characters[index..<end])
+          // Bare `|` stays literal inside a closed code span, and GFM-escaped
+          // `\|` unescapes to `|` (GFM Tables Extension §4.10).
+          var inner = end
+          while inner < close {
+            if characters[inner] == "\\", inner + 1 < close, characters[inner + 1] == "|" {
+              current.append("|")
+              inner += 2
+            } else {
+              current.append(characters[inner])
+              inner += 1
+            }
+          }
+          current.append(contentsOf: characters[close..<(close + run)])
+          index = close + run
+        } else {
+          current.append(contentsOf: characters[index..<end])
+          index = end
+        }
+        continue
+      }
+
+      if character == "\\", index + 1 < count {
+        let next = characters[index + 1]
+        if next == "|" {
+          current.append("|")
+          index += 2
+          continue
+        }
+        if next == "(", let end = parenMathEnd(in: characters, at: index, hasClosingParen: &hasClosingParen) {
+          current.append(contentsOf: characters[index..<end])
+          index = end
+          continue
+        }
+        // Preserve other escapes (`\\`, `\$`, `\` `, ...) so inline Markdown
+        // parses them normally; `\\|` leaves `|` as a real cell separator.
+        current.append(character)
+        current.append(next)
+        index += 2
+        continue
+      }
+
+      if character == "$" {
+        let end = tableDollarEnd(in: characters, at: index, parityCache: &parityCache)
+        current.append(contentsOf: characters[index..<end])
+        index = end
+        continue
+      }
+
+      if character == "|" {
+        if index == count - 1 { break }
+        cells.append(current.trimmingCharacters(in: .whitespaces))
+        current.removeAll(keepingCapacity: true)
+        index += 1
+        continue
+      }
+
+      current.append(character)
+      index += 1
+    }
+
+    cells.append(current.trimmingCharacters(in: .whitespaces))
+    return cells
+  }
+
+  /// Index of the last unescaped cell-separator `|` in a table row, skipping
+  /// closed code/math spans, escaped `\|`, and any unclosed trailing code span
+  /// that is still streaming.
+  static func lastTableSeparatorIndex(in line: Substring) -> String.Index? {
+    var indices: [String.Index] = []
+    var characters: [Character] = []
+    indices.reserveCapacity(line.count)
+    characters.reserveCapacity(line.count)
+    var cursor = line.startIndex
+    while cursor < line.endIndex {
+      indices.append(cursor)
+      characters.append(line[cursor])
+      cursor = line.index(after: cursor)
+    }
+    let count = characters.count
+    var backtickRuns: [Int: ArraySlice<Int>]?
+    var parityCache: [Int: Bool]?
+    var hasClosingParen = true
+    var lastBar: Int?
+    var index = 0
+
+    while index < count {
+      let character = characters[index]
+
+      if character == "`" {
+        var end = index + 1
+        while end < count, characters[end] == "`" { end += 1 }
+        let run = end - index
+        if let close = nextClosingBackticks(for: run, from: end, in: characters, cache: &backtickRuns) {
+          index = close + run
+          continue
+        }
+        // Unclosed backtick run in a streaming tail belongs to the last cell;
+        // any `|` inside it is part of that code span once healed.
+        break
+      }
+
+      if character == "\\", index + 1 < count {
+        if characters[index + 1] == "(",
+           let end = parenMathEnd(in: characters, at: index, hasClosingParen: &hasClosingParen) {
+          index = end
+          continue
+        }
+        index += 2
+        continue
+      }
+
+      if character == "$" {
+        index = tableDollarEnd(in: characters, at: index, parityCache: &parityCache)
+        continue
+      }
+
+      if character == "|" {
+        lastBar = index
+      }
+      index += 1
+    }
+
+    return lastBar.map { indices[$0] }
+  }
+
+  /// Next matching run of `run` backticks at or after `start`, backed by a
+  /// single lazy O(n) index so unclosed runs fail in O(1).
+  private static func nextClosingBackticks(
+    for run: Int,
+    from start: Int,
+    in characters: [Character],
+    cache: inout [Int: ArraySlice<Int>]?
+  ) -> Int? {
+    if cache == nil {
+      var map: [Int: ArraySlice<Int>] = [:]
+      var scan = start
+      while scan < characters.count {
+        guard characters[scan] == "`" else { scan += 1; continue }
+        var end = scan + 1
+        while end < characters.count, characters[end] == "`" { end += 1 }
+        map[end - scan, default: []].append(scan)
+        scan = end
+      }
+      cache = map
+    }
+    while let candidate = cache?[run]?.first {
+      cache?[run]?.removeFirst()
+      if candidate >= start { return candidate }
+    }
+    return nil
+  }
+
+  private static func parenMathEnd(
+    in characters: [Character],
+    at index: Int,
+    hasClosingParen: inout Bool
+  ) -> Int? {
+    guard hasClosingParen else { return nil }
+    guard let close = MathSyntax.find(["\\", ")"], in: characters, from: index + 2) else {
+      hasClosingParen = false
+      return nil
+    }
+    guard MathSyntax.isSource(characters[(index + 2)..<close]) else { return nil }
+    return close + 2
+  }
+
+  /// First unescaped run of *exactly* two `$` characters at or after `start`.
+  /// Runs of 3+ `$` (`$$$`, `$$$$`) are skipped so price tiers never close `$$`.
+  private static func findExactDoubleDollar(in characters: [Character], from start: Int) -> Int? {
+    let count = characters.count
+    var index = start
+    while index < count {
+      if characters[index] == "\\" {
+        index += 2
+        continue
+      }
+      if characters[index] == "$" {
+        var end = index + 1
+        while end < count, characters[end] == "$" { end += 1 }
+        if end - index == 2 { return index }
+        index = end
+        continue
+      }
+      index += 1
+    }
+    return nil
+  }
+
+  /// End index past a `$` run at `index`: either a valid `$…$`/`$$…$$` inline
+  /// math span in a table row, or the literal `$` run (`$`, `$$`, `$$$…`) when
+  /// it does not open valid table math.
+  private static func tableDollarEnd(
+    in characters: [Character],
+    at index: Int,
+    parityCache: inout [Int: Bool]?
+  ) -> Int {
+    let count = characters.count
+    var runEnd = index + 1
+    while runEnd < count, characters[runEnd] == "$" { runEnd += 1 }
+    let run = runEnd - index
+    guard run <= 2 else { return runEnd }
+
+    let doubleDollar = run == 2
+    guard let close = tableMathClose(in: characters, after: index, doubleDollar: doubleDollar),
+          isValidTableMathSpan(
+            in: characters,
+            open: index,
+            close: close,
+            doubleDollar: doubleDollar,
+            checkParity: true,
+            parityCache: &parityCache
+          )
+    else { return runEnd }
+    return close + run
+  }
+
+  private static func tableMathClose(
+    in characters: [Character],
+    after open: Int,
+    doubleDollar: Bool
+  ) -> Int? {
+    if doubleDollar {
+      guard let close = findExactDoubleDollar(in: characters, from: open + 2),
+            MathSyntax.isSource(characters[(open + 2)..<close])
+      else { return nil }
+      return close
+    }
+    return MathSyntax.closingDollar(in: characters, from: open + 1)
+  }
+
+  private static func isValidTableMathSpan(
+    in characters: [Character],
+    open: Int,
+    close: Int,
+    doubleDollar: Bool,
+    checkParity: Bool,
+    parityCache: inout [Int: Bool]?
+  ) -> Bool {
+    let delimLen = doubleDollar ? 2 : 1
+    let openEnd = open + delimLen
+
+    func isMathContent(_ character: Character) -> Bool {
+      !character.isWhitespace
+        && character != "|" && character != "$"
+        && character != "*" && character != "_" && character != "~"
+        && character != "(" && character != ")" && character != "[" && character != "]"
+        && character != "\"" && character != "'"
+    }
+
+    var pipeCount = 0
+    var firstPipe: Int?
+    var lastPipe: Int?
+    var scan = openEnd
+    while scan < close {
+      if characters[scan] == "\\" { scan += 2; continue }
+      if characters[scan] == "|" {
+        pipeCount += 1
+        if firstPipe == nil { firstPipe = scan }
+        lastPipe = scan
+      }
+      scan += 1
+    }
+    guard let firstPipe, let lastPipe else { return true }
+
+    // Reject unescaped prose/Markdown openers immediately before a single-$ closer
+    // when crossing a pipe (`| $5 | **$x$** |`, `| $5 | ($x$) |`), while keeping
+    // TeX superscripts (`$|x|^*$`) intact.
+    if !doubleDollar {
+      let prev = characters[close - 1]
+      if !isEscaped(in: characters, at: close - 1) {
+        if prev == "(" || prev == "[" || prev == "{" || prev == "_" || prev == "~" || prev == "\"" {
+          return false
+        }
+        if prev == "*", !(close >= openEnd + 2 && characters[close - 2] == "^") {
+          return false
+        }
+      }
+    }
+
+    let hasAnyMath = characters[openEnd..<close].contains(where: isMathContent)
+    if !hasAnyMath {
+      // Allow pure-bar operator math (`| $|$ |`, `| $||$ |`) when not touching a
+      // cell pipe or word/closer (`|$|$|`, `|$P(A | B)$|$HOME|`).
+      let pureBars = characters[openEnd..<close].allSatisfy { $0 == "|" }
+      let prevBad = open > 0 && {
+        let prev = characters[open - 1]
+        return prev == "|" || prev == ")" || prev.isLetter || prev.isNumber
+      }()
+      let nextBad = close + delimLen < characters.count && {
+        let next = characters[close + delimLen]
+        return next == "|" || next.isLetter || next.isNumber
+      }()
+      guard pureBars, !prevBad, !nextBad else { return false }
+    } else {
+      let beforeHasMath = characters[openEnd..<firstPipe].contains(where: isMathContent)
+      let afterHasMath = characters[(lastPipe + 1)..<close].contains(where: isMathContent)
+      if !beforeHasMath || !afterHasMath {
+        // Balanced bar delimiters (`$|x|$`, `$$ |x| + |y| $$`) require even pipes,
+        // math content inside them, and tight inner bar edges (rejecting `| $$ | Notes | $$ |`).
+        guard pipeCount.isMultiple(of: 2),
+              firstPipe < lastPipe,
+              characters[(firstPipe + 1)..<lastPipe].contains(where: isMathContent)
+        else { return false }
+        if !beforeHasMath, characters[firstPipe + 1].isWhitespace || characters[firstPipe + 1] == "|" {
+          return false
+        }
+        if !afterHasMath, characters[lastPipe - 1].isWhitespace || characters[lastPipe - 1] == "|" {
+          return false
+        }
+      }
+    }
+
+    guard checkParity else { return true }
+    return hasOddDelimiterChain(in: characters, from: close, doubleDollar: doubleDollar, cache: &parityCache)
+  }
+
+  private static func isEscaped(in characters: [Character], at index: Int) -> Bool {
+    var backslashes = 0
+    var cursor = index - 1
+    while cursor >= 0, characters[cursor] == "\\" {
+      backslashes += 1
+      cursor -= 1
+    }
+    return !backslashes.isMultiple(of: 2)
+  }
+
+  /// Counts the contiguous chain of locally valid same-delimiter math steps
+  /// starting at `close` (`1` = true closer; `2` = opener for next cell's math
+  /// like `| $5 | word/$x$ |`; `3` = back-to-back math like `$P(A | B)$/$Q(C)$`).
+  /// Lazily memoized when chain length > 1 so pathological rows stay O(n).
+  private static func hasOddDelimiterChain(
+    in characters: [Character],
+    from close: Int,
+    doubleDollar: Bool,
+    cache: inout [Int: Bool]?
+  ) -> Bool {
+    if let cached = cache?[close] { return cached }
+    var chain: [Int] = [close]
+    var cursor = close
+    var noCache: [Int: Bool]?
+    while let next = tableMathClose(in: characters, after: cursor, doubleDollar: doubleDollar),
+          isValidTableMathSpan(
+            in: characters,
+            open: cursor,
+            close: next,
+            doubleDollar: doubleDollar,
+            checkParity: false,
+            parityCache: &noCache
+          ) {
+      if let cached = cache?[next] {
+        var result = !cached
+        var parity = result
+        for pos in chain.reversed() {
+          cache?[pos] = parity
+          result = parity
+          parity.toggle()
+        }
+        return result
+      }
+      chain.append(next)
+      cursor = next
+    }
+    let isOdd = !chain.count.isMultiple(of: 2)
+    if chain.count > 1 {
+      var map = cache ?? [:]
+      var parity = true
+      for pos in chain.reversed() {
+        map[pos] = parity
+        parity.toggle()
+      }
+      cache = map
+    }
+    return isOdd
   }
 
   private static func inlineEntry(_ text: String, cache: InlineCache?) -> InlineCache.Entry {
@@ -502,8 +1040,7 @@ nonisolated struct OpenCodeMarkdownBlock: Equatable, Codable, Identifiable, Send
       if attributed[range].link == nil,
          let file = AgentFileReference.fromInlineCode(String(attributed[range].characters)) {
         attributed[range].link = file.linkURL
-        if file.kind.showsCard { cardCandidates.append((range.lowerBound, file)) }
-      } else {
+      } else if attributed[range].link == nil {
         attributed[range].foregroundColor = .secondary
       }
     }

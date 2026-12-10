@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Observation
 import SwiftUI
 import UIKit
@@ -318,3 +319,4 @@ final class SweepBarView: UIView {
     highlight.colors = [shine.withAlphaComponent(0).cgColor, shine.cgColor, shine.withAlphaComponent(0).cgColor]
   }
 }
+#endif

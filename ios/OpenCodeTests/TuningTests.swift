@@ -38,7 +38,6 @@ struct TuningStoreTests {
     #expect(Knobs.style.read(store) == .soft)
     #expect(store.descriptors.map(\.key) == ["drawer.edge.fade", "drawer.edge.style"])
     #expect(store.descriptors.map(\.group) == ["drawer", "drawer"])
-    #expect(store.lastReadGroup == "drawer")
   }
 
   @Test func valuesAreMadeValidForTheirTunable() {
@@ -1121,6 +1120,10 @@ struct TuningPanelGroupTests {
     #expect(keys.contains("transcript.bubble.cornerRadius"))
     #expect(keys.contains("transcript.arrivals.workingFinale"))
     #expect(keys.contains("transcript.growth.softEdge"))
+    #expect(keys.isSuperset(of: [
+      "transcript.disclosure.open.duration", "transcript.disclosure.open.bounce",
+      "transcript.disclosure.close.duration", "transcript.disclosure.close.bounce",
+    ]))
     #expect(keys.contains("transcript.follow.arrivalOmega"))
     #expect(keys.contains("transcript.promotion.labelRise"))
     #expect(keys.isSuperset(of: ["transcript.send.flightOmega", "transcript.send.bubbleWaitMax"]))

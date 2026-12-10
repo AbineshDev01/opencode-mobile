@@ -23,7 +23,7 @@ final class ScrollStickLabTests: SessionLabUITestCase {
 
   private func open(_ checkpoint: String) async throws {
     try await start(
-      mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: checkpoint,
       launchArguments: interfaceStyleArguments("dark") + ["-lab-motion-trace"] + extraArguments
     )
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))

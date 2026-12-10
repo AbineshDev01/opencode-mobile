@@ -16,10 +16,7 @@ final class BrowserLabTests: SessionLabUITestCase {
   private let articleTitle = "Links that keep the conversation open"
 
   private func startBrowserLab(_ appearance: String) async throws {
-    try await start(
-      mode: "browser", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(appearance)
-    )
+    try await start(mode: "browser", launchArguments: interfaceStyleArguments(appearance))
   }
 
   private var link: XCUIElement { app.links[articleTitle] }
@@ -184,10 +181,7 @@ final class OpenLinksInAppsLabTests: SessionLabUITestCase {
 
   private func startLab(_ claims: String, appearance: String = "dark") async throws {
     universalLinks = claims
-    try await start(
-      mode: "browser", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(appearance)
-    )
+    try await start(mode: "browser", launchArguments: interfaceStyleArguments(appearance))
     XCTAssertTrue(link.waitForExistence(timeout: 10))
     try await Task.sleep(for: .seconds(0.5))
   }

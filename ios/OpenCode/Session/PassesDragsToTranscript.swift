@@ -33,6 +33,12 @@ private struct PassesDragsToTranscript: ViewModifier {
         },
       isEnabled: isEnabled || isDragging
     )
+    .onChange(of: isDragging) { _, active in
+      guard !active, verdict.isActive else { return }
+      if verdict.cancel() {
+        bridge.onBorrowedDrag?(.cancelled)
+      }
+    }
   }
 }
 
@@ -42,6 +48,13 @@ private struct PassesDragsToTranscript: ViewModifier {
 /// cancelled with no end, and its verdict must not decide the next one.
 struct BorrowedDragVerdict {
   private var drag: (start: CGPoint, isVertical: Bool)?
+
+  var isActive: Bool { drag != nil }
+
+  mutating func cancel() -> Bool {
+    defer { drag = nil }
+    return drag?.isVertical == true
+  }
 
   mutating func isVertical(start: CGPoint, translation: CGSize) -> Bool {
     if let drag, drag.start == start { return drag.isVertical }

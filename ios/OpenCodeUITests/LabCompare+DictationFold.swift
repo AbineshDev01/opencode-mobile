@@ -8,7 +8,10 @@ extension LabCompareTests {
   /// (`ms,top,height,bottom,inputY,inputAlpha,barY,barAlpha,capsuleTop,capsuleHeight`).
   func testDictationFoldKeyboard() async throws {
     dictates = true
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-expand-trace"])
+    try await start(
+      mode: "intro",
+      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-expand-trace"]
+    )
     let message = answerField(named: "Message")
     XCTAssertTrue(message.waitForExistence(timeout: 10))
     let dismissReport = app.buttons["Dismiss report banner"]

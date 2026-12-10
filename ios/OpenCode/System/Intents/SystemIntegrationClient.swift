@@ -85,7 +85,7 @@ nonisolated struct SystemPublication: Equatable, Sendable {
     // A rename in place keeps the ID but changes the name the directory lists
     // (`friendlyName`: the name, else one of the ID's addresses).
     return (sameServer
-      || (lhs.serverID == rhs.serverID && lhs.server.name == rhs.server.name && lhs.server.url == rhs.server.url))
+      || (lhs.serverID == rhs.serverID && lhs.server.name == rhs.server.name && lhs.server.reportedHostname == rhs.server.reportedHostname && lhs.server.url == rhs.server.url))
       && lhs.loaded == rhs.loaded
       && ((sameServer && lhs.lastViewedSessionIDs == rhs.lastViewedSessionIDs)
         || lhs.lastViewedSessionID == rhs.lastViewedSessionID)
@@ -139,7 +139,7 @@ nonisolated extension [OpenCodeProject] {
     lastUsed.reserveCapacity(count)
     for session in sessions {
       let projectID = session.projectID
-      if let existing = lastUsed[projectID], existing >= session.updatedAt { continue }
+      if let existing = lastUsed[projectID], !(existing < session.updatedAt) { continue }
       lastUsed[projectID] = session.updatedAt
     }
     return sorted { (lastUsed[$0.id] ?? .distantPast) > (lastUsed[$1.id] ?? .distantPast) }

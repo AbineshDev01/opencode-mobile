@@ -16,7 +16,7 @@ final class DrawerDepthCompareTests: SessionLabUITestCase {
   }
 
   func testDrawerOpensAndClosesWithDepth() async throws {
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     let open = button("Open sessions")
     XCTAssertTrue(open.waitForExistence(timeout: 10))
     try await Task.sleep(for: .seconds(1.5))

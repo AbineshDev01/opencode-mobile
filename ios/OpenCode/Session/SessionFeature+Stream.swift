@@ -216,6 +216,7 @@ extension SessionFeature {
     case let .eventStreamConnected(server):
       state.server = server
       state.streamIsHealthy = true
+      startOutboxIfNeeded(state)
       if state.voice?.serverVoiceSupport != nil, state.voice?.serverVoiceSupport != .unknown {
         state.voice?.serverVoiceSupport = .unknown
       }
@@ -398,11 +399,14 @@ extension SessionFeature {
           state.newMessagesUnread = false
           state.newMessagesEarlierBaseline = nil
         }
-        if state.cacheableItems.isEmpty, !state.initialTranscriptIsFresh { state.loadError = error.message }
+        if state.cacheableItems.isEmpty, !state.initialTranscriptIsFresh, !state.initialTranscriptRequestIsExternal {
+          state.loadError = error.message
+        }
         return .merge(
           settleCue,
           followup,
-          !state.hasRenderedFirstContentFrame && state.items.isEmpty ? .send(.firstContentFrameRendered) : .none
+          !state.hasRenderedFirstContentFrame && state.items.isEmpty && !state.initialTranscriptRequestIsExternal
+            ? .send(.firstContentFrameRendered) : .none
         )
       case let .success(refresh):
         if !state.isExternallyActive {
@@ -505,6 +509,7 @@ extension SessionFeature {
       if isActive { state.isBackgrounded = false }
       if state.watchesTranscript { state.absorbFittingNewMessages() }
       guard returning else { return .none }
+      startOutboxIfNeeded(state)
       // Polls stopped for the background, not for a glance at Control Center.
       let polls = wasBackgrounded ? resumeServerPolling(&state) : .none
       // Reads wait out the background: a Stop the server took reads on
@@ -636,14 +641,15 @@ extension SessionFeature {
       )
       // A live call or recording carried here keeps this screen's identity,
       // so the previous session's loops must stop before this one's start.
-      let stopSessionWork: Effect<Action> = .merge(discard, !state.inheritsLiveWork ? .none : .merge(
+      let inheritedLiveWork = state.inheritsLiveWork
+      let cancelCarriedWork: Effect<Action> = !inheritedLiveWork ? .none : .merge(
         [CancelID.models, .requests, .inbox, .inboxFetch, .promptEcho, .requestsRetry, .requestsChanged, .freshness, .watchdog,
-         .earlierHistory, .familyRefresh, .shells, .jobs, .revert, .backgroundHint, .viewReceipt, .resyncDelay, .resyncMinimum,
+         .earlierHistory, .familyRefresh, .shells, .jobs, .revert, .viewReceipt, .resyncDelay, .resyncMinimum,
          .autocompleteCatalog, .autocompleteCommands, .autocompleteFiles, .autocompleteSessions, .autocompleteAutoRun,
          .autocompleteCommand, .autocompleteCommandWait, .windowReset]
           .map { Effect.cancel(id: $0) }
-      ))
-      if state.inheritsLiveWork {
+      )
+      if inheritedLiveWork {
         if sessionTimers.watchdog || state.watchdogSchedule != nil {
           state.watchdogSchedule = nil
           state.watchdogGeneration &+= 1
@@ -654,14 +660,19 @@ extension SessionFeature {
       state.inheritsLiveWork = false
       guard state.session != nil else {
         let loadModels = loadModelsIfNeeded(&state)
-        return .merge(stopSessionWork, loadModels, outbox, .run { _ in await dictation.prepare() })
+        return .merge(discard, cancelCarriedWork, loadModels, outbox, .run { _ in await dictation.prepare() })
       }
       if state.loadError != nil, state.items.isEmpty { state.isLoading = true }
       state.loadError = nil
-      guard !state.initialTranscriptRequestIsExternal else { return .merge(stopSessionWork, outbox) }
+      guard !state.initialTranscriptRequestIsExternal, !state.initialTranscriptIsFresh else {
+        return .merge(discard, cancelCarriedWork, outbox)
+      }
       // Navigation activation owns freshness; cached paint does not wait for
-      // visibility or the first UIKit frame.
-      return .merge(.concatenate(stopSessionWork, .send(.refreshRequested(.open))), outbox)
+      // visibility, the first UIKit frame, or dictation hold release.
+      let openRefresh: Effect<Action> = inheritedLiveWork
+        ? .concatenate(cancelCarriedWork, .send(.refreshRequested(.open)))
+        : .send(.refreshRequested(.open))
+      return .merge(discard, openRefresh, outbox)
 
     case let .workingRunElapsed(id):
       state.workingRun.elapsed(id)
@@ -681,14 +692,12 @@ extension SessionFeature {
       // record the attempt so a failure there counts as the initial one.
       state.requestLoadAttempt = .initial
       state.requestLoadError = nil
-      let backgroundHint = scheduleBackgroundHint(&state)
       return .merge(
         .run { _ in await dictation.prepare() },
         state.familyReadAt.map { date.now.timeIntervalSince($0) < 5 } == true
           ? pollPendingWork(&state) : refreshFamily(&state),
         refreshShells(&state),
         refreshJobs(&state),
-        backgroundHint,
         loadModels,
         state.initialTranscriptIsFresh || state.loadError != nil ? .none : .send(.refreshRequested(.open))
       )

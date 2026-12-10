@@ -44,7 +44,7 @@ struct TranscriptGestureReleaseTests {
     lift()
     controller.viewWillAppear(false)
     #expect(!controller.isUserScrolling)
-    #expect(!controller.isUserGestureActive)
+    #expect(!controller.visit.isUserGestureActive)
   }
 
   /// The app left mid-drag and the drag never reported its end: back in
@@ -93,14 +93,14 @@ struct TranscriptGestureReleaseTests {
     #expect(selection.beginSweep(at: point, windowPoint: windowPoint))
     let lift = pressFinger(on: list)
     selection.moveDrag(to: CGPoint(x: windowPoint.x + 30, y: windowPoint.y))
-    #expect(controller.isUserGestureActive)
+    #expect(controller.visit.isUserGestureActive)
     // A send lets the selection go while the finger is still down.
     controller.clearReplySelection()
     lift()
     selection.endDrag()
     #expect(!selection.hasSelection)
     #expect(!controller.isUserScrolling)
-    #expect(!controller.isUserGestureActive)
+    #expect(!controller.visit.isUserGestureActive)
   }
 
   /// A scroll to the top cut short (a finger catching it) never reports it
@@ -114,8 +114,8 @@ struct TranscriptGestureReleaseTests {
     list.contentOffset.y = listBottom(list)
     controller.scrollViewDidScroll(list)
     controller.settleUserScroll(contentArrived: false)
-    #expect(controller.behavior.mode == .following)
-    #expect(!controller.isScrollingToTop)
+    #expect(controller.visit.behavior.mode == .following)
+    #expect(!controller.visit.isScrollingToTop)
 
     var config = baseConfig
     config.entries = TranscriptEntry.build(from: (0..<44).map { OpenCodeTranscriptItem.userText(id: "m\($0)", text: "Message \($0)") })
@@ -132,7 +132,7 @@ struct TranscriptGestureReleaseTests {
     var other = baseConfig
     other.sessionID = "gesture-top-other"
     controller.update(configuration: other, composerHeight: 80, top: .init(), reduceMotion: true, jumpRequest: 0)
-    #expect(!controller.isScrollingToTop)
+    #expect(!controller.visit.isScrollingToTop)
   }
 
   /// A row growing in at the end while the reader's finger holds the list
@@ -146,11 +146,11 @@ struct TranscriptGestureReleaseTests {
       try makeTranscriptListHarness(id: "gesture-shrink", count: 40, reduceMotion: false)
     }
     defer { window.isHidden = true }
-    controller.arrivalsGlideAfter = 0
-    controller.catchUpLandsUntil = 0
+    controller.visit.arrivalsGlideAfter = 0
+    controller.visit.catchUpLandsUntil = 0
     _ = MotionFrameSampler(controller, list, clock: clock).waitUntilSettledOnBottom()
     controller.view.layoutIfNeeded()
-    #expect(controller.behavior.mode == .following)
+    #expect(controller.visit.behavior.mode == .following)
 
     // A row arrives and starts growing in; the reader takes the list.
     var config = baseConfig
@@ -158,16 +158,16 @@ struct TranscriptGestureReleaseTests {
     let frames = MotionFrameSampler(controller, list, clock: clock)
     controller.update(configuration: config, composerHeight: 80, top: .init(), reduceMotion: false, jumpRequest: 0)
     list.layoutIfNeeded()
-    #expect(!controller.growths.isEmpty, "The new row grows in")
+    #expect(!controller.visit.growths.isEmpty, "The new row grows in")
     controller.scrollViewWillBeginDragging(list)
     let lift = pressFinger(on: list)
     defer { lift() }
     let held = listBottom(list) + 160
     list.contentOffset.y = held
     controller.scrollViewDidScroll(list)
-    #expect(controller.behavior.mode == .following, "Pulling past the end doesn't leave it")
+    #expect(controller.visit.behavior.mode == .following, "Pulling past the end doesn't leave it")
     frames.step(duration: 0.8)
-    #expect(controller.growths.isEmpty, "The growth finished")
+    #expect(controller.visit.growths.isEmpty, "The growth finished")
     #expect(!controller.springActive, "No spring pulls against the finger")
     #expect(abs(list.contentOffset.y - held) < 0.5, "Moved under the finger from \(held) to \(list.contentOffset.y)")
   }

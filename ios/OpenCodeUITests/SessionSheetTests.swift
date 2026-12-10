@@ -1,13 +1,13 @@
 import Foundation
 import XCTest
 
-/// The session header (title, project, context ring) and the Session sheet,
+/// The session header (title, project) and the Session sheet,
 /// against `scripts/session-lab.py`.
 @MainActor
 final class SessionSheetTests: SessionLabUITestCase {
   private var title: XCUIElement { app.buttons["session-title"] }
-  /// The "…" menu; its rim is the context gauge and its value the usage.
-  private var ring: XCUIElement { app.buttons["session-menu"] }
+  /// The "…" menu.
+  private var menu: XCUIElement { app.buttons["session-menu"] }
   private var experiments: String?
 
   override var launchEnvironment: [String: String] {
@@ -17,7 +17,7 @@ final class SessionSheetTests: SessionLabUITestCase {
   }
 
   private func openMenuItem(_ name: String) {
-    tap(ring)
+    tap(menu)
     let item = app.buttons[name]
     XCTAssertTrue(item.waitForExistence(timeout: 5), "\(name) is in the menu")
     tap(item)
@@ -55,34 +55,23 @@ final class SessionSheetTests: SessionLabUITestCase {
 
   // MARK: Header
 
-  func testHeaderShowsProjectAndContextRingLevels() async throws {
+  func testHeaderShowsProject() async throws {
     for appearance in ["light", "dark"] {
       try await startLab("markdown", appearance: appearance) { try await setContext(30) }
       XCTAssertEqual(title.label, "Session rendering lab, Session lab")
-      XCTAssertTrue(ring.waitForExistence(timeout: 10))
-      XCTAssertEqual(ring.value as? String, "30% used of 400,000 tokens")
-      try await Task.sleep(for: .milliseconds(800))
-      XCTAssertGreaterThan(try app.inkFraction(in: ring.frame), 0.05, "The gauge paints")
-      capture("header-project-ring-30-\(appearance)")
-
-      // Usage follows replies live: a step ending rereads it.
-      for percent in [85, 97] {
-        try await setContext(percent)
-        try await waitUntil(timeout: 10) { (self.ring.value as? String)?.hasPrefix("\(percent)% used") == true }
-        try await Task.sleep(for: .milliseconds(800))
-        capture("header-ring-\(percent)-\(appearance)")
-      }
+      XCTAssertTrue(menu.waitForExistence(timeout: 10))
+      XCTAssertEqual(menu.value as? String ?? "", "", "The menu carries no context usage")
+      capture("header-project-\(appearance)")
       app.terminate()
     }
   }
 
-  func testHeaderWithoutProjectOrUsageIsJustTheTitle() async throws {
+  func testHeaderWithoutProjectIsJustTheTitle() async throws {
     for appearance in ["light", "dark"] {
       try await startLab("markdown", appearance: appearance) {
         _ = try await fixture(path: "/lab/project", body: ["global": true])
       }
       XCTAssertEqual(title.label, "Session rendering lab")
-      XCTAssertEqual(ring.value as? String ?? "", "", "Unknown usage draws no gauge")
       XCTAssertTrue(button("Open sessions").exists, "The drawer button stays")
       capture("header-no-project-\(appearance)")
       app.terminate()
@@ -379,99 +368,6 @@ final class SessionSheetTests: SessionLabUITestCase {
     try await markSyncEnd()
   }
 
-  func testDiceUndoHeaderPresetsAndCopyValues() async throws {
-    try await startLab("complete", appearance: "dark", arguments: [
-      "-tuning-enabled", "YES", "-tuning-panel-dock", "bottom", "-tuning-overrides", "<7b7d>",
-    ])
-    try await Task.sleep(for: .milliseconds(800))
-
-    let paragraph = try XCTUnwrap(app.staticTexts.allElementsBoundByIndex.first {
-      $0.frame.height > 40 && $0.frame.midY > 200 && $0.frame.midY < 700 && $0.isHittable
-    })
-    try await markSyncPoint()
-    paragraph.tap(withNumberOfTaps: 2, numberOfTouches: 3)
-    let panel = app.descendants(matching: .any)["tuning-panel"]
-    let pill = app.descendants(matching: .any)["tuning-pill"]
-    if !panel.waitForExistence(timeout: 3), pill.exists { tap(pill) }
-    XCTAssertTrue(panel.waitForExistence(timeout: 5))
-    let panelTitle = app.descendants(matching: .any)["tuning-title"]
-    try await waitUntil(timeout: 3) { panelTitle.label == "Session" }
-    try await Task.sleep(for: .milliseconds(800))
-
-    let headerPreset1 = app.buttons["tuning-preset-session.headerStyle-1"]
-    let headerPreset4 = app.buttons["tuning-preset-session.headerStyle-4"]
-    let sessionDice = app.buttons["tuning-group-dice-session"]
-    if !LabCompare.isRecording {
-      XCTAssertTrue(headerPreset1.waitForExistence(timeout: 3))
-      XCTAssertTrue(headerPreset4.exists)
-      XCTAssertTrue(app.buttons["tuning-preset-session.headerStyle-5"].exists)
-      XCTAssertTrue(sessionDice.exists)
-    }
-
-    // Pick Header Style preset 4 (F · Recommended), then roll the session knobs.
-    try await markSyncPoint()
-    if headerPreset4.exists {
-      tap(headerPreset4)
-      try await waitUntil(timeout: 3) { headerPreset4.isSelected }
-      try await Task.sleep(for: .milliseconds(900))
-      tap(sessionDice)
-      let sessionUndo = app.buttons["tuning-group-undo-session"]
-      XCTAssertTrue(sessionUndo.waitForExistence(timeout: 3))
-      try await Task.sleep(for: .milliseconds(1000))
-    } else {
-      let slider = app.sliders["tuning-slider-session.header.blurRadius"]
-      if slider.waitForExistence(timeout: 3) { slider.adjust(toNormalizedSliderPosition: 0.75) }
-      try await Task.sleep(for: .milliseconds(1200))
-    }
-
-    // Copy Values, then Undo the roll back to F · Recommended and reset to A · Current.
-    try await markSyncPoint()
-    tap(app.buttons["tuning-group-menu-session"])
-    let copyValues = app.buttons["Copy Values"]
-    if copyValues.waitForExistence(timeout: 2) {
-      tap(copyValues)
-      if !LabCompare.isRecording {
-        try await waitUntil(timeout: 3) {
-          let copied = panelTitle.value as? String ?? ""
-          return copied.hasPrefix("# Tuning · Session (") && copied.contains("session.header.")
-        }
-      }
-      try await Task.sleep(for: .milliseconds(600))
-      let sessionUndo = app.buttons["tuning-group-undo-session"]
-      XCTAssertTrue(sessionUndo.exists)
-      tap(sessionUndo)
-      try await waitUntil(timeout: 3) { !sessionUndo.exists && headerPreset4.isSelected }
-      tap(headerPreset1)
-      try await waitUntil(timeout: 3) { headerPreset1.isSelected }
-    } else {
-      let copySwift = app.buttons["Copy as Swift"]
-      if copySwift.waitForExistence(timeout: 2) { tap(copySwift) }
-      try await Task.sleep(for: .milliseconds(800))
-    }
-
-    // Open the drawer, roll the drawer's spacing, and undo back to Today.
-    try await markSyncPoint()
-    button("Open sessions").tapDrawn()
-    try await waitUntil(timeout: 4) { panelTitle.label == "Drawer" }
-    let drawerPreset1 = app.buttons["tuning-preset-drawer.spacing-1"]
-    let drawerDice = app.buttons["tuning-group-dice-drawer"]
-    if drawerDice.exists {
-      tap(drawerDice)
-      let drawerUndo = app.buttons["tuning-group-undo-drawer"]
-      XCTAssertTrue(drawerUndo.waitForExistence(timeout: 3))
-      try await Task.sleep(for: .milliseconds(1000))
-      tap(drawerUndo)
-      try await waitUntil(timeout: 3) { !drawerUndo.exists && drawerPreset1.isSelected }
-    } else {
-      let drawerPreset2 = app.buttons["tuning-preset-drawer.spacing-2"]
-      if drawerPreset2.exists { tap(drawerPreset2) }
-      try await Task.sleep(for: .milliseconds(1000))
-      if drawerPreset1.exists { tap(drawerPreset1) }
-    }
-    try await Task.sleep(for: .milliseconds(800))
-    try await markSyncEnd()
-  }
-
   /// A probe that shows the header blurred at about `radius` points, by the
   /// app's filter or the system edge.
   private static func drawsBlur(_ probe: String, radius: Double) -> Bool {
@@ -493,7 +389,7 @@ final class SessionSheetTests: SessionLabUITestCase {
     // Taps where a finger lands, not at XCUI's hit point: with transcript
     // text carried up under the header, XCUI reports header controls not
     // hittable and `tap()` aims at a corner instead (devbox, Oct 19).
-    try await waitUntilStill([title, ring])
+    try await waitUntilStill([title, menu])
     title.tapDrawn()
     XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The title opens the Session sheet")
     sheet.swipeDown(velocity: .fast)
@@ -501,7 +397,7 @@ final class SessionSheetTests: SessionLabUITestCase {
 
     // The "…" menu opens from anywhere in its 44 pt frame, corners included.
     for (dx, dy) in [(0.5, 0.5), (0.9, 0.1), (0.1, 0.9)] {
-      ring.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
+      menu.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
       let info = app.buttons["Session Info"]
       XCTAssertTrue(info.waitForExistence(timeout: 3), "The menu opens from (\(dx), \(dy))")
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.6)).tap()
@@ -517,7 +413,7 @@ final class SessionSheetTests: SessionLabUITestCase {
   func testTitleAndMenuOpenTheSessionSheet() async throws {
     for appearance in ["light", "dark"] {
       try await startLab("complete", appearance: appearance) { try await setContext(64, cost: 1.42) }
-      XCTAssertTrue(ring.waitForExistence(timeout: 10))
+      XCTAssertTrue(menu.waitForExistence(timeout: 10))
 
       tap(title)
       XCTAssertTrue(sheet.waitForExistence(timeout: 5))
@@ -564,7 +460,7 @@ final class SessionSheetTests: SessionLabUITestCase {
       app.swipeDown(velocity: .fast)
       try await waitUntil { !self.sheet.exists }
 
-      tap(ring)
+      tap(menu)
       let info = app.buttons["Session Info"]
       XCTAssertTrue(info.waitForExistence(timeout: 5), "Session Info is in the menu")
       try await Task.sleep(for: .milliseconds(500))
@@ -657,23 +553,33 @@ final class SessionSheetTests: SessionLabUITestCase {
     try await waitUntil(timeout: 5) { !list.exists }
   }
 
-  func testCompactShowsProgressAndClearsTheRing() async throws {
+  func testCompactShowsProgressAndClearsContext() async throws {
     try await startLab("markdown") { try await setContext(97) }
-    try await waitUntil(timeout: 10) { (self.ring.value as? String)?.hasPrefix("97%") == true }
+    // The high reading must arrive before compacting, or "clears" proves nothing.
+    tap(title)
+    XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+    let contextRow = app.descendants(matching: .any)["session-sheet-context"]
+    try await waitUntil(timeout: 10) { (contextRow.value as? String) == "97% used of 400,000 tokens" }
+    sheet.swipeDown(velocity: .fast)
+    try await waitUntil { !self.sheet.exists }
     openMenuItem("Compact")
     XCTAssertTrue(app.descendants(matching: .any)["Compaction queued"].waitForExistence(timeout: 5))
     capture("compact-queued")
     let rules = app.descendants(matching: .any).matching(identifier: "transcript-compaction")
     try await waitUntil(timeout: 5) { rules.matching(NSPredicate(format: "label == %@", "Compacting context")).count > 0 }
     try await waitUntil(timeout: 10) { rules.matching(NSPredicate(format: "label BEGINSWITH %@", "Context compacted")).count > 0 }
-    try await waitUntil(timeout: 10) { (self.ring.value as? String ?? "").isEmpty }
     capture("compact-completed")
+    // The cleared window reaches the Session sheet's Context row.
+    try await waitUntilStill([title, menu])
+    title.tapDrawn()
+    XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+    try await waitUntil(timeout: 5) { (contextRow.value as? String ?? "") == "Unknown" }
   }
 
   func testHeaderMenuActsWithoutTheSheet() async throws {
     for appearance in ["light", "dark"] {
       try await startLab("complete", appearance: appearance) { try await setContext(64) }
-      tap(ring)
+      tap(menu)
       for item in ["Pin", "Rename", "Copy Session ID", "Mark as Unread", "Compact", "Fork", "Export", "Session Info", "Delete Session"] {
         XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "\(item) is in the menu")
       }

@@ -653,6 +653,65 @@ struct DictationAudioTests {
     await stopping.value
     #expect(fake.releasedEnds.value == [.cancel])
   }
+
+  /// A retry (`reconfiguring: true`) reapplies the audio category even when the
+  /// cached properties match, and clears any pinned sample rate or I/O buffer.
+  @Test func reconfiguringActivateReappliesCategoryAndClearsPreferredFormat() throws {
+    let harness = Harness()
+    harness.playMedia()
+    let first = try harness.audio.activate()
+    #expect(harness.session.preferredSampleRate == 48_000)
+    harness.audio.deactivateSync(recording: first)
+    harness.session.clearCalls()
+    // Cached category/mode/options still read as `.playAndRecord`, and media is playing.
+    _ = try harness.audio.activate(reconfiguring: true)
+    #expect(harness.session.calls.contains("category"))
+    #expect(harness.session.calls.contains("active"))
+    #expect(harness.session.preferredSampleRate == 0)
+    #expect(harness.session.preferredIOBufferDuration == 0)
+  }
+
+  /// A failed older recording's `deactivate(recording:)` never tears down a
+  /// newer recording's active session.
+  @Test func deactivateScopedToOlderRecordingLeavesNewerRecordingActive() throws {
+    let owner = AudioSessionOwner()
+    let harness = Harness(owner: owner)
+    let first = try harness.audio.activate()
+    let second = try harness.audio.activate()
+    harness.session.clearCalls()
+    harness.audio.deactivateSync(recording: first)
+    #expect(harness.session.calls.isEmpty)
+    #expect(harness.session.isActive)
+    #expect(owner.activeCount == 1)
+    harness.audio.deactivateSync(recording: second)
+    #expect(!harness.session.isActive)
+    #expect(owner.activeCount == 0)
+  }
+
+  /// `withActive(recording:)` runs for the live recording, throws
+  /// `CancellationError` once superseded, and throws retryable
+  /// `audioFormatUnavailable` if media services reset mid-start.
+  @Test func withActiveTracksOwnershipAndMediaServicesReset() throws {
+    let owner = AudioSessionOwner()
+    let harness = Harness(owner: owner)
+    let first = try harness.audio.activate()
+    var ran = false
+    try harness.audio.withActive(recording: first) { ran = true }
+    #expect(ran)
+
+    harness.center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+    #expect(throws: DictationError.audioFormatUnavailable) {
+      try harness.audio.withActive(recording: first) {}
+    }
+
+    let second = try harness.audio.activate()
+    #expect(throws: CancellationError.self) {
+      try harness.audio.withActive(recording: first) {}
+    }
+    var ranSecond = false
+    try harness.audio.withActive(recording: second) { ranSecond = true }
+    #expect(ranSecond)
+  }
 }
 
 /// How the reducer tells the client a press ended, which picks its hold.

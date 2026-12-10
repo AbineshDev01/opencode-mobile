@@ -21,17 +21,63 @@ native renderers supply content, not another viewer or set of actions.
   also get `AgentFileCards` under the paragraph that first names them; code paths stay
   inline links.
 - Reads go through `GET /api/fs/read` scoped to the session directory, or to the file's
-  own folder outside it. That boots a server location per folder, so resolve outside
-  paths only on an explicit tap, never for prefetching or thumbnails. Outside-project Markdown
-  images also wait for a tap. A failed image shows “Couldn’t load image” (tap retries;
-  hold offers Try Again and Open).
+  own folder outside it (`~/…` expands via `/Users/<name>`, `/home/<name>`, `/root`, or a
+  single lazy `GET /api/location` lookup; `:line`, `:line:col`, `:line-end`, and `#L12C4`
+  suffixes strip before reading and focus that line in the code viewer). When an explicit
+  tap on a relative path or bare name 404s at the session root, `AgentFileLookup` tries up
+  to two matching paths from the session's tool calls/working directories (in-session
+  first) and then one `GET /api/fs/find` in the session directory when unambiguous.
+  Outside-project reads run only on an explicit tap, never for prefetching or thumbnails.
+  Not-found and unreadable file states show the tried path in monospaced caption text.
+  A failed image shows “Couldn’t load image” (tap retries; hold offers Try Again and Open).
+- Machine paths (`lnx:/home/kit/a.mp4`, `win:C:\Users\kit\a.png`, `mac:~/a.png`,
+  `wrk_01JQ7:/workspace/a.txt`; `MachinePath` mirrors opencode's `parseMachinePath`,
+  pinned by its shared cases in `OpenCodeTests/machine-paths.json`) name files on
+  computers and workspaces paired with the server. They read through
+  `GET /api/experimental/machine/file/read` (ranges and validators like `/api/fs/read`),
+  start no location, so they load like project files, and Session Media checks them
+  against their folder's
+  `GET /api/experimental/machine/file/list`. A document opened from a machine resolves
+  its relative links on that machine.
 - Video and audio stream (`StreamingFileLoader`) only when a range probe answers 206;
-  otherwise download with progress.
+  otherwise download with progress. If an `AVPlayerItem` fails mid-stream on a non-404,
+  non-auth range error, `FullscreenViewerFeature` falls back once to a full download.
   Playback holds `AudioSessionOwner` until the viewer stops or is released, so a
   delayed call teardown cannot deactivate it. The last audio holder deactivates.
   Activation and release run off the main thread (`MediaPlaybackAudio.perform`), and a
   player joining a call or dictation keeps their `.playAndRecord` category instead of
   switching it to `.playback`.
+- **Inline audio player (`InlineAudioCard`, `InlineAudioPlayerController`,
+  `OpenCode/Media/AgentFiles/InlineAudioPlayer.swift`,
+  `OpenCode/Media/AgentFiles/InlineAudioCard.swift`):** Audio references
+  (`AgentFileReference.Kind.audio`) in `AgentFileCards` render full prose-column-width
+  Refined Hairline (Option B1) inline cards stacked in mention order, while videos and all
+  other file cards stay in their unchanged horizontal strip. The plain
+  `@MainActor @Observable` controller lives behind `@Dependency(\.inlineAudioPlayer)`
+  (no TCA stores in cells), coordinates a single active clip across the transcript
+  (starting clip B pauses clip A and remembers its resume position and duration), reuses
+  `ViewerFile.resolveRequest` / `probeWithFallback` / `download` (including lazy
+  transcript tool-target and unique `/api/fs/find` fallback on 404), `StreamingFileLoader`,
+  and `FilePlayback.playbackFailure` (with one-shot fallback to download on non-404/non-auth
+  mid-stream failure, and memory-only `SessionMediaTileLoader.cached` duration lookup —
+  never eager background reads), and shares `AudioSessionOwner` / `MediaPlaybackAudio`
+  off the main thread (keeping `.playAndRecord` when joining an already-active call or
+  dictation; gated by an incrementing `activationToken` across pause/resume). Playback
+  pauses and releases its `AudioSessionOwner.Holder` on user pause, completion, failure,
+  `AVAudioSession` interruption (`.began`) or route disconnect (`.oldDeviceUnavailable`),
+  external `AVPlayer.timeControlStatus` pause, app/scene backgrounding, session switch or
+  transcript disappearance, or a peer `AudioSessionOwner` holder activating (a starting
+  voice call, dictation, or fullscreen `FilePlayback`). Tapping the filename/top row or
+  choosing **Open Fullscreen** from the context menu pauses inline playback and opens
+  `FullscreenViewer`. Play/Pause uses a 36 pt circular tonal control inside a 44 × 44 pt
+  `.openCodeTapTarget()` with a `.tap` haptic; the scrubber is a rounded capsule bar
+  (`3.5 pt` rest, `6.5 pt` dragging on `Motion.press`, no bead thumb) driven by a UIKit
+  horizontal-only `UIPanGestureRecognizer` + `UITapGestureRecognizer` overlay with an
+  embedded `DrawerPanExclusionSpace` (arbitrating cleanly against vertical scroll, drawer
+  swipe, back-swipe, and `.cancelled`/`.failed` resets) and VoiceOver
+  `accessibilityAdjustableAction` attached only when duration is known. Errors show
+  sanitized “Couldn’t play audio” (never raw `Error.localizedDescription`). Covered by
+  `InlineAudioPlayerTests`.
 - Text up to 16 MB (`AgentFileLoader.maxTextBytes`) opens in the code viewer at any
   `:line`: small files (`<= 64 KB`, `<= 1,500` lines, `longestLineBytes <= 1,000`) render
   numbered `AgentCodeView` rows, while larger or long-line files (and large pastes in
@@ -245,9 +291,17 @@ Animation never decompresses them on the main thread, at most 1,600 px on the lo
 unless that leaves the short edge under 800 px (a square crop of a tall image stays sharp).
 A thumbnail keeps its original's point size (its scale is under 1), so layouts, aspect
 ratios and zoom flights are unchanged, and it's cached under its own `thumb:` key, never
-over the original's. Bytes already in memory decode on the spot (no placeholder frame);
-loaded bytes decode off the main actor. Markdown images keep their originals (the viewer
-and drag use the same image) and decode them off the main actor before drawing.
+over the original's. Multi-image tool mosaics (`ToolImageMosaic`, `images.count > 1`)
+use a smaller 640 px long-edge bucket (`ImageDownsampling.mosaicThumbnailLongEdge`,
+320 px short-edge floor clamped at 1,600 px, cached under `thumb-tile:` so single-image
+and viewer `thumb:` lookups never receive a 640 px tile), read cache-only thumbnails
+(`MediaReferenceResolver.cachedThumbnail`) plus EXIF-oriented header dimensions
+(`MediaReferenceResolver.headerPixelSize`, cached in `DecodedImageCache` separately
+from pixel bytes) in `View.body`, and decode tiles asynchronously off the main actor
+through `ThumbnailDecodeLimiter` (4 concurrent decodes). Other inline bytes already in
+memory decode on the spot (no placeholder frame); loaded bytes decode off the main actor.
+Markdown images keep their originals (the viewer and drag use the same image) and decode
+them off the main actor before drawing.
 
 The viewer, Photos save, and Share keep the original resolution. A viewer page opened from
 a row starts on that row's thumbnail (`Page.original` holds the bytes) and takes its
@@ -284,10 +338,14 @@ whether to use it, and servers without it keep sending inline base64:
   `.reloadIgnoringLocalCacheData`), caching raw bytes globally by content-addressed hash
   in memory and on disk (`Caches/media-references/<hash>.blob`). The disk tier holds at
   most 256 MiB: a write past it deletes the least recently used blobs (a disk read touches
-  a blob's modification date) until a quarter is free, reading only file metadata. Every
-  blob there came from a server; unsent composer photos live in the draft store. An
-  application memory warning drops the memory tier (the disk tier and per-server 404s stay). Synchronous lookups
-  (`cachedData`) read only the in-memory cache; disk reads run off the main thread in
+  a blob's modification date, ignoring metadata files) until a quarter is free, reading only file metadata. Every
+  blob there came from a server; unsent composer photos live in the draft store. EXIF-oriented
+  display pixel sizes are recorded off the main actor into an `AgentImageSizeCache`
+  (`Caches/media-references/sizes.json`, warmed at launch off the main thread; disabled in
+  diskless lab runs) so revisited or evicted `media:` mosaics resolve exact aspect ratios
+  on frame 1 without disk I/O in `View.body`. An
+  application memory warning drops the memory tier (the disk tier, image sizes, and per-server 404s stay). Synchronous lookups
+  (`cachedData`, `cachedSize`) read only in-memory state; disk reads run off the main thread in
   `load(server:hash:)` before publishing to views or hydrated composer restores. Cache
   hits need no network traffic or `If-None-Match` revalidation because hashes are
   immutable. Each load logs the 12-character hash prefix, byte count, HTTP status, and
@@ -364,42 +422,6 @@ whether to use it, and servers without it keep sending inline base64:
 
 ## Link previews
 
-- Links in a finished reply sit in its reply-end row above Copy, so they never jump
-  while streaming. Every link is the same compact line (D-47, Compact List); past three,
-  the rest wait behind “N more ⌄” (`TranscriptDisclosureState.linkLists`). Hold previews
-  the card over Open in Safari, Copy Link, Share; a tap opens it (the in-app browser when
-  on). Each row is one accessible link. No thumbnails, carousel, or page dots.
-- Before metadata, a link shows what its URL says in tertiary, with no reserved blank
-  lines. When metadata lands, reload the row when updates go idle (never just
-  reconfigure; bump `linkPreviewRevision`) and keep a browsing reader's position
-  (`capturePositionAnchor(reloading:)`). Mark the actual metadata repaint as revised
-  so its height grows or contracts through `RowGrowth`, with each link reporting a
-  signed block delta through `AgentImageRowGrowth`. Copy and later links share that
-  progress. Per-link fade state survives reloads; Reduce Motion crossfades only.
-- **Privacy rules (never relax):**
-  - Preview only public http(s) hosts: never loopback, private, tailnet, IP-literal,
-    custom-port, credentialed, or signed URLs (`LinkPreviewPolicy`).
-  - Fetch metadata only from first-party endpoints for strict URL shapes
-    (`RichLinkSource`: X oEmbed with handle and ID only; GitHub REST repo, issue, pull,
-    commit; YouTube oEmbed and thumbnail), from an ephemeral, cookie-less, no-redirect
-    session (`LinkPreviewTransport`). Never fetch arbitrary links an agent wrote; other
-    pages' metadata must come from the server (`LinkPreviewStore.supply`).
-  - Site icons send only the registrable domain (eTLD+1, lowercase ASCII, IDNs as
-    `xn--`) to DuckDuckGo's icon service, never the site, path, query, port, or
-    subdomains. `SiteIconDomain` keeps a curated ICANN suffix list; never add the public
-    suffix list's private section. A supplied `data:image` icon wins.
-- Caching: metadata by normalised URL (GitHub and video 5 min, posts 7 days,
-  stale-while-revalidate, retry no sooner than 30 s on next appearance); icons by domain
-  (14 days, misses 3 days; offline or 5xx not remembered); one request in flight per key.
-- Icons under 32 px, transparent, or flat keep the globe; marks that would vanish get a
-  plate. The icon slot is fixed so an icon lands without moving anything.
-- Inline link icons (OC-348, D-68) draw the same icons before web links in reply prose,
-  headings, lists, and quotes (`InlineLinkIconRenderer`, `InlineLinkIconMetrics`,
-  `LinkHitLayout`; style `transcript.linkIcons.style` defaults to **Clean Address**, stripping
-  `https://` on bare URLs; `-lab-link-icons <style>`, `LinkIconsLabTests`).
-- Tapping a public web link asks `UniversalLinkClient` (`UIApplication.open` with
-  `.universalLinksOnly`, scoped to the originating `LinkProbe` and visible screen) whether an
-  installed app handles it before falling back to the in-app browser or Safari (`OpenLinksInAppsLabTests`,
-  `OPENCODE_LAB_UNIVERSAL_LINKS=all|none`).
-- Lab runs never reach the network: `-lab-link-previews` serves fixtures
-  (`-lab-link-preview-icons NO`, `-lab-link-preview-delay <ms>`).
+Reply links show compact previews above Copy, and image links preview in replies;
+the privacy, loading, caching and motion rules live in
+[link-previews.md](link-previews.md).

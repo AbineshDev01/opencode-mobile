@@ -133,8 +133,7 @@ final class TapTargetAuditTests: SessionLabUITestCase {
     try await waitForRequestDock()
     try await settle()
     sweep("permission")
-    // Always Allow shows its scope first; the popover's own button gives it.
-    audit(app.buttons["request-always"], "Always", .shows(app.buttons["request-always-confirm"], undo: .dismissMenu))
+    audit(app.buttons["request-always"], "Always", .action("permissionReplyTapped"))
     audit(app.buttons["request-allow-once"], "Allow", .action("permissionReplyTapped"))
     audit(app.buttons["request-deny"], "Deny", .action("sendTapped"))
     composerField.tap()
@@ -219,7 +218,7 @@ final class TapTargetAuditTests: SessionLabUITestCase {
 
   private func open(_ checkpoint: String, arguments: [String] = []) async throws {
     loggedCount = 0
-    try await start(mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments)
+    try await start(mode: checkpoint, launchArguments: arguments)
     continueAfterFailure = true
     _ = answerField(named: "Message").waitForExistence(timeout: 10)
     try await settle()

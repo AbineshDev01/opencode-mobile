@@ -46,7 +46,7 @@ struct PairingScannerView: View {
           // while the permission prompt is up, it never starts after Allow, so
           // wait for access before creating it.
           if cameraAccess == .authorized {
-            CameraScanner(onScanned: onScanned)
+            QRCodeCamera(scansOnce: true, onScanned: onScanned)
               .ignoresSafeArea()
           }
           viewfinder
@@ -167,110 +167,5 @@ private struct PasteButtonStyle: ViewModifier {
     } else {
       content.openCodeSecondaryButton()
     }
-  }
-}
-
-private struct CameraScanner: UIViewControllerRepresentable {
-  let onScanned: (String) -> Void
-
-  func makeUIViewController(context: Context) -> ScannerController {
-    let controller = ScannerController()
-    controller.onScanned = onScanned
-    return controller
-  }
-
-  func updateUIViewController(_ controller: ScannerController, context: Context) {
-    controller.onScanned = onScanned
-  }
-}
-
-private final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
-  var onScanned: ((String) -> Void)?
-  private let capture = CaptureSession()
-  private var hasScanned = false
-
-  /// `AVCaptureSession` is not Sendable, and start/stop must not block the main
-  /// thread. Confining those calls to one queue is what makes this safe, so the
-  /// box asserts that invariant explicitly rather than silencing the check for
-  /// all of AVFoundation with `@preconcurrency`.
-  nonisolated final class CaptureSession: @unchecked Sendable {
-    let session = AVCaptureSession()
-    private let queue = DispatchQueue(label: "ai.opencode.mobilecode.scanner")
-
-    func start() {
-      queue.async { if !self.session.isRunning { self.session.startRunning() } }
-    }
-
-    func stop() {
-      queue.async { if self.session.isRunning { self.session.stopRunning() } }
-    }
-  }
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    view.backgroundColor = .black
-    let session = capture.session
-    guard let device = AVCaptureDevice.default(for: .video),
-          let input = try? AVCaptureDeviceInput(device: device),
-          session.canAddInput(input)
-    else { return }
-    session.addInput(input)
-
-    let output = AVCaptureMetadataOutput()
-    guard session.canAddOutput(output) else { return }
-    session.addOutput(output)
-    output.setMetadataObjectsDelegate(self, queue: .main)
-    output.metadataObjectTypes = [.qr]
-
-    let preview = AVCaptureVideoPreviewLayer(session: session)
-    preview.videoGravity = .resizeAspectFill
-    preview.frame = view.bounds
-    view.layer.addSublayer(preview)
-  }
-
-  override func viewDidLayoutSubviews() {
-    super.viewDidLayoutSubviews()
-    guard let preview = view.layer.sublayers?.first as? AVCaptureVideoPreviewLayer else { return }
-    preview.frame = view.bounds
-    preview.matchInterfaceOrientation(of: view)
-  }
-
-  override func viewWillAppear(_ animated: Bool) {
-    super.viewWillAppear(animated)
-    capture.start()
-  }
-
-  override func viewWillDisappear(_ animated: Bool) {
-    super.viewWillDisappear(animated)
-    capture.stop()
-  }
-
-  func metadataOutput(
-    _: AVCaptureMetadataOutput,
-    didOutput objects: [AVMetadataObject],
-    from _: AVCaptureConnection
-  ) {
-    // One code per presentation: a QR in frame fires this repeatedly.
-    guard !hasScanned,
-          let code = objects.compactMap({ $0 as? AVMetadataMachineReadableCodeObject }).first,
-          let text = code.stringValue
-    else { return }
-    hasScanned = true
-    onScanned?(text)
-  }
-}
-
-extension AVCaptureVideoPreviewLayer {
-  /// The connection starts at portrait (90°) and never turns on its own, so
-  /// without this the feed shows sideways on an iPad in landscape.
-  func matchInterfaceOrientation(of view: UIView) {
-    let angle: CGFloat = switch view.window?.windowScene?.effectiveGeometry.interfaceOrientation {
-    case .landscapeLeft: 180
-    case .landscapeRight: 0
-    case .portraitUpsideDown: 270
-    default: 90
-    }
-    guard let connection, connection.isVideoRotationAngleSupported(angle) else { return }
-    connection.videoRotationAngle = angle
   }
 }

@@ -8,7 +8,7 @@ Specs: [docs/drawer-and-settings.md](../../docs/drawer-and-settings.md), [docs/e
 - **Controls & Shortcuts (both builds):** `ControlsAndShortcutsView.swift` (the page and its root row), `ControlsAndShortcutsFeature.swift` (the sample Live Activity and Notification Settings). `PlaygroundsSettingsView.swift` holds Developer › Playgrounds.
 - **About (App Store build):** `AboutView.swift` (Settings › About in place of Developer when `APP_STORE` is set; `AppLinks` holds the privacy policy and support links).
 - **Connection card & health:** `ConnectionCard.swift`, `ConnectionHealth.swift`, `ConnectionMonitor.swift`, `ConnectionScope.swift`, `ConnectionScopeShaders.metal`.
-- **Onboarding (`Onboarding/`):** `OnboardingPlaygroundFeature.swift`, `OnboardingPlaygroundView.swift`, `OnboardingPlaygroundControls.swift`, `OnboardingCamera.swift`, `SignalField.swift`, `SignalFieldShaders.metal`; the Welcome Preview (`WelcomeFeature.swift`, `WelcomeView.swift`, `WelcomeScene.swift`, `WelcomeStory.swift`, `WelcomeDesktop.swift`, `WelcomePhone.swift`, `WelcomeBrowser.swift`, `WelcomeCarriers.swift`, `WelcomeMockParts.swift`).
+- **Onboarding (`Onboarding/`):** the first run's Resonance onboarding (`ResonanceFeature.swift` its beats and choices, `ResonanceModel.swift` what shows and the field's scene, `ResonanceTunables.swift` palette, geometry and Tunables, `ResonanceView.swift` and its `+Scan`, `+Status`, `+Sheets` pages, `ResonanceParts.swift`, `ResonanceField.swift` and `ResonanceShaders.metal` the Metal field, `ResonanceCamera.swift` the camera client and feed; the flow itself is `App/AppFeature+Resonance.swift`); `OnboardingPlaygroundFeature.swift`, `OnboardingPlaygroundView.swift`, `OnboardingPlaygroundControls.swift`, `OnboardingCamera.swift`, `SignalField.swift`, `SignalFieldShaders.metal`.
 - **Send Feedback (`Feedback/`):** `FeedbackFeature.swift` (the form's reducer, on Home), `FeedbackView.swift` (the sheet), `FeedbackClient.swift` (the send and its retries, the window capture and image re-encoding), `FeedbackPayload.swift` (Bellhop's wire types and the report key). Spec: [docs/drawer-and-settings.md#send-feedback](../../docs/drawer-and-settings.md#send-feedback).
 - **Appearance:** `AppearanceSettingsView.swift` (themes, `Core/Theme/`).
 - **What’s New (`WhatsNew/`):** `WhatsNewEntries.swift` (types), `Entries/` (one file per entry) and the build-time `WhatsNewList.generated.swift` (`scripts/registries.py`, gitignored; all three also compiled into `OpenCodeUITests`), `WhatsNewFeature.swift`, `WhatsNewView.swift`.
@@ -27,5 +27,5 @@ Specs: [docs/drawer-and-settings.md](../../docs/drawer-and-settings.md), [docs/e
 
 ## Verification
 
-- Unit: `ControlsAndShortcutsTests`, `ConnectionHealthTests`, `ConnectionErrorReportTests`, `WhatsNewTests`, `OnboardingPlaygroundFeatureTests`, `VoiceProviderTests`, `VoiceServerPickerTests`.
+- Unit: `HapticsAuditTests` (Resonance haptics and beats), `ControlsAndShortcutsTests`, `ConnectionHealthTests`, `ConnectionErrorReportTests`, `WhatsNewTests`, `OnboardingPlaygroundFeatureTests`, `VoiceProviderTests`, `VoiceServerPickerTests`.
 - UI: `~/bin/mac-sim-lease -- scripts/test-tier.sh area settings`.

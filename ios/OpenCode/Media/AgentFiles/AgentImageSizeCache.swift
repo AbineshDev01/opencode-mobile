@@ -146,7 +146,12 @@ nonisolated final class AgentImageSizeCache: Sendable {
       pendingSave.withLock { $0 = false }
       let snapshot = state.withLock { $0.stored }
       guard let data = try? JSONEncoder().encode(snapshot) else { return }
-      try? data.write(to: url, options: .atomic)
+      do {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+      } catch {
+        AppLog.app.error("Image size cache: couldn’t save (\((error as NSError).code))")
+      }
     }
   }
 }

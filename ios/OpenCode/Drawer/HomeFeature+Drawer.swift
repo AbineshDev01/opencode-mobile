@@ -26,8 +26,7 @@ extension HomeFeature {
       return refreshCachedTranscript(&state, sessionID, freshFor: 2, force: true)
 
     case let .cachedTranscriptRefreshed(sessionID, items):
-      state.fetchingTranscripts.remove(sessionID)
-      guard state.refreshingTranscripts.remove(sessionID) != nil else { return .none }
+      guard state.backgroundTranscriptReads.removeValue(forKey: sessionID) != nil else { return .none }
       // The opened session owns its entry.
       guard let items, canCacheBackgroundTranscript(state, sessionID: sessionID) else { return .none }
       state.transcriptReadAt[sessionID] = now
@@ -55,22 +54,9 @@ extension HomeFeature {
             fetch.transition == state.detailGeneration,
             state.sessionDetail?.session?.id == sessionID else { return .none }
       state.selectedTranscriptFetch = nil
-      if case let .success(items) = result {
-        state.publishTranscript(sessionID: sessionID, items: items)
-        state.persistTranscriptCache(including: sessionID)
-      }
+      // SessionFeature.transcriptResponse reconciles SSE rows and emits
+      // .acceptedTranscriptUpdated, which publishes and persists once.
       return .send(.sessionDetail(.presented(.transcriptResponse(sessionID: sessionID, result, pageCursor: pageCursor))))
-
-    case let .sessionNavigationReady(sessionID):
-      guard state.selectedTranscriptFetch?.sessionID == sessionID,
-            let session = state.sessions.first(where: { $0.id == sessionID }) else { return .none }
-      let reason = state.nextMoveReason
-      state.sessionDetail = state.makeDetail(for: session, externalTranscript: true, now: now)
-      let transitions = state.detailGeneration
-      state.selectedTranscriptFetch?.transition = transitions
-      state.pushPendingSubagent(reason: reason, now: now)
-      LabMarks.mark("session_navigation_started", sessionID: sessionID)
-      return .none
 
     case .newSessionTapped:
       // A draft is local; the server is only needed on first send, which
@@ -119,17 +105,31 @@ extension HomeFeature {
 
     case .firstComputerPaired:
       // The install's first computer opens a new session in its latest
-      // project, with starter prompts, ready to send. With no project
-      // but the home folder, or something already on screen, it lands
-      // as any new computer does.
-      guard state.sessionDetail?.isDraft != false, state.catchUp == nil,
-            let project = state.firstSessionProject else {
+      // project, with starter prompts, ready to send. On a brand-new server
+      // with only a home folder (or no projects) and no root sessions, open
+      // a ready home draft with general starter prompts; if sessions already
+      // exist, or something is already on screen, land as any new computer does.
+      guard state.sessionDetail?.isDraft != false, state.catchUp == nil else {
+        AppLog.app.info("first computer keeps active screen projects=\(state.projects.count)")
+        return reduceDrawer(into: &state, action: .pairedComputerOpened)
+      }
+      if let project = state.firstSessionProject {
+        AppLog.app.info("first computer opens a ready session projects=\(state.projects.count)")
+        state.sessionDetail = state.makeDraft(directory: project.directory, reason: "you paired your first computer")
+        state.sessionDetail?.starterPrompts = SessionFeature.State.firstSessionStarters
+        return .none
+      }
+      // Counts non-child (root) sessions currently loaded in state.sessions.
+      let roots = state.sessions.filter { $0.parentID == nil }.count
+      guard roots == 0 else {
         AppLog.app.info("first computer has no project to open projects=\(state.projects.count)")
         return reduceDrawer(into: &state, action: .pairedComputerOpened)
       }
-      AppLog.app.info("first computer opens a ready session projects=\(state.projects.count)")
-      state.sessionDetail = state.makeDraft(directory: project.directory, reason: "you paired your first computer")
-      state.sessionDetail?.starterPrompts = SessionFeature.State.firstSessionStarters
+      let homeProject = state.projectsByRecency.first
+      let directory = state.defaultDirectory ?? homeProject?.directory
+      AppLog.app.info("first computer opens a ready home session projects=\(state.projects.count)")
+      state.sessionDetail = state.makeDraft(directory: directory, reason: "you paired your first computer")
+      state.sessionDetail?.starterPrompts = SessionFeature.State.firstHomeSessionStarters
       return .none
 
     case .drawerOpenRequestHandled:
@@ -176,7 +176,14 @@ extension HomeFeature {
       // Re-opening the session already on screen (a repeated row tap) must
       // not rebuild it and lose the composer draft.
       if state.sessionDetail?.session?.id == sessionID {
-        let view = openViewedSession(session, cachedItems: nil, opensDetail: false, into: &state)
+        let acknowledgesView = !(state.sessionDetail?.awaitsInitialViewReceipt == true && state.sessionDetail?.session?.id == sessionID)
+        let view = openViewedSession(
+          session,
+          cachedItems: nil,
+          opensDetail: false,
+          acknowledgesView: acknowledgesView,
+          into: &state
+        )
         state.nextMoveReason = nil
         state.promoteCatchUpDetail()
         // The drawer's row for the session on screen goes back to it, from
@@ -197,28 +204,46 @@ extension HomeFeature {
       // The opened session reads itself; background reads step aside so it
       // gets the connection.
       guard let cachedItems = state.cachedTranscriptItems(for: session) else {
-        let view = openViewedSession(session, cachedItems: nil, opensDetail: false, into: &state)
-        let server = state.server
-        state.selectedTranscriptFetch = SelectedTranscriptFetch(sessionID: sessionID, transition: state.detailGeneration)
-        // An authorized voice open commits in the guarded Home action. Only
-        // the transcript load is asynchronous; no delayed navigation action
-        // can arrive after the shared operation times out or is refused.
-        let voiceNavigation = state.voiceNavigationToolID != nil
-        if voiceNavigation {
-          let reason = state.nextMoveReason
-          state.sessionDetail = state.makeDetail(for: session, externalTranscript: true, now: now)
-          let generation = state.detailGeneration
-          state.selectedTranscriptFetch?.transition = generation
-          state.pushPendingSubagent(reason: reason, now: now)
+        let preflight = state.backgroundTranscriptReads.removeValue(forKey: sessionID)?.preflight?.adopt()
+          ?? openCodeClient.beginTranscript(state.server, sessionID, SessionFeature.firstFrameFetchLimit, false)
+        let view = openViewedSession(
+          session,
+          cachedItems: nil,
+          externalTranscript: true,
+          acknowledgesView: false,
+          into: &state
+        )
+        LabMarks.mark("session_navigation_started", sessionID: sessionID)
+        if let outcome = preflight?.completedOutcome() {
+          state.selectedTranscriptFetch = SelectedTranscriptFetch(
+            sessionID: sessionID,
+            transition: state.detailGeneration
+          )
+          return .merge(
+            view,
+            .cancel(id: CancelID.selectedTranscript),
+            .send(.selectedTranscriptResponse(sessionID: sessionID, outcome.result, pageCursor: outcome.pageCursor))
+          )
         }
+        let server = state.server
+        state.selectedTranscriptFetch = SelectedTranscriptFetch(
+          sessionID: sessionID,
+          transition: state.detailGeneration,
+          preflight: preflight
+        )
         return .merge(
-          cancelBackgroundTranscriptReads(&state, including: [sessionID]),
           view,
           .run { send in
-            LabMarks.mark("selected_transcript_effect_started", sessionID: sessionID)
-            async let loaded = selectedTranscript(server: server, sessionID: sessionID)
-            if !voiceNavigation { await send(.sessionNavigationReady(sessionID)) }
-            let (result, pageCursor) = await loaded
+            let result: Result<[OpenCodeTranscriptItem], OpenCodeClientError>
+            let pageCursor: SessionFeature.AuthoritativeRefresh.PageCursor?
+            if let preflight {
+              let outcome = await preflight.value()
+              result = outcome.result
+              pageCursor = outcome.pageCursor
+            } else {
+              (result, pageCursor) = await selectedTranscript(server: server, sessionID: sessionID)
+            }
+            guard !Task.isCancelled else { return }
             await send(.selectedTranscriptResponse(sessionID: sessionID, result, pageCursor: pageCursor))
           }
           .cancellable(id: CancelID.selectedTranscript, cancelInFlight: true)
@@ -255,15 +280,11 @@ extension HomeFeature {
       state.reconcileCatchUp()
       return .none
 
-    case let .toggleHidden(sessionID):
-      guard state.sessions.contains(where: { $0.id == sessionID }) else { return .none }
-      haptics.play(.selection)
+    case let .unhideSession(sessionID):
       let key = state.sessionKey(sessionID)
-      if state.isHidden(sessionID) {
-        state.$hiddenSessionKeys.withLock { _ = $0.remove(key) }
-      } else {
-        state.$hiddenSessionKeys.withLock { _ = $0.insert(key) }
-      }
+      guard state.hiddenSessionKeys.contains(key) else { return .none }
+      haptics.play(.selection)
+      state.$hiddenSessionKeys.withLock { _ = $0.remove(key) }
       return .none
 
     case let .toggleOpenAtLaunch(sessionID):
@@ -300,6 +321,61 @@ extension HomeFeature {
     case let .drawerRowDropped(sessionID, pinnedIndex):
       return dropPin(&state, id: sessionID, at: pinnedIndex)
 
+    case let .renameSessionTapped(sessionID):
+      guard let session = state.sessions.first(where: { $0.id == sessionID }) else { return .none }
+      state.pendingRename = SessionRenamePrompt(
+        id: uuid(),
+        sessionID: session.id,
+        originalTitle: session.title
+      )
+      state.deletionError = nil
+      return .none
+
+    case .renameSessionCancelled:
+      state.pendingRename = nil
+      return .none
+
+    case let .renameSessionSubmitted(sessionID, title):
+      // SwiftUI can clear `isPresented` before running the Rename button action;
+      // fall back to the row's current title when `pendingRename` was just cleared.
+      let baseline = (state.pendingRename?.sessionID == sessionID ? state.pendingRename?.originalTitle : nil)
+        ?? state.sessions.first(where: { $0.id == sessionID })?.title
+      state.pendingRename = nil
+      let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard state.sessions.contains(where: { $0.id == sessionID }),
+            let baseline,
+            !trimmed.isEmpty,
+            trimmed != baseline.trimmingCharacters(in: .whitespacesAndNewlines)
+      else { return .none }
+      state.deletionError = nil
+      haptics.play(.tap)
+      let server = state.server
+      let serverID = server.persistenceID
+      return .run { send in
+        do throws(OpenCodeClientError) {
+          try await openCodeClient.renameSession(server, sessionID, trimmed)
+          await send(.renameSessionResponse(sessionID: sessionID, serverID: serverID, title: trimmed, error: nil))
+        } catch {
+          await send(.renameSessionResponse(sessionID: sessionID, serverID: serverID, title: trimmed, error: error))
+        }
+      }
+      .cancellable(id: CancelID.renameSession(sessionID), cancelInFlight: true)
+
+    case let .renameSessionResponse(sessionID, serverID, title, error):
+      guard serverID == state.server.persistenceID else { return .none }
+      guard let error else {
+        return applySessionRenamed(into: &state, sessionID: sessionID, title: title)
+      }
+      AppLog.network.notice("Rename failed: \(error.logSummary)")
+      let detail = error.message.trimmingCharacters(in: .whitespacesAndNewlines)
+      state.deletionError = detail.isEmpty ? "Couldn’t rename session" : "Couldn’t rename session. \(detail)"
+      haptics.play(.error)
+      return .run { send in
+        try await clock.sleep(for: .seconds(3))
+        await send(.clearDeletionError)
+      }
+      .cancellable(id: CancelID.deletionError, cancelInFlight: true)
+
     case let .deleteSessionTapped(sessionID):
       state.pendingDeletion = state.sessions.first { $0.id == sessionID }
       state.deletionError = nil
@@ -331,7 +407,7 @@ extension HomeFeature {
       .cancellable(id: CancelID.deleteSession(session.id), cancelInFlight: true)
       let cancelSelected: Bool
       if state.selectedTranscriptFetch?.sessionID == session.id {
-        state.selectedTranscriptFetch = nil
+        state.cancelSelectedTranscriptFetch()
         cancelSelected = true
       } else {
         cancelSelected = backup.replacementDraftID != nil
@@ -365,6 +441,7 @@ extension HomeFeature {
     case let .markRead(sessionID):
       guard let session = state.sessions.first(where: { $0.id == sessionID }) else { return .none }
       haptics.play(.selection)
+      if state.sessionDetail?.session?.id == sessionID { state.sessionDetail?.awaitsInitialViewReceipt = false }
       state.markReadLocally(session)
       state.clearUnseenBaseline(for: session.id)
       return acknowledgeView(session, server: state.server)
@@ -396,23 +473,37 @@ extension HomeFeature {
   func openViewedSession(
     _ session: OpenCodeSession,
     cachedItems: [OpenCodeTranscriptItem]?,
+    externalTranscript: Bool = false,
     opensDetail: Bool = true,
+    acknowledgesView: Bool = true,
     reason: String = "you opened it",
     into state: inout State
   ) -> Effect<Action> {
     if state.lastViewedSessionIDs[state.server.persistenceID] != session.id {
       state.$lastViewedSessionIDs.withLock { $0[state.server.persistenceID] = session.id }
     }
-    state.markReadLocally(session)
+    if acknowledgesView {
+      state.markReadLocally(session)
+    }
     let openedNewDetail = opensDetail && state.sessionDetail?.session?.id != session.id
     if openedNewDetail {
       let moveReason = state.nextMoveReason
-      state.sessionDetail = state.makeDetail(for: session, cachedItems: cachedItems, reason: reason, now: now)
+      var detail = state.makeDetail(
+        for: session,
+        cachedItems: cachedItems,
+        externalTranscript: externalTranscript,
+        reason: reason,
+        now: now
+      )
+      detail.awaitsInitialViewReceipt = !acknowledgesView
+      state.sessionDetail = detail
       state.pushPendingSubagent(reason: moveReason, now: now)
+    } else if acknowledgesView, state.sessionDetail?.session?.id == session.id {
+      state.sessionDetail?.awaitsInitialViewReceipt = false
     }
     return .merge(
       openedNewDetail ? cancelBackgroundTranscriptReads(&state, including: [session.id]) : .none,
-      acknowledgeView(session, server: state.server)
+      acknowledgesView ? acknowledgeView(session, server: state.server) : .none
     )
   }
 

@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 import Synchronization
 import UIKit
@@ -720,3 +721,4 @@ extension PlaygroundFixtureEngine {
     return (items, earlier)
   }
 }
+#endif

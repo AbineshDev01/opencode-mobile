@@ -11,6 +11,7 @@ struct FileContent: View {
   let retry: () -> Void
   let confirm: () -> Void
   let open: (AgentFileReference) -> Void
+  var onStreamFailed: (AgentFileError) -> Void = { _ in }
 
   var onZoomChange: (Bool) -> Void
 
@@ -18,7 +19,7 @@ struct FileContent: View {
 
   @ViewBuilder var body: some View {
     switch phase {
-    case .opening:
+    case .opening, .resolved:
       status(detail: "Opening…", progress: nil)
     case let .downloading(received, expected):
       status(detail: ViewerFile.progressText(received: received, expected: expected), progress: expected.map { Double(received) / Double(max($0, 1)) })
@@ -40,7 +41,16 @@ struct FileContent: View {
       ContentUnavailableView {
         Label(error.title, systemImage: error == .notFound ? "questionmark.folder" : "exclamationmark.triangle")
       } description: {
-        Text(error.detail)
+        VStack(spacing: TranscriptMetrics.compact) {
+          Text(error.detail)
+          if reference.movieBlob == nil, error == .notFound || error == .unreadable {
+            Text(file.triedPath)
+              .font(.caption.monospaced())
+              .foregroundStyle(.secondary)
+              .lineLimit(3)
+              .truncationMode(.middle)
+          }
+        }
       } actions: {
         Button("Try Again") { retry() }
           .openCodeSecondaryButton()
@@ -54,6 +64,9 @@ struct FileContent: View {
       }
         .ignoresSafeArea(edges: .bottom)
         .accessibilityIdentifier(playback.loader != nil ? "agent-file-player-streaming" : "agent-file-player")
+        .onChange(of: playback.failure, initial: true) { _, error in
+          if let error { onStreamFailed(error) }
+        }
     case let .ready(.quickLook(url), _):
       QuickLookPreview(url: url)
         .ignoresSafeArea(edges: .bottom)

@@ -127,6 +127,35 @@ struct InboxSidebarArchivedTests {
     #expect(store.state.inboxSidebarArchivedCount == "1")
   }
 
+  @Test func openingPageRefreshesStaleCacheWithoutWipingRowsAndSkipsDuplicateInFlightLoads() async {
+    let alpha = shelved("alpha", updated: 300)
+    let newer = shelved("newer", updated: 400)
+    let gate = AsyncStream<Void>.makeStream()
+    let requests = LockIsolated(0)
+    let store = TestStore(initialState: state(archived: [alpha])) { HomeFeature() } withDependencies: {
+      $0.openCodeClient.archivedSessionPage = { _, _, _ in
+        requests.withValue { $0 += 1 }
+        for await _ in gate.stream { break }
+        return OpenCodeSessionPage(sessions: [newer, alpha], next: nil)
+      }
+    }
+    await store.send(.inboxSidebar(.archived(.pageShown(true)))) {
+      $0.inboxSidebarStatus.archived.isShown = true
+      $0.inboxSidebarStatus.archived.page.isLoading = true
+    }
+    // Existing rows stay visible during reload.
+    #expect(store.state.inboxSidebarArchivedRows().map(\.id) == ["alpha"])
+    // In-flight load isn't duplicated by listRequested.
+    await store.send(.inboxSidebar(.archived(.listRequested)))
+    gate.continuation.yield()
+    await store.receive(\.inboxSidebar.archived.listLoaded) {
+      $0.inboxSidebarStatus.archived.page.isLoading = false
+      $0.inboxSidebarStatus.archived.sessions = [newer, alpha]
+    }
+    #expect(requests.value == 1)
+    #expect(store.state.inboxSidebarArchivedRows().map(\.id) == ["newer", "alpha"])
+  }
+
   @Test func theOpenPageKeepsItsListAndReadsOlderPagesUntilTheEnd() async {
     let alpha = shelved("alpha", updated: 300)
     let beta = shelved("beta", updated: 200)
@@ -143,11 +172,17 @@ struct InboxSidebarArchivedTests {
           : OpenCodeSessionPage(sessions: [gamma], next: nil)
       }
     }
-    // Opening keeps what the row read; the drawer showing again doesn't reread under it.
+    // Opening keeps what was read on screen while refreshing page 1; a failure leaves existing rows intact.
     await store.send(.inboxSidebar(.archived(.pageShown(true)))) {
       $0.inboxSidebarStatus.archived.isShown = true
+      $0.inboxSidebarStatus.archived.page.isLoading = true
     }
+    await store.receive(\.inboxSidebar.archived.listLoaded) {
+      $0.inboxSidebarStatus.archived.page.isLoading = false
+    }
+    // The drawer showing again doesn't reread under the open page.
     await store.send(.inboxSidebar(.archived(.listRequested)))
+    #expect(store.state.inboxSidebarArchivedRows().map(\.id) == ["alpha"])
     #expect(store.state.inboxSidebarArchivedFooter == .loading)
 
     await store.send(.inboxSidebar(.archived(.loadMoreRequested))) {
@@ -179,7 +214,7 @@ struct InboxSidebarArchivedTests {
     #expect(store.state.inboxSidebarArchivedFooter == nil)
     #expect(store.state.inboxSidebarArchivedCount == "3")
     await store.send(.inboxSidebar(.archived(.loadMoreRequested)))
-    #expect(requests.value == [.after(cursor: "c1"), .after(cursor: "c1"), .after(cursor: "c2")])
+    #expect(requests.value == [.search(""), .after(cursor: "c1"), .after(cursor: "c1"), .after(cursor: "c2")])
 
     // Back to the inbox: the next visit reads the first page again.
     await store.send(.inboxSidebar(.archived(.pageShown(false)))) {

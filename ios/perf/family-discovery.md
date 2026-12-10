@@ -22,6 +22,8 @@ not production-wide or rendering-performance claims.
 
 ## Fixture and HTTP checks
 
+> Note: `scripts/family-fixture.py` and `scripts/test_family_fixture.py` were pruned after the Sept 2026 benchmark; restore them from git history if re-running.
+
 Run on the same machine as the iOS Simulator (loopback stays on that machine):
 
 Use a normal macOS Unix user for interactive Simulator and UI-test work, not
@@ -137,42 +139,8 @@ can serve larger configurations for separate cap investigations. There is **no
 latency pass/fail threshold**, no excluded warmup trial, and no performance claim
 until native runs are measured. Concurrency regression/red tests remain separate.
 
-## Historical native before/after recording
+## Current native navigation
 
-This recipe targets the earlier UI used for the September 5 measurements. The
-current app has no **Session family** toolbar button; child sessions open from
-expanded subagent task cards. Use `session/subagent` in the native lab for current
-navigation evidence. The HTTP benchmark above remains the family-discovery test.
-
-1. Use the same iPhone 17 Pro Max Simulator and fixture for both builds. Connect
-   the app manually to `http://127.0.0.1:4165` with no password.
-2. Wait for the home list and initial SSE connection/home refresh to settle.
-   Return to home before each trial. Reset fixture metrics; a 409 means wait for
-   current requests to complete, not force a reset.
-3. Start the native screen recording, tap **Family loading benchmark**, and
-   record through the first appearance of the **Session family** toolbar button
-   (`person.2`). That button is genuinely absent until the full traversal returns
-   and the app learns it has multiple family members. The transcript itself may
-   appear much earlier; do not confuse the two endpoints.
-4. Open **Session family**, inspect workers, scroll to **Worker 30**, and open a
-   worker to verify its real HTTP-backed transcript. Save the metrics after the
-   traversal and separately note any later navigation requests.
-5. Measure tap-to-button using recording frame timestamps, not repeated slow
-   accessibility snapshots. Share the native recordings and measured client
-   trials together, clearly labeled **synthetic 200 ms/request latency**.
-
-For a single isolated 30-child family call, expect 31 parent queries plus one
-active-status call: **32 HTTP requests in either build**. Idealized math only:
-
-- Serial: `32 × 0.2 s = 6.4 s`.
-- Six-way child batches, active status overlapping:
-  `0.2 s + ceil(30 / 6) × 0.2 s = 1.2 s`.
-
-This is an expected floor excluding scheduling, transfer, decode, and UI costs,
-not measured improvement. Fixed batches also wait for their slowest member;
-deep single-child chains do not receive the same benefit. Near the cap, the
-concurrent implementation can start up to five speculative child queries.
-
-The error regressions check the propagated error type and message rather than
-whole-value equality, so additional diagnostic metadata does not change the
-contract being tested.
+The app has no **Session family** toolbar button; child sessions open from expanded
+subagent task cards. Use `session/subagent` in the native lab for current navigation
+evidence. The HTTP benchmark above remains the family-discovery test.

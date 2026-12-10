@@ -24,7 +24,7 @@ final class ShareComposerUITests: SessionLabUITestCase {
   /// Opens the lab's session (so the app publishes it to the share sheet),
   /// leaves the app, and shares the lab's article from Safari to OpenCode.
   private func shareArticleToOpenCode() async throws {
-    try await start(mode: "browser", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "browser")
     try await Task.sleep(for: .seconds(2))
     // Both recordings line up on a touch the app sees: a tap on the transcript.
     try await markSyncPoint()

@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import Foundation
 import Observation
@@ -182,10 +183,8 @@ final class PlaygroundSessionHost {
     values.sessionLiveActivity = .testValue
     values.voiceCallLog = .testValue
     values.shareInbox = .testValue
-#if !APP_STORE
     values.traceUploader = .testValue
     values.problemReportCapture = .testValue
-#endif
     values.liveSocketWarmer = .testValue
     values.raiseToEar = .testValue
     values.realtimePreflight = RealtimePreflightClient(verify: { _, _ in })
@@ -272,3 +271,4 @@ final class PlaygroundSessionHost {
     }
   }
 }
+#endif

@@ -111,6 +111,10 @@ nonisolated struct InlineLinkText: Equatable, Sendable {
 
   /// Where a character offset in the original text lands in `text`.
   func offset(_ original: Int) -> Int {
+    Self.offset(original, edits: edits)
+  }
+
+  static func offset(_ original: Int, edits: [Edit]) -> Int {
     var delta = 0
     for edit in edits {
       if original >= edit.start + edit.removed {
@@ -315,6 +319,21 @@ enum InlineLinkIconImages {
 
 /// A Markdown block's link text, decorated for the row's link style, with
 /// its renderer and what the reveal needs mapped onto it.
+extension InlineLinkText {
+  static func arrivals(_ arrivals: [TranscriptTextReveal.Arrival], edits: [Edit]) -> [TranscriptTextReveal.Arrival] {
+    guard !edits.isEmpty else { return arrivals }
+    return arrivals.map { arrival in
+      var mapped = arrival
+      mapped.offset = offset(arrival.offset, edits: edits)
+      return mapped
+    }
+  }
+
+  static func knownLength(_ length: Int?, edits: [Edit]) -> Int? {
+    edits.isEmpty ? length : nil
+  }
+}
+
 struct InlineLinkPresentation {
   let decorated: InlineLinkText
   let renderer: InlineLinkIconRenderer
@@ -322,17 +341,12 @@ struct InlineLinkPresentation {
   var text: AttributedString { decorated.text }
 
   func arrivals(_ arrivals: [TranscriptTextReveal.Arrival]) -> [TranscriptTextReveal.Arrival] {
-    guard !decorated.edits.isEmpty else { return arrivals }
-    return arrivals.map { arrival in
-      var mapped = arrival
-      mapped.offset = decorated.offset(arrival.offset)
-      return mapped
-    }
+    InlineLinkText.arrivals(arrivals, edits: decorated.edits)
   }
 
   /// The reveal's measured length holds only while no characters changed.
   func knownLength(_ length: Int?) -> Int? {
-    decorated.edits.isEmpty ? length : nil
+    InlineLinkText.knownLength(length, edits: decorated.edits)
   }
 
   var hint: String? {

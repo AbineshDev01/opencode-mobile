@@ -86,6 +86,27 @@ nonisolated struct TranscriptUserMessage: Equatable, Sendable {
   /// (`AgentMessageReveal`); what's typed or dictated here never does.
   var isFromAgent: Bool { voiceDelegation != nil || source != nil }
 
+  /// Equivalent to `TranscriptUserMessage(entry: entry)?.isFromAgent == false`
+  /// without copying attachment arrays or parsing `SharedLocation`.
+  static func isEditableUserEntry(_ entry: TranscriptEntry) -> Bool {
+    guard case let .userGroup(_, items, _) = entry, let id = entry.userMessageID else { return false }
+    var text = ""
+    var source: OpenCodePromptSource?
+    for item in items {
+      guard TranscriptEntry.promptID(for: item) == id else { return false }
+      switch item {
+      case let .userText(_, value, origin):
+        text = value
+        source = origin
+      case .userImages, .userFiles:
+        break
+      default:
+        return false
+      }
+    }
+    return source == nil && VoiceHandoff.parse(text) == nil
+  }
+
   /// Whether every attachment on this message can be restored to the composer
   /// without losing inline binary files whose bytes aren't retained.
   var canRestoreToComposer: Bool {
@@ -680,8 +701,6 @@ enum UserBubbleFold {
   /// Heights at the body font's size, for this Dynamic Type size.
   struct Metrics: Equatable {
     var lineHeight: CGFloat
-
-    init(lineHeight: CGFloat) { self.lineHeight = lineHeight }
 
     init(dynamicTypeSize: DynamicTypeSize) {
       let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))

@@ -36,6 +36,9 @@ extension SessionFeature {
       reconcile(requests.permissions, into: &state.permissionRequests)
       reconcile(requests.forms, into: &state.formRequests)
       state.requestLoadError = nil
+      for id in state.requestErrors.keys where state.requestErrors[id] == OpenCodeClientError.rejectedCredentialsMessage {
+        state.requestErrors[id] = OpenCodeClientError.refusedReplyMessage
+      }
       restorePersistedAnswers(&state)
       for form in state.formRequests where state.formAnswers[form.id] == nil {
         state.formAnswers[form.id] = form.defaultAnswers
@@ -177,7 +180,9 @@ extension SessionFeature {
       else { return .none }
       if error == nil { haptics.play(.success) } else { haptics.play(.error) }
       if let error {
-        state.requestErrors[id] = error.message
+        state.requestErrors[id] = error.statusCode == 401 && state.streamIsHealthy
+          ? OpenCodeClientError.refusedReplyMessage
+          : error.message
         state.requestDock.requestFailures[id] = switch (error.requestSettled, dismissal) {
         case (true, true): .settledDismissal
         case (true, false): .settled
@@ -211,6 +216,12 @@ extension SessionFeature {
     guard let request = state.permissionRequests.first(where: { $0.id == id }),
           canRespond(to: id, in: state),
           reply != .always || request.save?.isEmpty == false else { return .none }
+    if state.requestDock.requestFailures[id]?.isSettled == true {
+      guard reply == .reject else { return .none }
+      state.completedRequestIDs.insert(id)
+      state.pruneRequests(removing: { $0.id == id }, keepingSelection: state.respondingRequestIDs)
+      return .none
+    }
     // Only a denial carries a reason.
     let reason = reply == .reject ? message?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty : nil
     return respond(to: id, sessionID: request.sessionID, in: &state) { server throws(OpenCodeClientError) in
@@ -231,7 +242,7 @@ extension SessionFeature {
       haptics.play(.error)
       return .none
     case let .success(answer):
-      let directory = state.effectiveDirectory
+      let directory = form.locationDirectory ?? state.effectiveDirectory
       return respond(to: id, sessionID: form.sessionID, in: &state) { server throws(OpenCodeClientError) in
         try await openCodeClient.replyForm(server, form.sessionID, id, answer, directory: directory)
       }
@@ -248,7 +259,7 @@ extension SessionFeature {
       return .none
     }
     let reason = message?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
-    let directory = state.effectiveDirectory
+    let directory = form.locationDirectory ?? state.effectiveDirectory
     return respond(to: id, sessionID: form.sessionID, dismissal: true, in: &state) { server throws(OpenCodeClientError) in
       try await openCodeClient.cancelForm(server, form.sessionID, id, reason, directory: directory)
     }

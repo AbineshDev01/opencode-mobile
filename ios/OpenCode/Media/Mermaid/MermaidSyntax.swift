@@ -28,6 +28,7 @@ nonisolated struct MermaidCacheKey: Hashable, Sendable {
   }
 
   var string: String { "\(sourceHash)|\(theme.rawValue)|\(width)" }
+  var mediaID: String { "mermaid|\(string)" }
 }
 
 nonisolated enum MermaidSyntax {
@@ -56,20 +57,30 @@ nonisolated enum MermaidSyntax {
   /// SHA-256s worked out, for tests.
   static var hashCount: Int { hashRuns.load(ordering: .relaxed) }
 
+  private static let diagramTypes = Mutex<[String: String?]>([:])
+
   /// The diagram's kind from its first statement, for VoiceOver: “Flowchart”,
   /// “Sequence diagram”. Nil when the source doesn't name a known kind.
   static func diagramType(_ source: String) -> String? {
-    var inFrontMatter = false
-    for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-      let trimmed = line.trimmingCharacters(in: .whitespaces)
-      if trimmed == "---" {
-        if index == 0 || inFrontMatter { inFrontMatter.toggle(); continue }
-      }
-      if inFrontMatter || trimmed.isEmpty || trimmed.hasPrefix("%%") { continue }
-      let keyword = trimmed.prefix { !$0.isWhitespace && $0 != ";" && $0 != ":" && $0 != "{" }
-      return names[keyword.lowercased()]
+    if let cached = diagramTypes.withLock({ $0[source] }) { return cached }
+    let resolved = resolveDiagramType(source)
+    diagramTypes.withLock { types in
+      if types.count >= 128 { types.removeAll(keepingCapacity: true) }
+      types.updateValue(resolved, forKey: source)
     }
-    return nil
+    return resolved
+  }
+
+  private static func resolveDiagramType(_ source: String) -> String? {
+    if let (keyword, _) = MermaidRepair.firstDiagramKeyword(in: source.split(separator: "\n", omittingEmptySubsequences: false)),
+       let known = names[keyword] {
+      return known
+    }
+    let unwrapped = MermaidRepair.unwrapEnvelope(source)
+    guard unwrapped != source,
+          let (keyword, _) = MermaidRepair.firstDiagramKeyword(in: unwrapped.split(separator: "\n", omittingEmptySubsequences: false))
+    else { return nil }
+    return names[keyword]
   }
 
   private static let names: [String: String] = [

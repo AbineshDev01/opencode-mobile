@@ -15,6 +15,11 @@
 final class MadeOnce<Value> {
   private var value: Value?
 
+  // Explicit and nonisolated: avoids `swift_task_deinitOnExecutor` crash on iOS 26.0–26.2
+  // when SwiftUI releases a throwaway `@State` default inside a task-local scope
+  // (swiftlang/swift#88036; see `ConnectionMonitor`).
+  nonisolated deinit {}
+
   func make(_ build: () -> Value) -> Value {
     if let value { return value }
     let made = build()

@@ -186,14 +186,14 @@ nonisolated enum MathSyntax {
   }
 
   /// The first unescaped occurrence of `pattern`.
-  private static func find(_ pattern: [Character], in characters: [Character], from start: Int) -> Int? {
+  static func find(_ pattern: [Character], in characters: [Character], from start: Int) -> Int? {
     var index = start
     while index + pattern.count <= characters.count {
-      if characters[index] == "\\", pattern.first != "\\" {
+      if characters[index..<index + pattern.count].elementsEqual(pattern) { return index }
+      if characters[index] == "\\" {
         index += 2
         continue
       }
-      if Array(characters[index..<index + pattern.count]) == pattern { return index }
       index += 1
     }
     return nil
@@ -202,7 +202,7 @@ nonisolated enum MathSyntax {
   /// The `$` closing one opened just before `start`, by the currency rules.
   /// Only the next unescaped `$` can close it, and inline `$` math stays on
   /// one line.
-  private static func closingDollar(in characters: [Character], from start: Int) -> Int? {
+  static func closingDollar(in characters: [Character], from start: Int) -> Int? {
     guard start < characters.count, !characters[start].isWhitespace, characters[start] != "$" else { return nil }
     var index = start
     while index < characters.count {
@@ -222,7 +222,7 @@ nonisolated enum MathSyntax {
     return nil
   }
 
-  private static func isSource(_ characters: ArraySlice<Character>) -> Bool {
+  static func isSource(_ characters: ArraySlice<Character>) -> Bool {
     characters.contains { !$0.isWhitespace }
   }
 }

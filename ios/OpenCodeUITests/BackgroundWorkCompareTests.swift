@@ -4,7 +4,7 @@ final class BackgroundWorkCompareTests: SessionLabUITestCase {
   /// Hold the one-subagent capsule to expose its interactive glass outline,
   /// then let the same glass open into its panel and close again.
   func testBackgroundWorkPanel() async throws {
-    try await start(mode: "background-work", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "background-work")
     let capsule = app.buttons["background-activity"]
     XCTAssertTrue(capsule.waitForExistence(timeout: 8))
     _ = try await fixture(path: "/lab/background-work", body: ["counts": [1, 0]])

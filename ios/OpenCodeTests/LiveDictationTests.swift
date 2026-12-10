@@ -36,6 +36,12 @@ struct LiveDictationTests {
     let granted = LockIsolated(false)
     let loadsStarted = LockIsolated(0)
     let captures = LockIsolated(0)
+    let micsStarted = LockIsolated(0)
+    let captureReconfigured = LockIsolated<[Bool]>([])
+    /// Queued errors thrown by successive `startCapture` calls (`nil` succeeds).
+    let captureErrors = LockIsolated<[(any Error)?]>([])
+    /// Count of `micsStopped` observed right as each `startCapture` begins.
+    let stoppedBeforeCapture = LockIsolated<[Int]>([])
     let micsStopped = LockIsolated(0)
     let permissionsAsked = LockIsolated(0)
     let started = LockIsolated<[Int]>([])
@@ -66,8 +72,15 @@ struct LiveDictationTests {
           return self.owner.withValue { $0 += 1; return $0 }
         },
         sessionOwner: { self.owner.value },
-        startCapture: { _, onEvent in
+        startCapture: { _, reconfiguring, onEvent in
           self.captures.withValue { $0 += 1 }
+          self.captureReconfigured.withValue { $0.append(reconfiguring) }
+          self.stoppedBeforeCapture.withValue { $0.append(self.micsStopped.value) }
+          let failure: (any Error)? = self.captureErrors.withValue { queue in
+            queue.isEmpty ? nil : queue.removeFirst()
+          }
+          if let failure { throw failure }
+          self.micsStarted.withValue { $0 += 1 }
           self.events.withValue { $0.append(onEvent) }
           return DictationCapture(format: AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)!) {
             self.micsStopped.withValue { $0 += 1 }
@@ -109,7 +122,7 @@ struct LiveDictationTests {
     }
 
     /// Mic on and not yet stopped.
-    var micIsOn: Bool { captures.value > micsStopped.value }
+    var micIsOn: Bool { micsStarted.value > micsStopped.value }
   }
 
   private func until(_ condition: () -> Bool) async {
@@ -425,5 +438,101 @@ struct LiveDictationTests {
     _ = await adopting.result
     await settle()
     #expect(!fake.micIsOn, "the mic outlived its cancelled press")
+  }
+
+  /// Transient `com.apple.coreaudio.avfaudio` error `1852797029` (`'nope'`) on
+  /// the first attempt settles briefly and recovers on one forced-reconfigure
+  /// retry without surfacing an error.
+  @Test func transientAVFAudioNopeErrorRecoversOnSingleReconfiguringRetry() async throws {
+    let nope = NSError(domain: DictationError.avfAudioErrorDomain, code: 1_852_797_029)
+    let fake = Fake()
+    fake.captureErrors.setValue([nope])
+    let sleeps = LockIsolated<[Duration]>([])
+    let dictation = LiveDictation(engine: fake.engine) { delay in
+      sleeps.withValue { $0.append(delay) }
+    }
+    let (press, stream) = try await press(dictation)
+    #expect(fake.captures.value == 2)
+    #expect(fake.captureReconfigured.value == [false, true])
+    #expect(sleeps.value == [LiveDictation.captureRetryDelay])
+    await until { fake.started.value.count == 1 }
+    fake.say("recovered", model: 1)
+    var iterator = stream.makeAsyncIterator()
+    #expect(try await iterator.next() == "recovered")
+    await dictation.cancel(press)
+  }
+
+  /// Persistent transient error stops after one retry instead of looping.
+  @Test func persistentAVFAudioNopeErrorStopsAfterOneRetry() async throws {
+    let nope = NSError(domain: DictationError.avfAudioErrorDomain, code: 1_852_797_029)
+    let fake = Fake()
+    fake.captureErrors.setValue([nope, nope, nil])
+    let dictation = LiveDictation(engine: fake.engine) { _ in }
+    let press = dictation.begin()
+    do {
+      _ = try await dictation.start(press)
+      Issue.record("Expected persistent 1852797029 to throw after one retry")
+    } catch {
+      let nsError = error as NSError
+      #expect(nsError.domain == DictationError.avfAudioErrorDomain)
+      #expect(nsError.code == 1_852_797_029)
+    }
+    #expect(fake.captures.value == 2)
+    #expect(fake.captureReconfigured.value == [false, true])
+  }
+
+  /// Non-retryable capture errors (Siri recording, another app holding priority)
+  /// fail immediately without waiting or retrying.
+  @Test func nonRetryableCaptureErrorDoesNotRetry() async throws {
+    let siri = NSError(
+      domain: NSOSStatusErrorDomain,
+      code: AVAudioSession.ErrorCode.siriIsRecording.rawValue
+    )
+    let fake = Fake()
+    fake.captureErrors.setValue([siri])
+    let slept = LockIsolated(false)
+    let dictation = LiveDictation(engine: fake.engine) { _ in slept.setValue(true) }
+    let press = dictation.begin()
+    do {
+      _ = try await dictation.start(press)
+      Issue.record("Expected Siri error to throw")
+    } catch {
+      #expect((error as NSError).code == AVAudioSession.ErrorCode.siriIsRecording.rawValue)
+    }
+    #expect(fake.captures.value == 1)
+    #expect(!slept.value)
+  }
+
+  /// Cancelling the press or losing the session to a voice call during the
+  /// retry settle ends quietly with `CancellationError` and skips attempt 2.
+  @Test func callClaimingSessionDuringRetrySettleAbortsQuietly() async throws {
+    let nope = NSError(domain: DictationError.avfAudioErrorDomain, code: 1_852_797_029)
+    let fake = Fake()
+    fake.captureErrors.setValue([nope])
+    let sleepEntered = Gate()
+    let sleepRelease = Gate()
+    let dictation = LiveDictation(engine: fake.engine) { _ in
+      await sleepEntered.open()
+      await sleepRelease.wait()
+    }
+    let press = dictation.begin()
+    let adopting = Task { try await dictation.start(press) }
+    await sleepEntered.wait()
+    fake.owner.withValue { $0 += 1 }
+    await sleepRelease.open()
+    await #expect(throws: CancellationError.self) { _ = try await adopting.value }
+    #expect(fake.captures.value == 1)
+  }
+
+  /// Starting a second press while the first still holds the microphone stops
+  /// the first engine synchronously before `startCapture` runs for the second.
+  @Test func backToBackPressStopsPreviousCaptureBeforeStartingNext() async throws {
+    let fake = Fake()
+    let dictation = LiveDictation(engine: fake.engine)
+    let (_, firstStream) = try await press(dictation)
+    _ = watch(firstStream)
+    let (second, _) = try await press(dictation)
+    #expect(fake.stoppedBeforeCapture.value == [0, 1])
+    await dictation.cancel(second)
   }
 }

@@ -23,10 +23,7 @@ class TouchTargetUITestCase: SessionLabUITestCase {
   }
 
   func open(_ checkpoint: String, arguments: [String], environment: [String: String]? = nil) async throws {
-    try await start(
-      mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: arguments, environment: environment
-    )
+    try await start(mode: checkpoint, launchArguments: arguments, environment: environment)
     _ = answerField(named: "Message").waitForExistence(timeout: 10)
   }
 
@@ -367,30 +364,29 @@ final class TranscriptTouchTargetTests: TouchTargetUITestCase {
   /// Accessibility XXXL (`ax5`) layout and audit pass across Onboarding,
   /// Manual Server Entry, Session Header/Transcript, Drawer, and Settings.
   func testAccessibilityPassScreensAndAuditsAtAx5() async throws {
-    // 1. Onboarding & Manual Server Entry at ax5 (dark)
+    // 1. The first run's onboarding and its Add Server sheet at ax5 (dark)
     app.terminate()
     launch(arguments: Config.all[3].arguments, environment: ["OPENCODE_PASSWORD": "", "OPENCODE_LAB_FRESH_INSTALL": "1"])
-    let heading = app.staticTexts["Keep your coding sessions moving from your phone."]
+    let heading = app.staticTexts["Pair with your computer"]
     XCTAssertTrue(heading.waitForExistence(timeout: 10))
     try await Task.sleep(for: .milliseconds(600))
     saveScreenshot("after-onboarding-ax5-dark")
-
-    let scroll = app.scrollViews.firstMatch
-    XCTAssertTrue(scroll.exists)
-    XCTAssertGreaterThan(scroll.frame.height, app.frame.height * 0.85, "Onboarding scroll view fills the screen at ax5 instead of losing 45% to a sticky footer")
     try runAccessibilityAudit()
 
-    let manualButton = app.buttons["Enter a Server Manually"]
-    for _ in 0..<4 where !manualButton.isHittable {
-      scroll.swipeUp()
-    }
+    // The steps scroll above the actions; both actions stay in reach.
+    let scanButton = app.buttons["Scan Code"]
+    XCTAssertTrue(scanButton.isHittable)
+    _ = assertTarget(scanButton, "Scan Code")
+    let manualButton = app.buttons["Add Server Manually"]
     XCTAssertTrue(manualButton.waitForExistence(timeout: 5))
-    XCTAssertGreaterThanOrEqual(manualButton.frame.height, 52)
+    XCTAssertTrue(manualButton.isHittable)
+    _ = assertTarget(manualButton, "Add Server Manually")
+    XCTAssertFalse(app.staticTexts["1, Run in your terminal"].exists, "The CLI steps stay hidden from VoiceOver while Desktop shows")
     saveScreenshot("after-onboarding-bottom-ax5-dark")
     tap(manualButton)
-    let showPassword = app.buttons["Show Password"]
-    XCTAssertTrue(showPassword.waitForExistence(timeout: 5))
-    _ = assertTarget(showPassword, "Show Password")
+    let paste = app.buttons["Paste"]
+    XCTAssertTrue(paste.waitForExistence(timeout: 5))
+    _ = assertTarget(paste, "Paste")
     saveScreenshot("after-manual-server-ax5-dark")
     try runAccessibilityAudit()
 

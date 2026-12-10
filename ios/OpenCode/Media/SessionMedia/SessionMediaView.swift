@@ -512,7 +512,9 @@ private struct SessionMediaThumbnail: View {
     .accessibilityHidden(true)
     .task(id: attachment.mediaHash ?? attachment.id) {
       guard loaded == nil, MediaReferenceResolver.thumbnail(for: attachment) == nil, !attachment.isUnavailable else { return }
-      switch await MediaReferenceResolver.loadImage(server: server, attachment: attachment) {
+      let result = await MediaReferenceResolver.loadImage(server: server, attachment: attachment)
+      guard !Task.isCancelled else { return }
+      switch result {
       case let .success(image): loaded = image
       case .failure: failed = true
       }

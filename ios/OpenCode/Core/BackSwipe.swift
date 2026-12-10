@@ -189,7 +189,15 @@ final class BackPanGestureRecognizer: UIPanGestureRecognizer, UIGestureRecognize
   }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-    guard isActive(), let touch = touches.first, let view else {
+    guard isActive() else {
+      state = .failed
+      return
+    }
+    if state == .began || state == .changed {
+      super.touchesBegan(touches, with: event)
+      return
+    }
+    guard let touch = touches.first, let view else {
       state = .failed
       return
     }

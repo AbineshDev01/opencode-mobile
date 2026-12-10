@@ -10,22 +10,22 @@ extension TranscriptListViewController: AgentImageViewport {
   /// Nothing while a session opens: what previews read and redraw would
   /// change cells while the list lands. Then between the header and the composer.
   var imageViewportVisibleRect: CGRect {
-    guard imagesMayShow || !imageViewportIsSettling else { return .zero }
-    imagesMayShow = true
+    guard visit.imagesMayShow || !imageViewportIsSettling else { return .zero }
+    visit.imagesMayShow = true
     AgentImagePreviews.shared.holdEntrances(self, false)
     let insets = collectionView.adjustedContentInset
     return collectionView.bounds.inset(by: UIEdgeInsets(top: insets.top, left: 0, bottom: insets.bottom, right: 0))
   }
 
   var imageViewportIsSettling: Bool {
-    !imagesMayShow && (!hasLaidOutContent || CACurrentMediaTime() < arrivalsGlideAfter)
+    !visit.imagesMayShow && (!hasLaidOutContent || CACurrentMediaTime() < visit.arrivalsGlideAfter)
   }
 
   func imageContentRevised(in view: UIView) {
     guard let cell = sequence(first: view, next: \.superview).first(where: { $0 is UICollectionViewCell }) as? UICollectionViewCell,
           let indexPath = collectionView.indexPath(for: cell),
           let item = dataSource.itemIdentifier(for: indexPath) else { return }
-    revisedRows[item] = CACurrentMediaTime()
+    visit.revisedRows[item] = CACurrentMediaTime()
     // Its new height is measured, even mid-growth (`reusesMeasurement`).
     (cell as? TranscriptHostingCell)?.invalidateMeasurement()
   }
@@ -35,28 +35,28 @@ extension TranscriptListViewController: AgentImageViewport {
     AgentImagePreviews.shared.holdEntrances(self, false)
     imageRowGrowth.values.forEach { $0.settle() }
     imageRowGrowth = [:]
-    revisedRows = [:]
-    pendingLinkPreviewRepaints = []
-    aboveScreenResize = 0
-    aboveScreenResizeBase = nil
+    visit.revisedRows = [:]
+    visit.pendingLinkPreviewRepaints = []
+    visit.aboveScreenResize = 0
+    visit.aboveScreenResizeBase = nil
   }
 
   /// After the list's layout pass: rows above the screen that changed height
   /// move the offset by as much, so what's on screen stays put.
   func takeAboveScreenResize() {
-    let delta = aboveScreenResize
-    guard abs(delta) > 0.5, let base = aboveScreenResizeBase,
+    let delta = visit.aboveScreenResize
+    guard abs(delta) > 0.5, let base = visit.aboveScreenResizeBase,
           abs(collectionView.contentSize.height - base) > 0.5 else { return }
-    aboveScreenResize = 0
-    aboveScreenResizeBase = nil
+    visit.aboveScreenResize = 0
+    visit.aboveScreenResizeBase = nil
     scrollTrace?.expectOffsetChange("above-screen-resize")
     handleBehavior(.viewportRode(by: delta))
     moveOffset(to: collectionView.contentOffset.y + delta)
   }
 
   func noteAboveScreenResize(_ delta: CGFloat) {
-    if aboveScreenResizeBase == nil { aboveScreenResizeBase = collectionView.contentSize.height }
-    aboveScreenResize += delta
+    if visit.aboveScreenResizeBase == nil { visit.aboveScreenResizeBase = collectionView.contentSize.height }
+    visit.aboveScreenResize += delta
   }
 
   func imageGrowth(for stableID: String) -> AgentImageRowGrowth {
@@ -71,11 +71,11 @@ extension TranscriptListViewController: AgentImageViewport {
   func syncImageGrowth() {
     guard !imageRowGrowth.isEmpty else { return }
     // Rows that left the transcript keep nothing.
-    if imageRowGrowth.count > messageRowsByStableID.count {
-      imageRowGrowth = imageRowGrowth.filter { messageRowsByStableID[$0.key] != nil }
+    if imageRowGrowth.count > visit.messageRowsByStableID.count {
+      imageRowGrowth = imageRowGrowth.filter { visit.messageRowsByStableID[$0.key] != nil }
     }
     for (stableID, rowGrowth) in imageRowGrowth {
-      guard let growth = growths[.message(stableID)] else { continue }
+      guard let growth = visit.growths[.message(stableID)] else { continue }
       rowGrowth.update(remaining: growth.target - growth.height)
     }
   }

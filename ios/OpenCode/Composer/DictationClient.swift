@@ -1,3 +1,4 @@
+import AudioToolbox
 import AVFoundation
 import ComposableArchitecture
 import os
@@ -160,31 +161,6 @@ nonisolated extension DependencyValues {
   }
 }
 
-/// The microphone's live level while dictating, for the recording button's
-/// halo. Kept outside TCA, like `VoiceAudioLevels`, so per-buffer updates
-/// never become store actions.
-nonisolated final class DictationLevels: Sendable {
-  static let shared = DictationLevels()
-  private let value = Mutex<Float>(0)
-
-  /// 0 (silence) to 1 (loud speech).
-  var level: Float { value.withLock { $0 } }
-
-  func update(_ buffer: AVAudioPCMBuffer) {
-    guard let channel = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-    let frames = Int(buffer.frameLength)
-    var sumSquares: Float = 0
-    for index in 0..<frames { sumSquares += channel[index] * channel[index] }
-    // The same −48…−12 dB speech window as the voice call's meter.
-    let db = 20 * log10(sqrt(sumSquares / Float(frames)) + 1e-6)
-    set((db + 48) / 36)
-  }
-
-  func set(_ level: Float) {
-    value.withLock { $0 = max(0, min(1, level)) }
-  }
-}
-
 /// How long a press takes to become a hot mic and then words: milliseconds
 /// from the touch landing on the mic to each step, recorded once per press
 /// in the diagnostics timeline (Developer Mode traces, lab marks) as
@@ -237,17 +213,105 @@ nonisolated enum DictationLatency {
   static var marks: [String: Int] { press.withLock { $0?.marks ?? [:] } }
 }
 
-nonisolated enum DictationError: Error, LocalizedError {
+nonisolated enum DictationError: Error, LocalizedError, Equatable {
   case microphoneDenied
   case localeUnsupported
   case audioFormatUnavailable
+
+  static let avfAudioErrorDomain = "com.apple.coreaudio.avfaudio"
+  private static let audioErrorDomains: Set<String> = [
+    avfAudioErrorDomain,
+    NSOSStatusErrorDomain,
+    AVFoundationErrorDomain,
+  ]
+  /// CoreAudio hardware FourCCs (`CoreAudio/AudioHardwareBase.h`) that
+  /// `AVAudioEngine.start()` wraps under `com.apple.coreaudio.avfaudio`.
+  private static let hardwareIllegalOperation = 1_852_797_029 // 'nope'
+  private static let hardwareNotRunning = 1_937_010_544       // 'stop'
+  private static let hardwareBadDevice = 560_227_702          // '!dev'
 
   var errorDescription: String? {
     switch self {
     case .microphoneDenied: "Microphone access is off for OpenCode. Enable it in Settings."
     case .localeUnsupported: "Dictation isn’t available for your language yet."
-    case .audioFormatUnavailable: "Dictation couldn’t start an audio session."
+    case .audioFormatUnavailable: "Couldn’t start dictation right now"
     }
+  }
+
+  /// Transient audio-session or CoreAudio startup failures worth one clean
+  /// reconfigure-and-retry after a short settle (for example `'nope'`
+  /// `1852797029` mid-route change or after a stale held session).
+  static func isRetryableCaptureError(_ error: any Error) -> Bool {
+    if error is CancellationError { return false }
+    if let known = error as? DictationError { return known == .audioFormatUnavailable }
+    let nsError = error as NSError
+    guard audioErrorDomains.contains(nsError.domain) else { return false }
+    switch nsError.code {
+    case hardwareIllegalOperation,
+         hardwareNotRunning,
+         hardwareBadDevice,
+         Int(kAudioUnitErr_MultipleVoiceProcessors),
+         AVAudioSession.ErrorCode.isBusy.rawValue,
+         AVAudioSession.ErrorCode.cannotStartRecording.rawValue,
+         AVAudioSession.ErrorCode.incompatibleCategory.rawValue,
+         AVAudioSession.ErrorCode.mediaServicesFailed.rawValue,
+         AVAudioSession.ErrorCode.expiredSession.rawValue,
+         AVAudioSession.ErrorCode.unspecified.rawValue,
+         AVAudioSession.ErrorCode.badParam.rawValue,
+         Int(kAudioUnitErr_InvalidPropertyValue),
+         Int(kAudioUnitErr_CannotDoInCurrentContext),
+         Int(kAudioUnitErr_Uninitialized),
+         Int(kAudioUnitErr_FormatNotSupported),
+         Int(kAudioUnitErr_FailedInitialization):
+      return true
+    default:
+      return false
+    }
+  }
+
+  /// Plain-English copy for the composer: never leaks raw `NSError` / OSStatus strings.
+  static func userMessage(for error: any Error, didStart: Bool = false) -> String {
+    if let known = error as? DictationError, let description = known.errorDescription {
+      return description
+    }
+    if error is URLError {
+      return "Couldn’t download the dictation model"
+    }
+    let nsError = error as NSError
+    if audioErrorDomains.contains(nsError.domain) {
+      switch nsError.code {
+      case AVAudioSession.ErrorCode.siriIsRecording.rawValue:
+        return "Couldn’t start dictation while Siri is listening"
+      case AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue,
+           AVAudioSession.ErrorCode.insufficientPriority.rawValue,
+           AVAudioSession.ErrorCode.isBusy.rawValue:
+        return "Couldn’t start dictation while another app is using the mic"
+      default:
+        break
+      }
+    }
+    return didStart ? "Couldn’t finish dictation" : "Couldn’t start dictation right now"
+  }
+
+  /// Content-free identifier for logs (`domain/code`, plus printable FourCC when present).
+  static func diagnosticSummary(for error: any Error) -> String {
+    let nsError = error as NSError
+    if let code = fourCC(for: nsError.code) {
+      return "\(nsError.domain)/\(nsError.code) (\(code))"
+    }
+    return "\(nsError.domain)/\(nsError.code)"
+  }
+
+  private static func fourCC(for code: Int) -> String? {
+    guard let value = Int32(exactly: code), value > 0 else { return nil }
+    let bytes: [UInt8] = [
+      UInt8((value >> 24) & 0xFF),
+      UInt8((value >> 16) & 0xFF),
+      UInt8((value >> 8) & 0xFF),
+      UInt8(value & 0xFF),
+    ]
+    guard bytes.allSatisfy({ (0x20...0x7E).contains($0) }) else { return nil }
+    return String(bytes: bytes, encoding: .ascii)
   }
 }
 
@@ -263,9 +327,11 @@ nonisolated struct DictationEngine: Sendable {
   var claimSession: @Sendable () -> Int
   /// Who owns the session now.
   var sessionOwner: @Sendable () -> Int
-  /// Activates the session and starts the mic, feeding `input`. `onEvent`
-  /// hears what ends a recording from outside.
-  var startCapture: @Sendable (_ input: DictationInput, _ onEvent: @escaping @Sendable (DictationCaptureEvent) -> Void) throws -> DictationCapture
+  /// Activates the session and starts the mic, feeding `input`. When
+  /// `reconfiguring` is true (a retry after a transient failure), forces a
+  /// fresh category configuration and clears any pinned media sample rate.
+  /// `onEvent` hears what ends a recording from outside.
+  var startCapture: @Sendable (_ input: DictationInput, _ reconfiguring: Bool, _ onEvent: @escaping @Sendable (DictationCaptureEvent) -> Void) throws -> DictationCapture
   /// Lets go of the session after a recording that ended as `end`, given
   /// the owner token its press claimed: once a call or a newer press has
   /// claimed the session since, only dictation's own preferences go.
@@ -315,7 +381,9 @@ nonisolated extension DictationEngine {
         return AudioSessionGeneration.value
       },
       sessionOwner: { AudioSessionGeneration.value },
-      startCapture: { input, onEvent in try LiveCapture.start(audio: audio, input: input, onEvent: onEvent) },
+      startCapture: { input, reconfiguring, onEvent in
+        try LiveCapture.start(audio: audio, input: input, reconfiguring: reconfiguring, onEvent: onEvent)
+      },
       releaseSession: { audio.release($0, owner: $1) },
       loadModel: {
         let loaded = try await speech.loadedModel()
@@ -460,141 +528,43 @@ private actor SpeechSetup {
 /// `connect`; from then on each is converted and handed straight on. Used
 /// from the audio render thread and the dictation actor.
 nonisolated final class DictationInput: Sendable {
-  private struct State: @unchecked Sendable {
-    var pending: [AVAudioPCMBuffer] = []
-    var pendingFrames: AVAudioFramePosition = 0
-    var converter: BufferConverter?
-    var builder: AsyncStream<AnalyzerInput>.Continuation?
-    var ended = false
-    var discarded = false
-  }
-
-  /// About two minutes at 48 kHz bounds what waits for a model that never loads.
-  private static let maxPendingFrames: AVAudioFramePosition = 48_000 * 120
-  private let state = Mutex(State())
+  /// About two minutes of 48 kHz mono Float32 bounds what waits for a model that never loads.
+  private static let maxPendingBytes = 48_000 * 120 * MemoryLayout<Float>.size
+  private let stream = ShareAudioStreamBuffer(capacity: maxPendingBytes)
 
   func append(_ buffer: AVAudioPCMBuffer) {
-    state.withLock { state in
-      guard !state.ended else { return }
-      if let converter = state.converter, let builder = state.builder {
-        if let converted = converter.convert(buffer) { builder.yield(AnalyzerInput(buffer: converted)) }
-      } else if state.pendingFrames < Self.maxPendingFrames, let copy = buffer.copied() {
-        state.pending.append(copy)
-        state.pendingFrames += AVAudioFramePosition(buffer.frameLength)
-      }
-    }
+    stream.append(buffer, ownsMemory: false)
   }
 
   /// Hands over the audio heard so far, then everything that follows.
   func connect(converter: BufferConverter, builder: AsyncStream<AnalyzerInput>.Continuation) {
-    state.withLock { state in
-      guard !state.discarded else { return builder.finish() }
-      for buffer in state.pending {
-        if let converted = converter.convert(buffer) { builder.yield(AnalyzerInput(buffer: converted)) }
-      }
-      state.pending = []
-      state.pendingFrames = 0
-      state.converter = converter
-      state.builder = builder
-      if state.ended { builder.finish() }
-    }
+    stream.connect(
+      converter: converter.base,
+      deliver: { builder.yield(AnalyzerInput(buffer: $0)) },
+      finish: { builder.finish() }
+    )
   }
 
   /// The mic stopped: once connected, the analyzer's input ends.
-  func end() {
-    state.withLock { state in
-      state.ended = true
-      state.builder?.finish()
-    }
-  }
+  func end() { stream.end() }
 
   /// Cancelled: nothing heard so far, or from now on, reaches the analyzer.
-  func discard() {
-    state.withLock { state in
-      state.pending = []
-      state.pendingFrames = 0
-      state.discarded = true
-      state.ended = true
-      state.builder?.finish()
-    }
-  }
+  func discard() { stream.discard() }
 
-  var isDiscarded: Bool { state.withLock { $0.discarded } }
-}
-
-nonisolated private extension AVAudioPCMBuffer {
-  /// The tap's buffers are only valid during the callback; keep a copy.
-  func copied() -> AVAudioPCMBuffer? {
-    guard let copy = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameLength) else { return nil }
-    copy.frameLength = frameLength
-    let source = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: audioBufferList))
-    let destination = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
-    for (from, to) in zip(source, destination) {
-      guard let fromData = from.mData, let toData = to.mData else { return nil }
-      memcpy(toData, fromData, Int(min(from.mDataByteSize, to.mDataByteSize)))
-    }
-    return copy
-  }
+  var isDiscarded: Bool { stream.isDiscarded }
 }
 
 /// Converts microphone buffers to the dictation analyzer's format on the
-/// audio render thread. `@unchecked Sendable`:
-/// only the tap ever touches it.
+/// audio render thread. `@unchecked Sendable`: only the tap ever touches it.
 nonisolated final class BufferConverter: @unchecked Sendable {
-  private let converter: AVAudioConverter?
-  private let source: AVAudioFormat
-  private let target: AVAudioFormat
-  private let hasValidFormats: Bool
+  fileprivate let base: ShareAudioBufferConverter?
 
   init(from source: AVAudioFormat, to target: AVAudioFormat) {
-    // iOS 27's AnalyzerInput(buffer:) preconditions mono 16-bit signed integer
-    // PCM; SpeechAnalyzer.bestAvailableAudioFormat already returns that, and
-    // normalizing here keeps any non-Int16 or multi-channel target from trapping.
-    let validTargetRate = target.sampleRate > 0 && target.sampleRate.isFinite
-    let target = target.commonFormat == .pcmFormatInt16 && target.channelCount == 1 && validTargetRate
-      ? target
-      : AVAudioFormat(
-          commonFormat: .pcmFormatInt16,
-          sampleRate: validTargetRate ? target.sampleRate : 16_000,
-          channels: 1,
-          interleaved: true
-        ) ?? target
-    self.source = source
-    self.target = target
-    hasValidFormats = source.channelCount > 0
-      && source.sampleRate > 0
-      && source.sampleRate.isFinite
-      && target.commonFormat == .pcmFormatInt16
-      && target.channelCount == 1
-      && target.sampleRate > 0
-      && target.sampleRate.isFinite
-    converter = hasValidFormats && source != target ? AVAudioConverter(from: source, to: target) : nil
-    converter?.primeMethod = .none
+    base = ShareAudioBufferConverter(from: source, targetFormat: target)
   }
 
   func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-    // A route change can swap the hardware format under an installed tap;
-    // feeding a mismatched buffer to AVAudioConverter raises an exception.
-    // Never fall back to an unconverted buffer when AVAudioConverter is nil.
-    guard hasValidFormats, buffer.format == source, buffer.frameLength > 0 else { return nil }
-    if source == target { return buffer }
-    guard let converter else { return nil }
-    let ratio = target.sampleRate / buffer.format.sampleRate
-    let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 16
-    guard let converted = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return nil }
-    var supplied = false
-    var error: NSError?
-    converter.convert(to: converted, error: &error) { _, status in
-      if supplied {
-        status.pointee = .noDataNow
-        return nil
-      }
-      supplied = true
-      status.pointee = .haveData
-      return buffer
-    }
-    guard error == nil, converted.frameLength > 0 else { return nil }
-    return converted
+    base?.convert(buffer, ownsMemory: true)
   }
 }
 
@@ -635,7 +605,7 @@ struct DictationFeature {
       /// still down: sliding only arms; releasing commits. A recording locked
       /// by sliding keeps `.lock`; a tap leaves it nil.
       var armed: Arm?
-      enum Arm: Equatable { case lock, cancel }
+      typealias Arm = DictationArm
 
       /// What the screen draws of a hold: everything but its words.
       struct Pose: Equatable {
@@ -894,22 +864,25 @@ struct DictationFeature {
     state.press = press
     return .run { send in
       DictationLatency.mark("effect_start")
-      let transcripts: AsyncThrowingStream<String, Error>
+      var didStart = false
       do {
-        transcripts = try await dictation.start(press)
-      } catch is CancellationError where !Task.isCancelled {
-        // Stopped before it reached the mic, or it yielded the session to a
-        // call: over, with no words. (A cancelled effect sends nothing.)
+        let transcripts = try await dictation.start(press)
+        await send(.ready)
+        didStart = true
+        for try await transcript in transcripts {
+          await send(.updated(transcript, recording: recording))
+        }
         await send(.stopped(errorMessage: nil, recording: recording))
-        return
+      } catch is CancellationError {
+        // Stopped before it reached the mic, or yielded the session to a call:
+        // over, with no words. (A cancelled effect sends nothing.)
+        guard !Task.isCancelled else { return }
+        await send(.stopped(errorMessage: nil, recording: recording))
+      } catch {
+        guard !Task.isCancelled else { return }
+        AppLog.voice.error("Dictation failed (started=\(didStart ? 1 : 0)): \(DictationError.diagnosticSummary(for: error))")
+        await send(.stopped(errorMessage: DictationError.userMessage(for: error, didStart: didStart), recording: recording))
       }
-      await send(.ready)
-      for try await transcript in transcripts {
-        await send(.updated(transcript, recording: recording))
-      }
-      await send(.stopped(errorMessage: nil, recording: recording))
-    } catch: { error, send in
-      await send(.stopped(errorMessage: error is CancellationError ? nil : error.localizedDescription, recording: recording))
     }
     .cancellable(id: CancelID.recording(recording), cancelInFlight: true)
   }

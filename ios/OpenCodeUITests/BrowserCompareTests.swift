@@ -22,7 +22,7 @@ final class BrowserCompareTests: SessionLabUITestCase {
   }
 
   func testPushIn() async throws {
-    try await start(mode: "browser", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "browser")
     let link = app.links["Links that keep the conversation open"]
     XCTAssertTrue(link.waitForExistence(timeout: 10))
     let page = app.webViews.firstMatch

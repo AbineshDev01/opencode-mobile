@@ -1,34 +1,74 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// Every image a tool read, whole and in order, so it can be read without
-/// opening it: justified rows (`JustifiedImageRows`) where each row's images
-/// share a height and together fill the width, nothing cropped or hidden.
-/// Tapping one opens them all in the native gallery.
+/// Images a tool read, whole and in order, so they can be read without
+/// opening them: justified rows (`JustifiedImageRows`) where each row's images
+/// share a height and together fill the width, up to `maxVisibleTiles` inline
+/// (larger sets show a `+N` badge on the final visible tile). Never decodes
+/// images synchronously in `body`; tapping any tile opens every image in the
+/// native gallery.
 struct ToolImageMosaic: View {
+  /// Maximum number of tiles rendered inline in one mosaic cell.
+  nonisolated static let maxVisibleTiles = 12
+
   let images: [OpenCodeImageAttachment]
   let onPreview: (String) -> Void
-  /// Shapes of `media:` tiles, as they loaded or were first shown. The server
-  /// sends no dimensions for tool images, so without these they'd be square
+  /// Shapes of tiles as they loaded or were first shown. The server sends no
+  /// dimensions for `media:` tool images, so without these they'd be square
   /// until loaded, and again after a memory warning empties the caches.
   @State private var loadedAspects: [String: CGFloat] = [:]
   /// The row's place in the transcript, to say its height is about to change.
   @State private var row = AgentImageRowAnchor()
 
   var body: some View {
-    let decoded = images.map { MediaReferenceResolver.thumbnail(for: $0) }
-    let aspects = Self.aspects(images, decoded: decoded.map { $0?.size }, loaded: loadedAspects)
+    let visibleCount = Self.visibleCount(for: images.count)
+    let overflowCount = Self.overflowCount(for: images.count)
+    let maxLongEdge = Self.thumbnailLongEdge(forImageCount: images.count)
+    let visibleImages = Array(images.prefix(visibleCount))
+    let cached = visibleImages.map { MediaReferenceResolver.cachedThumbnail(for: $0, maxLongEdge: maxLongEdge) }
+    let sizes: [CGSize?] = zip(visibleImages, cached).map { attachment, image in
+      MediaReferenceResolver.headerPixelSize(for: attachment) ?? image?.size
+    }
+    let aspects = Self.aspects(visibleImages, decoded: sizes, loaded: loadedAspects)
     JustifiedImagesLayout(aspects: aspects) {
-      ForEach(Array(images.enumerated()), id: \.element.id) { index, attachment in
+      ForEach(Array(visibleImages.enumerated()), id: \.element.id) { index, attachment in
+        let isOverflowTile = overflowCount > 0 && index == visibleCount - 1
         ToolImageMosaicTile(
-          attachment: attachment, initialImage: decoded[index], index: index, total: images.count, onPreview: onPreview,
+          attachment: attachment,
+          initialImage: cached[index],
+          index: index,
+          total: images.count,
+          maxLongEdge: maxLongEdge,
+          overflowCount: isOverflowTile ? overflowCount : 0,
+          mediaIDs: isOverflowTile ? images[index...].map(\.id) : [attachment.id],
+          onPreview: onPreview,
           onLoad: { size in loaded(size, for: attachment.id, laidOutAt: aspects[index]) }
         )
       }
     }
+    .clipped()
     .background { AgentImageRowAnchor.Placement(anchor: row) }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("tool-image-mosaic")
+  }
+
+  /// Thumbnail long-edge decode bound for a mosaic of `count` total images:
+  /// a lone image stays at `thumbnailLongEdge` (1,600 px) while multi-image
+  /// grids use `mosaicThumbnailLongEdge` (640 px).
+  nonisolated static func thumbnailLongEdge(forImageCount count: Int) -> Int {
+    count > 1 ? ImageDownsampling.mosaicThumbnailLongEdge : ImageDownsampling.thumbnailLongEdge
+  }
+
+  /// Number of tiles laid out inline for a mosaic containing `total` images.
+  nonisolated static func visibleCount(for total: Int, limit: Int = maxVisibleTiles) -> Int {
+    guard total > 0, limit > 0 else { return 0 }
+    return min(total, limit)
+  }
+
+  /// Number of images hidden behind the `+N` overlay on the final visible tile
+  /// (`0` when `total <= limit`).
+  nonisolated static func overflowCount(for total: Int, limit: Int = maxVisibleTiles) -> Int {
+    max(0, total - visibleCount(for: total, limit: limit))
   }
 
   /// Each tile's shape: its decoded image, else the size it loaded at, else
@@ -75,14 +115,18 @@ struct JustifiedImagesLayout: Layout {
   var loneMaxHeight = JustifiedImageRows.singleMaxHeight
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let width = proposal.width ?? 360
+    let width = max(0, proposal.width ?? 360)
     let rows = JustifiedImageRows(aspects: aspects, width: width, loneMaxHeight: loneMaxHeight)
     return CGSize(width: width, height: rows.height)
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let rows = JustifiedImageRows(aspects: aspects, width: bounds.width, loneMaxHeight: loneMaxHeight)
-    for (index, subview) in subviews.enumerated() where index < rows.frames.count {
+    for (index, subview) in subviews.enumerated() {
+      guard bounds.width > 0, index < rows.frames.count else {
+        subview.place(at: bounds.origin, proposal: .zero)
+        continue
+      }
       let frame = rows.frames[index]
       subview.place(
         at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
@@ -130,7 +174,7 @@ nonisolated struct JustifiedImageRows: Equatable {
     /// from the target, and a steep price for a row that can't fill.
     func rowHeight(_ range: Range<Int>) -> CGFloat {
       let gaps = spacing * CGFloat(range.count - 1)
-      return (width - gaps) / aspects[range].reduce(0, +)
+      return max(0, width - gaps) / aspects[range].reduce(0, +)
     }
     func cost(_ range: Range<Int>) -> CGFloat {
       let h = rowHeight(range)

@@ -29,8 +29,6 @@ struct RequestDockView: View {
   /// The permission whose full command or diff is shown (R-177: folded by
   /// default to a one- or two-line summary).
   @State private var expandedPermissionID: String?
-  /// The permission whose Always Allow scope is showing, to confirm.
-  @State private var scopeShownForID: String?
   /// VoiceOver lands on a request when it arrives.
   @AccessibilityFocusState private var arrivalFocused: Bool
   @Environment(\.accessibilityReduceMotion) private var reducedMotion
@@ -158,7 +156,6 @@ struct RequestDockView: View {
     .onChange(of: store.dockRequestID, initial: true) { _, id in
       sentAction = nil
       expandedPermissionID = nil
-      scopeShownForID = nil
       // Only the live screen, never an inert Catch Up preview.
       guard id != nil, store.isVisible, UIAccessibility.isVoiceOverRunning else { return }
       Task { @MainActor in
@@ -642,9 +639,10 @@ struct RequestDockView: View {
     let spoken = description.map { "\(owner), \($0)" } ?? owner
     let command = call?.input.object?["command"]?.string?.nonEmpty
     let expanded = expandedPermissionID == permission.id
+    let settled = store.requestDock.requestFailures[permission.id]?.isSettled == true
     return RequestPanelFallback {
       VStack(alignment: .leading, spacing: 0) {
-        header(caption, spoken: spoken, closes: false)
+        header(caption, spoken: spoken, closes: settled)
         summaryRow(permission, command: command, expanded: expanded)
         if expanded {
           FadingScroll(
@@ -670,7 +668,7 @@ struct RequestDockView: View {
       // the actions stop growing at the first accessibility size, as the
       // drawer's controls do, so both always fit on screen.
       .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-      .disabled(responding(permission.id))
+      .disabled(responding(permission.id) || settled)
     }
   }
 
@@ -724,9 +722,9 @@ struct RequestDockView: View {
     .accessibilityIdentifier("request-allow-once")
     if let save = permission.save, !save.isEmpty {
       let scope = save.joined(separator: ", ")
-      // A tap shows what it covers; the popover's Always Allow gives it.
       Button {
-        scopeShownForID = permission.id
+        sentAction = .always
+        store.send(.permissionReplyTapped(permission.id, .always), animation: motion)
       } label: {
         buttonLabel("Always Allow", sending: responding(permission.id) && sentAction == .always)
       }
@@ -735,18 +733,6 @@ struct RequestDockView: View {
       .accessibilityLabel("Always Allow")
       .accessibilityValue(scope)
       .accessibilityIdentifier("request-always")
-      .accessibilityHint("Shows what won’t ask again")
-      .popover(isPresented: Binding(
-        get: { scopeShownForID == permission.id },
-        set: { if !$0 { scopeShownForID = nil } }
-      )) {
-        PermissionScopeConfirm(save: save) {
-          scopeShownForID = nil
-          sentAction = .always
-          store.send(.permissionReplyTapped(permission.id, .always), animation: motion)
-        }
-        .presentationCompactAdaptation(.popover)
-      }
     }
   }
 

@@ -10,7 +10,7 @@
 #   scripts/perf-nightly.sh                  # main, --smooth, mini
 #   scripts/perf-nightly.sh --ref <sha>      # another commit
 #   scripts/perf-nightly.sh --no-smooth      # the load suites alone (about 27 min instead of 50)
-#   PERF_WORKER=ios-devbox scripts/perf-nightly.sh   # another worker (its own partition); never pro
+#   PERF_WORKER=mini scripts/perf-nightly.sh         # pinned worker (default mini); never pro
 set -uo pipefail
 self=${0:A}
 repo=${self:h:h}

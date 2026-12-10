@@ -97,6 +97,7 @@ nonisolated struct TuningContext: Hashable, Codable, Sendable {
 
   var displayTitle: String { label ?? TuningTitle.format(id) }
 
+#if !APP_STORE
   /// Its groups, then the global ones every screen lists
   /// (`TuningPanelGroups.globalGroups`).
   var panelGroups: [String] {
@@ -107,9 +108,9 @@ nonisolated struct TuningContext: Hashable, Codable, Sendable {
   var withGlobalGroups: TuningContext {
     TuningContext(id, label: label, groups: panelGroups)
   }
+#endif
 
   static let session = TuningContext("session", groups: ["session", "motion", "composer", "modelPicker", "projectPicker", "call", "transcript", "numbers", "launch", "mark"])
-  static let motion = TuningContext("motion")
   static let drawer = TuningContext("drawer")
   static let catchUp = TuningContext("catchUp")
   static let settings = TuningContext("settings")
@@ -126,6 +127,7 @@ extension EnvironmentValues {
   @Entry var isTuningPlayground = false
 }
 
+#if !APP_STORE
 private struct TuningContextModifier: ViewModifier {
   let context: TuningContext
   @Environment(\.isTuningPlayground) private var isTuningPlayground
@@ -137,12 +139,17 @@ private struct TuningContextModifier: ViewModifier {
     }
   }
 }
+#endif
 
 extension View {
   /// Names what's on screen for the tuning panel, which lists only this
   /// context's groups (unless All is on).
   func tuningContext(_ context: TuningContext) -> some View {
+#if !APP_STORE
     modifier(TuningContextModifier(context: context))
+#else
+    self
+#endif
   }
 }
 

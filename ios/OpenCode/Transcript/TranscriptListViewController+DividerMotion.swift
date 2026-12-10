@@ -69,17 +69,17 @@ extension TranscriptListViewController {
   /// Whether the reader has seen this mark's divider: it was on their screen
   /// before this turn of the run loop (not one that came in this update).
   func hasSeenDivider(_ generation: Int) -> Bool {
-    guard let sighting = dividerSighting, sighting.generation == generation else { return false }
+    guard let sighting = visit.dividerSighting, sighting.generation == generation else { return false }
     return CACurrentMediaTime() - sighting.at > 1.0 / 30.0
   }
 
   /// The first time a mark's divider is on the reader's screen it starts a
   /// little brighter and dims: once per mark, not on each layout or scroll back.
   func noteDividerSighting() {
-    guard let generation = configuration.newMessages?.generation, dividerSighting?.generation != generation,
+    guard let generation = configuration.newMessages?.generation, visit.dividerSighting?.generation != generation,
           dividerMotion?.direction != .leaving, dividerIsInView,
           let cell = visibleCell(for: .newDivider) else { return }
-    dividerSighting = (generation, CACurrentMediaTime(), reduceMotion ? nil : Date())
+    visit.dividerSighting = (generation, CACurrentMediaTime(), reduceMotion ? nil : Date())
 #if DEBUG
     TranscriptMotionTrace.shared.note("divider-seen", ["g": generation, "glow": reduceMotion ? 0 : 1])
 #endif
@@ -87,7 +87,7 @@ extension TranscriptListViewController {
   }
 
   func configureDivider(_ cell: UICollectionViewCell) {
-    let glowStart = dividerSighting?.glowStart
+    let glowStart = visit.dividerSighting?.glowStart
     cell.contentConfiguration = hosted(tuning: layoutTuning) { NewMessagesDivider(glowStart: glowStart) }
   }
 
@@ -109,8 +109,8 @@ extension TranscriptListViewController {
       }
       startDividerLeave()
     }
-    if dividerMotion == nil, !had, has, !reduceMotion, !decidesNewMessagesWhenShown,
-       let mark = configuration.newMessages, mark.generation == landedNewMessages,
+    if dividerMotion == nil, !had, has, !reduceMotion, !visit.decidesNewMessagesWhenShown,
+       let mark = configuration.newMessages, mark.generation == visit.landedNewMessages,
        let index = items.firstIndex(of: .newDivider), index + 1 < items.endIndex,
        let below = layoutFrame(for: items[index + 1]), isInView(below), isShowingToReader {
       dividerMotion = NewDividerMotion(.entering, height: 0, alpha: 0)
@@ -185,7 +185,7 @@ extension TranscriptListViewController {
     motion.reads = nil
     motion.turn(.entering)
     dividerMotion = motion
-    passedNewMessages = nil
+    visit.passedNewMessages = nil
     noteDividerMotion()
     startMotionLink()
   }
@@ -236,9 +236,9 @@ extension TranscriptListViewController {
     case .leaving:
       if let generation = motion.reads, configuration.newMessages?.generation == generation {
         // Its row is gone for this mark, as one that fit is.
-        fittingNewMessages = generation
+        visit.fittingNewMessages = generation
       }
-      pendingEntrances[.newDivider] = nil
+      visit.pendingEntrances[.newDivider] = nil
       var snapshot = dataSource.snapshot()
       if snapshot.indexOfItem(.newDivider) != nil {
         snapshot.deleteItems([.newDivider])
@@ -260,7 +260,7 @@ extension TranscriptListViewController {
   /// the rows below ride up.
   private func resizeDivider(_ change: () -> Void) {
     let offsetBefore = collectionView.contentOffset.y
-    let pinsEnd = behavior.mode == .following && !isUserScrolling && offsetBefore >= contentOffsetBounds.upperBound - 1
+    let pinsEnd = visit.behavior.mode == .following && !isUserScrolling && offsetBefore >= contentOffsetBounds.upperBound - 1
     let reading: (id: String, minY: CGFloat)? = pinsEnd ? nil : readingStableID().flatMap { id in
       layoutMinY(forStableID: id).map { (id, $0) }
     }
@@ -289,7 +289,7 @@ extension TranscriptListViewController {
       collectionView.layoutIfNeeded()
       CATransaction.commit()
     }
-    if behavior.mode == .browsing || isUserScrolling, prependLayoutAnchor != nil {
+    if visit.behavior.mode == .browsing || isUserScrolling, visit.prependLayoutAnchor != nil {
       captureBrowsingLayoutAnchor()
     }
   }

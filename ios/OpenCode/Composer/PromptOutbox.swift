@@ -15,9 +15,11 @@ import UIKit
 /// send itself, so it holds wherever the reader goes: a send still waiting
 /// changes before it's posted, and one already being posted changes on the
 /// server once it's admitted. A send that fails for good, or that Stop holds
-/// back, is held: sends behind a held one wait until it's retried (in its
-/// place) or deleted. Every send ends delivered or held as a failed send the
-/// screen shows with Retry and Delete; none is ever left without a way on.
+/// back, is held as a failed send (with Retry and Delete) without blocking
+/// later sends in the lane: waiting sends continue delivering in FIFO order,
+/// and retrying a held send re-enqueues it at the end of the lane under its
+/// original ID. Every send ends delivered or held as a failed send; none is
+/// ever left without a way on.
 nonisolated final class PromptOutbox: Sendable {
   enum Lane: Hashable, Sendable {
     case session(String)
@@ -294,8 +296,9 @@ nonisolated final class PromptOutbox: Sendable {
   }
 
   /// Adds a send to the end of its lane, or, for a held send being retried,
-  /// puts it back in its own place. Call it in the order the sends were
-  /// made. The stream reports the send until it settles.
+  /// moves it back to the end of the lane under its original ID and retry
+  /// correlation. Call it in the order the sends were made. The stream
+  /// reports the send until it settles.
   func enqueue(
     _ pending: SessionFeature.PendingPrompt,
     lane: Lane,
@@ -312,32 +315,42 @@ nonisolated final class PromptOutbox: Sendable {
       storage.generation += 1
       let explicitSessionID: String? = if case let .session(sessionID) = lane { sessionID } else { nil }
       let explicitDraftID: String? = if case let .draft(draftID) = lane { draftID } else { nil }
+      let resolvedKey = Self.resolve(lane, serverKey: serverKey, in: storage)
+      func ensureLane(_ laneKey: String, in storage: inout Storage) {
+        guard storage.lanes[laneKey] == nil else { return }
+        // A draft lane creates its session under this ID; one the share
+        // sheet may already have made (`newSessionID`) is found, not made twice.
+        var state = LaneState(
+          serverKey: serverKey,
+          draftID: explicitSessionID == nil ? explicitDraftID : nil,
+          directory: directory,
+          newSessionID: newSessionID ?? ServerID.newSessionID(at: now(), entropy: id),
+          createdSessionID: explicitSessionID
+        )
+        if case .draft = lane { state.isDraft = true }
+        storage.lanes[laneKey] = state
+      }
       let key: String
       if let (locatedKey, index) = Self.locate(id, in: storage) {
-        key = locatedKey
-        if storage.lanes[key]?.items[index].phase == .held {
-          let operation = storage.lanes[key]!.items[index].networkOperation
+        if storage.lanes[locatedKey]?.items[index].phase == .held {
+          let operation = storage.lanes[locatedKey]!.items[index].networkOperation
           operation.retried()
-          storage.lanes[key]?.items[index] = Item(
+          storage.lanes[locatedKey]?.items.remove(at: index)
+          if locatedKey != resolvedKey {
+            Self.prune(locatedKey, in: &storage)
+            ensureLane(resolvedKey, in: &storage)
+          }
+          key = resolvedKey
+          storage.lanes[key]?.items.append(Item(
             pending: pending, job: job, phase: .waiting,
             backgroundKey: backgroundKey, generation: storage.generation, networkOperation: operation
-          )
+          ))
+        } else {
+          key = locatedKey
         }
       } else {
-        key = Self.resolve(lane, serverKey: serverKey, in: storage)
-        if storage.lanes[key] == nil {
-          // A draft lane creates its session under this ID; one the share
-          // sheet may already have made (`newSessionID`) is found, not made twice.
-          var state = LaneState(
-            serverKey: serverKey,
-            draftID: explicitSessionID == nil ? explicitDraftID : nil,
-            directory: directory,
-            newSessionID: newSessionID ?? ServerID.newSessionID(at: now(), entropy: id),
-            createdSessionID: explicitSessionID
-          )
-          if case .draft = lane { state.isDraft = true }
-          storage.lanes[key] = state
-        }
+        key = resolvedKey
+        ensureLane(key, in: &storage)
         storage.lanes[key]?.items.append(Item(
           pending: pending, job: job, phase: .waiting,
           backgroundKey: backgroundKey, generation: storage.generation
@@ -392,16 +405,10 @@ nonisolated final class PromptOutbox: Sendable {
     }
   }
 
-  struct Entry: Equatable, Sendable {
-    var pending: SessionFeature.PendingPrompt
-    /// Waits behind a send that failed or was stopped.
-    var isBlocked: Bool
-  }
-
   struct Contents: Equatable, Sendable {
     /// Still on their way, in order, without any held (`UndeliveredPrompts`
     /// keeps those as failed sends) or deleted.
-    var unsent: [Entry] = []
+    var unsent: [SessionFeature.PendingPrompt] = []
     /// Admitted in the last couple of minutes, oldest first: a screen that
     /// opens before the transcript has them still shows them.
     var admitted: [SessionFeature.PendingPrompt] = []
@@ -417,11 +424,8 @@ nonisolated final class PromptOutbox: Sendable {
       let key = Self.resolve(lane, serverKey: serverKey, in: storage)
       guard let laneState = storage.lanes[key] else { return Contents() }
       var contents = Contents()
-      var blocked = false
-      for item in laneState.items {
-        if item.phase == .held { blocked = true; continue }
-        guard !item.cancelled else { continue }
-        contents.unsent.append(Entry(pending: item.pending, isBlocked: blocked))
+      for item in laneState.items where item.phase != .held && !item.cancelled {
+        contents.unsent.append(item.pending)
       }
       if case let .session(sessionID) = lane {
         contents.admitted = laneState.admitted.filter { $0.sessionID == sessionID }.map(\.pending)
@@ -470,14 +474,6 @@ nonisolated final class PromptOutbox: Sendable {
       for key in Array(storage.lanes.keys) {
         storage.lanes[key]?.admitted.removeAll { $0.pending.messageID == messageID }
       }
-    }
-  }
-
-  /// A send failed or was stopped in this lane, so later sends wait.
-  func isHeld(_ lane: Lane, serverKey: String) -> Bool {
-    storage.withLock { storage in
-      let key = Self.resolve(lane, serverKey: serverKey, in: storage)
-      return storage.lanes[key]?.items.contains { $0.phase == .held } == true
     }
   }
 
@@ -735,16 +731,17 @@ nonisolated final class PromptOutbox: Sendable {
     }
   }
 
-  /// The lane's first send, if it's waiting; otherwise the worker stops.
+  /// The lane's first waiting send (skipping held ones); otherwise the worker stops.
   private func next(in key: String) -> (Item, LaneState)? {
     storage.withLock { storage in
-      guard let lane = storage.lanes[key], let head = lane.items.first, head.phase == .waiting else {
+      guard let lane = storage.lanes[key],
+            let index = lane.items.firstIndex(where: { $0.phase == .waiting }) else {
         storage.lanes[key]?.isWorking = false
         Self.prune(key, in: &storage)
         return nil
       }
-      storage.lanes[key]?.items[0].phase = .posting
-      return (head, lane)
+      storage.lanes[key]?.items[index].phase = .posting
+      return (lane.items[index], lane)
     }
   }
 
@@ -832,10 +829,11 @@ nonisolated final class PromptOutbox: Sendable {
     }
   }
 
-  /// Marks the lane as worked on if its first send is ready and no worker
+  /// Marks the lane as worked on if any send is waiting and no worker
   /// runs; the caller then starts one.
   private static func claimWorker(_ key: String, in storage: inout Storage) -> String? {
-    guard let lane = storage.lanes[key], !lane.isWorking, lane.items.first?.phase == .waiting else { return nil }
+    guard let lane = storage.lanes[key], !lane.isWorking,
+          lane.items.contains(where: { $0.phase == .waiting }) else { return nil }
     storage.lanes[key]?.isWorking = true
     return key
   }
@@ -852,8 +850,8 @@ nonisolated final class PromptOutbox: Sendable {
   /// attachment bytes.
   private static func expireAdmitted(in storage: inout Storage, now: Date) {
     let cutoff = now.addingTimeInterval(-admittedMemory)
-    for (key, lane) in storage.lanes where lane.admitted.contains(where: { $0.at <= cutoff }) {
-      storage.lanes[key]?.admitted.removeAll { $0.at <= cutoff }
+    for (key, lane) in storage.lanes where lane.admitted.contains(where: { !(cutoff < $0.at) }) {
+      storage.lanes[key]?.admitted.removeAll { !(cutoff < $0.at) }
     }
   }
 

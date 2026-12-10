@@ -13,7 +13,7 @@ nonisolated struct ComposerPersistence: Sendable {
     _ project: OpenCodeProject?,
     _ draft: SessionFeature.State.DraftState
   ) -> Void
-  var clearDraft: @Sendable (_ serverID: String, _ sessionID: String?, _ discardFiles: Bool) -> Void
+  var clearDraft: @Sendable (_ serverID: String, _ sessionID: String?) -> Void
   var draftSessionIDs: @Sendable (_ serverID: String) -> [String] = { _ in [] }
   var sharedDrafts: @Sendable (_ serverID: String) -> [SharedDraftTarget: SharedComposerDraft] = { _ in [:] }
   var sharedDraft: @Sendable (_ serverID: String, _ sessionID: String?) -> SharedComposerDraft? = { _, _ in nil }
@@ -125,7 +125,7 @@ nonisolated extension ComposerPersistence: DependencyKey, TestDependencyKey {
       scheduleDraft: { serverID, sessionID, project, draft in
         writer.scheduleDraft(serverID: serverID, sessionID: sessionID, project: project, draft: draft)
       },
-      clearDraft: { serverID, sessionID, _ in
+      clearDraft: { serverID, sessionID in
         writer.clearDraft(serverID: serverID, sessionID: sessionID)
       },
       draftSessionIDs: { serverID in
@@ -470,8 +470,7 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
       backgroundKey: backgroundKey,
       updatedAt: timestamp
     )
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
+    mutateLoaded { state, current in
       cacheAttachments(pending.attachments, in: &state)
       if let index = current.outbox.firstIndex(where: { $0.pending.messageID == pending.messageID }) {
         var merged = outboxRecord
@@ -483,49 +482,36 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
         } else if merged.draftID == nil {
           merged.draftID = current.outbox[index].draftID
         }
-        if current.outbox[index] == merged { return nil }
-        current.outbox[index] = merged
+        if current.outbox[index] == merged { return false }
+        if current.outbox[index].isHeld, !merged.isHeld {
+          current.outbox.remove(at: index)
+          current.outbox.append(merged)
+        } else {
+          current.outbox[index] = merged
+        }
       } else {
         current.outbox.append(outboxRecord)
       }
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+      return true
     }
   }
 
   func updateOutboxDelivery(messageID: String, delivery: OpenCodeDelivery, backgroundKey: String?) {
     let timestamp = now()
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
-      guard let index = current.outbox.firstIndex(where: { $0.pending.messageID == messageID }) else {
-        return nil
-      }
-      guard current.outbox[index].pending.delivery != delivery
-        || current.outbox[index].backgroundKey != backgroundKey else {
-        return nil
-      }
+    mutateLoaded { _, current in
+      guard let index = current.outbox.firstIndex(where: { $0.pending.messageID == messageID }),
+            current.outbox[index].pending.delivery != delivery || current.outbox[index].backgroundKey != backgroundKey
+      else { return false }
       current.outbox[index].pending.delivery = delivery
       current.outbox[index].backgroundKey = backgroundKey
       current.outbox[index].updatedAt = timestamp
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+      return true
     }
   }
 
   func noteDraftSessionCreated(serverID: String, draftID: String?, session: OpenCodeSession) {
     let timestamp = now()
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
+    mutateLoaded { _, current in
       var changed = false
       for index in current.outbox.indices {
         guard current.outbox[index].serverID == serverID else { continue }
@@ -556,20 +542,12 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
         current.undelivered[index].updatedAt = timestamp
         changed = true
       }
-      guard changed else { return nil }
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+      return changed
     }
   }
 
   func promoteDraftOutboxToSession(serverID: String, draftID: String?, sessionID: String) {
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
+    mutateLoaded { _, current in
       var changed = false
       for index in current.outbox.indices {
         guard current.outbox[index].serverID == serverID,
@@ -585,14 +563,7 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
           changed = true
         }
       }
-      guard changed else { return nil }
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+      return changed
     }
   }
 
@@ -624,8 +595,7 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
       reason: reason,
       updatedAt: timestamp
     )
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
+    mutateLoaded { state, current in
       cacheAttachments(pending.attachments, in: &state)
       current.undelivered.removeAll { $0.pending.messageID == pending.messageID }
       current.undelivered.append(record)
@@ -634,34 +604,18 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
         if let sessionID { current.outbox[outboxIndex].sessionID = sessionID }
         current.outbox[outboxIndex].updatedAt = timestamp
       }
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+      return true
     }
   }
 
   func settlePrompts(messageIDs: Set<String>) {
     guard !messageIDs.isEmpty else { return }
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
+    mutateLoaded { _, current in
       let beforeOutbox = current.outbox.count
       let beforeUndelivered = current.undelivered.count
       current.outbox.removeAll { messageIDs.contains($0.pending.messageID) }
       current.undelivered.removeAll { messageIDs.contains($0.pending.messageID) }
-      guard current.outbox.count != beforeOutbox || current.undelivered.count != beforeUndelivered else {
-        return nil
-      }
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+      return current.outbox.count != beforeOutbox || current.undelivered.count != beforeUndelivered
     }
   }
 
@@ -673,22 +627,13 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
 
   func scheduleSessionState(serverID: String, sessionID: String, update: PersistedSessionState.Update) {
     let timestamp = now()
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
-      guard current.applySessionState(update, serverID: serverID, sessionID: sessionID, at: timestamp) else { return nil }
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+    mutateLoaded { _, current in
+      current.applySessionState(update, serverID: serverID, sessionID: sessionID, at: timestamp)
     }
   }
 
   func removeSession(serverID: String, sessionID: String?) {
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
+    mutateLoaded { state, current in
       let key = DraftKey(serverID: serverID, sessionID: sessionID)
       state.inMemoryFiles[key] = nil
       state.waitingShares[key] = nil
@@ -701,24 +646,14 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
       }
       current.undelivered.removeAll { $0.serverID == serverID && $0.sessionID == sessionID }
       let removedState = current.removeSessionStates { $0.serverID == serverID && $0.sessionID == sessionID }
-      guard current.drafts.count != beforeDrafts
+      return current.drafts.count != beforeDrafts
         || current.outbox.count != beforeOutbox
-        || current.undelivered.count != beforeUndelivered || removedState else {
-        return nil
-      }
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+        || current.undelivered.count != beforeUndelivered || removedState
     }
   }
 
   func removeServer(serverID: String) {
-    let generation = state.withLock { state -> Int? in
-      guard var current = ensureLoaded(&state) else { return nil }
+    mutateLoaded { state, current in
       state.inMemoryFiles = state.inMemoryFiles.filter { $0.key.serverID != serverID }
       state.waitingShares = state.waitingShares.filter { $0.key.serverID != serverID }
       let beforeDrafts = current.drafts.count
@@ -728,18 +663,9 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
       current.outbox.removeAll { $0.serverID == serverID }
       current.undelivered.removeAll { $0.serverID == serverID }
       let removedStates = current.removeSessionStates { $0.serverID == serverID }
-      guard current.drafts.count != beforeDrafts
+      return current.drafts.count != beforeDrafts
         || current.outbox.count != beforeOutbox
-        || current.undelivered.count != beforeUndelivered || removedStates else {
-        return nil
-      }
-      state.loaded = current
-      state.dirty = true
-      state.generation += 1
-      return state.generation
-    }
-    if let generation {
-      scheduleWrite(generation: generation)
+        || current.undelivered.count != beforeUndelivered || removedStates
     }
   }
 
@@ -830,6 +756,25 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
     )
   }
 
+  private func mutateLoaded(
+    _ body: (inout WriterState, inout PersistedComposerState) -> Bool
+  ) {
+    let generation = state.withLock { state -> Int? in
+      guard var current = ensureLoaded(&state), body(&state, &current) else { return nil }
+      return markDirty(current, in: &state)
+    }
+    if let generation {
+      scheduleWrite(generation: generation)
+    }
+  }
+
+  private func markDirty(_ current: PersistedComposerState, in state: inout WriterState) -> Int {
+    state.loaded = current
+    state.dirty = true
+    state.generation += 1
+    return state.generation
+  }
+
   private func upsertDraftLocked(
     _ state: inout WriterState,
     serverID: String,
@@ -841,45 +786,31 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
     let key = DraftKey(serverID: serverID, sessionID: sessionID)
     state.waitingShares[key] = nil
     state.inMemoryFiles[key] = draft.files.isEmpty ? nil : draft.files
-    let timestamp = now()
-    let attachmentRecords = draft.attachments.map(PersistedComposerState.AttachmentRecord.init)
-    let fileRecords = draft.files.compactMap(PersistedComposerState.UploadedFileRecord.init)
+    let index = current.drafts.firstIndex { $0.serverID == serverID && $0.sessionID == sessionID }
+    let existing = index.map { current.drafts[$0] }
     let record = PersistedComposerState.DraftRecord(
       serverID: serverID,
       sessionID: sessionID,
-      project: sessionID == nil ? project : nil,
+      project: sessionID == nil ? (project ?? existing?.project) : nil,
       text: draft.text,
-      attachments: attachmentRecords,
-      files: fileRecords,
+      attachments: draft.attachments.map(PersistedComposerState.AttachmentRecord.init),
+      files: draft.files.compactMap(PersistedComposerState.UploadedFileRecord.init),
       location: draft.location,
       chips: draft.chips,
       undoSnapshot: draft.undoSnapshot,
-      updatedAt: timestamp
+      updatedAt: now()
     )
-    if let index = current.drafts.firstIndex(where: { $0.serverID == serverID && $0.sessionID == sessionID }) {
-      let existing = current.drafts[index]
-      let effectiveRecord = PersistedComposerState.DraftRecord(
-        serverID: serverID,
-        sessionID: sessionID,
-        project: sessionID == nil ? (project ?? existing.project) : nil,
-        text: draft.text,
-        attachments: attachmentRecords,
-        files: fileRecords,
-        location: draft.location,
-        chips: draft.chips,
-        undoSnapshot: draft.undoSnapshot,
-        updatedAt: timestamp
-      )
-      if existing.project == effectiveRecord.project,
-         existing.text == effectiveRecord.text,
-         existing.attachments == effectiveRecord.attachments,
-         existing.files == effectiveRecord.files,
-         existing.location == effectiveRecord.location,
-         existing.chips == effectiveRecord.chips,
-         existing.undoSnapshot == effectiveRecord.undoSnapshot {
+    if let index, let existing {
+      if existing.project == record.project,
+         existing.text == record.text,
+         existing.attachments == record.attachments,
+         existing.files == record.files,
+         existing.location == record.location,
+         existing.chips == record.chips,
+         existing.undoSnapshot == record.undoSnapshot {
         return nil
       }
-      current.drafts[index] = effectiveRecord
+      current.drafts[index] = record
     } else {
       guard record.hasPersistedContent else {
         state.loaded = current
@@ -888,10 +819,7 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
       current.drafts.append(record)
     }
     cacheAttachments(draft.attachments, in: &state)
-    state.loaded = current
-    state.dirty = true
-    state.generation += 1
-    return state.generation
+    return markDirty(current, in: &state)
   }
 
   private func clearDraftLocked(_ state: inout WriterState, serverID: String, sessionID: String?) -> Int? {
@@ -903,11 +831,11 @@ private nonisolated final class ComposerPersistenceWriter: Sendable {
       return nil
     }
     let removed = current.drafts.remove(at: index)
-    state.loaded = current
-    guard removed.hasPersistedContent else { return nil }
-    state.dirty = true
-    state.generation += 1
-    return state.generation
+    guard removed.hasPersistedContent else {
+      state.loaded = current
+      return nil
+    }
+    return markDirty(current, in: &state)
   }
 
   private func cacheAttachments(_ attachments: [OpenCodeOutgoingAttachment], in state: inout WriterState) {

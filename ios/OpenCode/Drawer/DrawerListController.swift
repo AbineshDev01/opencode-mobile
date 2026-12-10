@@ -68,6 +68,8 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
   /// `DrawerListInputs.catchUpFocusRequests` already answered.
   private var answeredFocusRequests: Int
   private var focusPending = false
+  private var needsDeferredReconfigure = false
+  var isUpdatingFocus: Bool { (collectionView as? DrawerListCollectionView)?.isUpdatingFocus == true }
 
   private var revealOffset: CGFloat = 0
   private var revealProgress: CGFloat = 0
@@ -118,6 +120,7 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
     }
     let collectionView = DrawerListCollectionView(frame: view.bounds, collectionViewLayout: layout)
     collectionView.suppressesFooterHits = { [weak self] in self?.search?.isFocused != true }
+    collectionView.onFocusUpdateSettled = { [weak self] in self?.flushAfterFocusUpdate() }
     collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     collectionView.backgroundColor = .clear
     collectionView.showsVerticalScrollIndicator = false
@@ -157,19 +160,51 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
       controller.reconfigureAll()
     }
     NotificationCenter.default.addObserver(self, selector: #selector(drawerDidUnhide(_:)), name: Self.drawerWillShow, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(drawerWillHide(_:)), name: Self.drawerWillHide, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(sceneWillDeactivate(_:)), name: UIScene.willDeactivateNotification, object: nil)
   }
 
   /// Posted with the drawer's view as it stops being hidden
   /// (`SessionDrawerViewController.setDrawerAvailable`).
   static let drawerWillShow = Notification.Name("DrawerListController.drawerWillShow")
+  /// Posted with the drawer's view as it starts closing, hides, or is covered (#326).
+  static let drawerWillHide = Notification.Name("DrawerListController.drawerWillHide")
 
   @objc private func drawerDidUnhide(_ notification: Notification) {
-    guard isViewLoaded, !dirty.isEmpty, let shown = notification.object as? UIView, view.isDescendant(of: shown) else { return }
+    guard isViewLoaded, let shown = notification.object as? UIView, view.isDescendant(of: shown) else { return }
+    guard !dirty.isEmpty else {
+      // A hidden prewarm applied its first snapshot while `isHidden` was true,
+      // which can leave UIKit's initial `needsReload` pending until layout.
+      // Settle layout before `UIFocusSystem` runs its appearance pass.
+      if hasApplied, view.window != nil, !isUpdatingFocus {
+        collectionView.layoutIfNeeded()
+      }
+      return
+    }
     // Laid out with this frame, together with the inputs the drawer's
     // SwiftUI update brings: one build. The shortcuts are read again too.
     isRevealing = true
     dirty.insert(.shortcuts)
     view.setNeedsLayout()
+  }
+
+  @objc private func drawerWillHide(_ notification: Notification) {
+    guard isViewLoaded, let hiding = notification.object as? UIView, view.isDescendant(of: hiding) else { return }
+    pinDrag.cancelDrag(near: collectionView, immediate: true)
+  }
+
+  @objc private func sceneWillDeactivate(_ notification: Notification) {
+    guard isViewLoaded, notification.object as? UIScene === view.window?.windowScene else { return }
+    pinDrag.cancelDrag(near: collectionView, immediate: true)
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    pinDrag.cancelDrag(near: collectionView, immediate: true)
+  }
+
+  func cancelInteractionsOnDismantle() {
+    pinDrag.cancelDrag(near: isViewLoaded ? collectionView : nil, immediate: true)
   }
 
   /// The list or a view holding it is hidden: nothing on screen to update.
@@ -243,10 +278,30 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
     }
   }
 
+  override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
+    (collectionView as? DrawerListCollectionView)?.enterFocusUpdate()
+    return super.shouldUpdateFocus(in: context)
+  }
+
+  override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+    (collectionView as? DrawerListCollectionView)?.enterFocusUpdate()
+    super.didUpdateFocus(in: context, with: coordinator)
+  }
+
+  private func flushAfterFocusUpdate() {
+    if needsDeferredReconfigure {
+      needsDeferredReconfigure = false
+      reconfigureAll()
+    }
+    if !dirty.isEmpty {
+      flush()
+    }
+  }
+
   /// Reads what changed and applies it, re-arming observation on what it read.
   func flush() {
-    // A row's menu is open: what changed waits for it to fold away.
-    guard isViewLoaded, !dirty.isEmpty, !isFlushing, !pinDrag.holdsList else { return }
+    // A row's menu is open or UIFocusSystem is mid-update: wait for it to finish.
+    guard isViewLoaded, !dirty.isEmpty, !isFlushing, !pinDrag.holdsList, !isUpdatingFocus else { return }
     if isHiddenInDrawer, hasApplied || !prewarm.allowed {
       if !hasApplied, !prewarm.scheduled {
         prewarm.scheduled = true
@@ -430,9 +485,9 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
       beginDrag: { [weak self] dragSession, source in self?.beginPinDrag(id, dragSession: dragSession, source: source) },
       lifted: { [weak self] in self?.setLifted($0) },
       togglePin: { store.send(.togglePin(id)) },
+      rename: { store.send(.renameSessionTapped(id)) },
       toggleRead: { store.send(unread ? .markRead(id) : .markUnread(id)) },
-      toggleMute: { store.send(.toggleMute(id)) },
-      toggleHidden: { store.send(.toggleHidden(id)) },
+      unhide: { store.send(.unhideSession(id)) },
       archive: { store.send(.inboxSidebar(.archiveTapped(sessionID: id, title: session.title))) },
       delete: { store.send(.deleteSessionTapped(id)) },
       movePinUp: { store.send(.movePinUp(id)) },
@@ -471,6 +526,7 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
       if styleChanged || previous.deletionError != next.deletionError { reconfigure.append(.deletionError) }
       if styleChanged || previous.search != next.search { reconfigure.append(.empty) }
       if styleChanged || previous.footer != next.footer { reconfigure.append(.footer) }
+      if styleChanged { reconfigure.append(.archived) }
       if styleChanged || previous.serverNote != next.serverNote { reconfigure.append(.serverNote) }
     }
     reconfigure = reconfigure.filter { present.contains($0) }
@@ -494,9 +550,11 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
     if switchedServer, inputs.serverSwap != nil, view.window != nil {
       swapRows(from: previous.serverID, snapshot)
     } else if switchedServer || (ghosted && inputs.serverSwap != nil), view.window != nil {
-      // Another server's Home arriving in place cross-fades the list.
+      // Another server's Home arriving in place cross-fades the list without
+      // `reloadData`, which tears down focused cells mid-focus-update on iPad.
       Motion.swap.crossDissolve(collectionView, reduceMotion: inputs.reducedMotion) {
-        self.dataSource.applySnapshotUsingReloadData(snapshot)
+        self.dataSource.apply(snapshot, animatingDifferences: false)
+        self.collectionView.layoutIfNeeded()
       }
     } else if movesPins, inputs.reducedMotion {
       Motion.reduced.crossDissolve(collectionView, reduceMotion: true) {
@@ -550,7 +608,7 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
       content.alpha = 1
     }
     leavingRows[server] = pictures
-    dataSource.applySnapshotUsingReloadData(snapshot)
+    dataSource.apply(snapshot, animatingDifferences: false)
     collectionView.layoutIfNeeded()
     placeSwapRows()
   }
@@ -593,6 +651,10 @@ final class DrawerListController: UIViewController, UICollectionViewDelegate {
 
   private func reconfigureAll() {
     guard hasApplied else { return }
+    if isUpdatingFocus {
+      needsDeferredReconfigure = true
+      return
+    }
     var snapshot = dataSource.snapshot()
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: false)
@@ -838,6 +900,50 @@ extension DrawerListController: UIGestureRecognizerDelegate {
 final class DrawerListCollectionView: UICollectionView {
   var footerBand: CGFloat = 0
   var suppressesFooterHits: () -> Bool = { true }
+  var onFocusUpdateSettled: (() -> Void)?
+  private(set) var isUpdatingFocus = false
+  private var deferredReloadNeeded = false
+
+  /// Marks the synchronous `UIFocusSystem.updateFocusIfNeeded()` pass in flight
+  /// until the next main-queue turn, so `reloadData` or snapshot application
+  /// never tears down a cell while `UIFocusSystem` is updating focus to it.
+  func enterFocusUpdate() {
+    guard !isUpdatingFocus else { return }
+    isUpdatingFocus = true
+    DispatchQueue.main.async { [weak self] in
+      self?.finishFocusUpdate()
+    }
+  }
+
+  private func finishFocusUpdate() {
+    isUpdatingFocus = false
+    if deferredReloadNeeded {
+      deferredReloadNeeded = false
+      super.reloadData()
+      if window != nil {
+        layoutIfNeeded()
+      }
+    }
+    onFocusUpdateSettled?()
+  }
+
+  override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
+    enterFocusUpdate()
+    return super.shouldUpdateFocus(in: context)
+  }
+
+  override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+    enterFocusUpdate()
+    super.didUpdateFocus(in: context, with: coordinator)
+  }
+
+  override func reloadData() {
+    if isUpdatingFocus {
+      deferredReloadNeeded = true
+      return
+    }
+    super.reloadData()
+  }
 
   override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
     if footerBand > 0, suppressesFooterHits(), point.y - bounds.minY >= bounds.height - footerBand {
@@ -882,6 +988,10 @@ struct DrawerListView: UIViewControllerRepresentable {
   func updateUIViewController(_ controller: DrawerListController, context: Context) {
     controller.actions = actions
     controller.update(inputs: inputs, safeArea: uiInsets)
+  }
+
+  static func dismantleUIViewController(_ uiViewController: DrawerListController, coordinator: ()) {
+    uiViewController.cancelInteractionsOnDismantle()
   }
 
   private var uiInsets: UIEdgeInsets {

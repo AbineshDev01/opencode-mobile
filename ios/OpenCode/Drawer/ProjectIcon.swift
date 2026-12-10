@@ -165,13 +165,16 @@ nonisolated enum ProjectMark {
   }
 
   /// Resolves a project's display name in priority order: explicit `name`,
-  /// git `repository` name, or the folder basename.
+  /// git `repository` name, `"Home"` for a user home folder, or the folder basename.
   static func displayName(name: String?, repository: String?, canonical: String) -> String {
     if let explicit = name?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
       return explicit
     }
     if let repo = repositorySlug(from: repository) {
       return repo
+    }
+    if OpenCodeProject.isUserHomeFolder(canonical) {
+      return "Home"
     }
     let folder = folderName(fromPath: canonical)
     return folder.isEmpty ? canonical : folder
@@ -272,7 +275,7 @@ nonisolated extension OpenCodeProject {
 
   /// A project for a session in no known project, from its folder.
   private static func unlisted(_ session: OpenCodeSession) -> OpenCodeProject {
-    let name = ProjectMark.folderName(fromPath: session.directory)
+    let name = ProjectMark.displayName(name: nil, repository: nil, canonical: session.directory)
     let id = session.projectID.isEmpty || session.projectID == "global"
       ? "folder:" + session.directory
       : session.projectID

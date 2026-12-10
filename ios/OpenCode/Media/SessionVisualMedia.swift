@@ -8,6 +8,8 @@ struct SessionVisualMedia {
   let items: [OpenCodeTranscriptItem]
   let server: OpenCodeServer
   let directory: String?
+  var serverHome: String? = nil
+  var fallbackPaths: [String] = []
 
   typealias Page = TranscriptImagePreview.Page
 
@@ -34,7 +36,7 @@ struct SessionVisualMedia {
       if let index = gallery.index(of: tapped) {
         return gallery.preview(id: gallery.pages[index].id, server: server, directory: directory)
       }
-      if let absolute = file.reference.target(in: file.directory)?.absolutePath {
+      if let absolute = file.target?.absolutePath {
         tapped = Page(file: file, id: "file:" + absolute)
       }
     }
@@ -75,8 +77,7 @@ struct SessionVisualMedia {
     }
 
     static func path(_ page: Page) -> String? {
-      guard let file = page.file else { return nil }
-      return file.reference.target(in: file.directory)?.absolutePath
+      page.file?.target?.absolutePath
     }
 
     mutating func add(_ page: Page, prefer: Bool = false) {
@@ -108,6 +109,8 @@ struct SessionVisualMedia {
   private func pages() -> [Page] {
     @Dependency(\.openCodeClient) var client
     @Dependency(\.imageLinkPreviewClient) var imageLinks
+    @Dependency(\.experimentalFeatures) var experimentalFeatures
+    let nativeMermaid = experimentalFeatures(.nativeMermaid)
     var pages: [Page] = []
     func attachments(_ images: [OpenCodeImageAttachment], label: String) {
       for (index, image) in images.enumerated() {
@@ -117,11 +120,22 @@ struct SessionVisualMedia {
                           original: image.data.isEmpty ? nil : image.data))
       }
     }
+    func appendDiagram(_ source: String) {
+      let window = MermaidRenderer.activeWindowScene.flatMap { scene in
+        scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first
+      }
+      let style = window?.traitCollection.userInterfaceStyle ?? UITraitCollection.current.userInterfaceStyle
+      let theme: MermaidTheme = style == .dark ? .dark : .light
+      let key = MermaidCacheKey(source: source, theme: theme)
+      var page = Page(id: key.mediaID, image: nil, label: "Diagram, \(MermaidSyntax.diagramType(source) ?? "Mermaid")")
+      page.imageSource = .diagram(source, theme)
+      pages.append(page)
+    }
     func appendFile(_ reference: AgentFileReference, occurrence: String? = nil) {
       guard isVisual(reference) else { return }
-      let destination = ViewerFile(reference: reference, directory: directory)
+      let destination = ViewerFile(reference: reference, directory: directory, serverHome: serverHome, fallbackPaths: fallbackPaths)
       var id = reference.zoomSourceID
-      if reference.kind == .image, let occurrence, let target = reference.target(in: directory) {
+      if reference.kind == .image, let occurrence, let target = destination.target {
         let key = AgentImagePreviews.Key(server: server.persistenceID, path: target.absolutePath)
         id = AgentImageSighting(key: key, occurrence: occurrence).mediaID
       }
@@ -154,7 +168,7 @@ struct SessionVisualMedia {
           case let .image(alt, source):
             let key = "\(server.persistenceID)|\(directory ?? "")|\(source)"
             let ref = AgentFileReference.fromLink(source)
-            let file = ref.map { ViewerFile(reference: $0, directory: directory) }
+            let file = ref.map { ViewerFile(reference: $0, directory: directory, serverHome: serverHome, fallbackPaths: fallbackPaths) }
             if let file, isVisual(file.reference) {
               pages.append(Page(file: file, id: key))
             } else {
@@ -164,11 +178,9 @@ struct SessionVisualMedia {
               pages.append(page)
             }
           case let .mermaid(source):
-            let theme: MermaidTheme = UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light
-            let key = MermaidCacheKey(source: source, theme: theme)
-            var page = Page(id: "mermaid|\(key.string)", image: nil, label: "Diagram, \(MermaidSyntax.diagramType(source) ?? "Mermaid")")
-            page.imageSource = .diagram(source, theme)
-            pages.append(page)
+            appendDiagram(source)
+          case let .streamingMermaid(source) where nativeMermaid && growing != true:
+            appendDiagram(source)
           default: break
           }
           for url in links[block.id] ?? [] {
@@ -212,9 +224,15 @@ nonisolated enum SessionVisualImageSource: Equatable, Sendable {
       @Dependency(\.imageLinkPreviewClient) var client
       return await client.load(url) { _ in }
     case let .diagram(source, theme):
-      let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-      return try? await MermaidRenderer.shared.viewerImage(source: source, theme: theme, scale: scene?.traitCollection.displayScale ?? 2,
-                                                           screen: scene?.screen.bounds.size ?? CGSize(width: 440, height: 956))
+      let scene = MermaidRenderer.activeWindowScene
+      let scale = scene?.traitCollection.displayScale ?? 2
+      let screen = scene?.screen.bounds.size ?? CGSize(width: 440, height: 956)
+      @Dependency(\.experimentalFeatures) var experimentalFeatures
+      if experimentalFeatures(.nativeMermaid),
+         let nativeImage = await NativeMermaidCache.viewerImage(source: source, theme: theme, scale: scale, screen: screen) {
+        return nativeImage
+      }
+      return try? await MermaidRenderer.shared.viewerImage(source: source, theme: theme, scale: scale, screen: screen)
     }
   }
 }

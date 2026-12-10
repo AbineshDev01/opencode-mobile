@@ -22,7 +22,7 @@ final class TranscriptLayoutReplayTests: SessionLabUITestCase {
       let voice = index % 2 == 1
       var arguments = interfaceStyleArguments(voice ? "dark" : "light") + ["-lab-layout-trap"]
       if index >= 2 { arguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
-      try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments)
+      try await start(mode: "long", launchArguments: arguments)
       if voice {
         startCallFromDrawer()
         XCTAssertTrue(callOrb.waitForExistence(timeout: 5))
@@ -75,7 +75,7 @@ final class SessionLabTests: SessionLabUITestCase {
 
   /// Opens the lab's only session at `checkpoint`; requests are reviewed explicitly.
   func startLab(_ checkpoint: String, launchArguments: [String] = []) async throws {
-    try await start(mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: launchArguments)
+    try await start(mode: checkpoint, launchArguments: launchArguments)
   }
 
   /// The shell glyph draws in the capsule, the running shell tool row and
@@ -1320,22 +1320,6 @@ final class SessionLabTests: SessionLabUITestCase {
     }
   }
 
-  /// The Working line never offers Move to Background
-  /// (`MoveToBackground.showsManualAction` is off): past the three seconds
-  /// a blocking watcher used to wait, there's no action on the line.
-  func testWorkingLineDoesNotOfferMoveToBackground() async throws {
-    try await startLab("move-background", launchArguments: interfaceStyleArguments("dark"))
-    let capsule = app.buttons["background-activity"]
-    XCTAssertTrue(capsule.waitForExistence(timeout: 10))
-    XCTAssertTrue(workingLine.waitForExistence(timeout: 8))
-    try await Task.sleep(for: .seconds(4))
-    XCTAssertTrue(workingLine.exists, "Still blocked on the watcher")
-    XCTAssertFalse(app.descendants(matching: .any)["move-to-background"].exists)
-    XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Move to Background")).firstMatch.exists)
-    XCTAssertEqual(capsule.label, "1 subagent · 1 shell", "The watcher stays in the foreground")
-    capture("working-line-no-move-to-background-dark")
-  }
-
   func testSteeringMovesABlockingShellToTheBackgroundAndRuns() async throws {
     try await startLab("move-background", launchArguments: interfaceStyleArguments("dark"))
     let capsule = app.buttons["background-activity"]
@@ -1716,7 +1700,7 @@ final class BetaFeedbackLabTests: SessionLabUITestCase {
   /// #59: with the composer focused, opening the drawer and then Settings
   /// must leave the keyboard down rather than raise it over Settings.
   func testSettingsFromTheDrawerKeepsTheKeyboardDown() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "markdown")
     let field = answerField(named: "Message")
     tap(field)
     XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The composer's keyboard is up")
@@ -1741,7 +1725,7 @@ final class BetaFeedbackLabTests: SessionLabUITestCase {
   /// the drawer's pan, even though the finger never rested first. The
   /// tester's composer held a pasted block, so it scrolled.
   func testDraggingASelectionHandleDoesNotOpenTheDrawer() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "markdown")
     let field = answerField(named: "Message")
     tap(field)
     field.typeText(Array(repeating: "Several words fill the composer past its cap so it scrolls.", count: 6).joined(separator: " "))
@@ -1791,7 +1775,7 @@ final class SettingsPushLabTests: SessionLabUITestCase {
   }
 
   func testSettingsPushesOverTheDrawerAndBackReturnsToIt() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "markdown")
     try await openDrawer()
     let row = firstDrawerRow
     let newSession = button("New Session")
@@ -1853,7 +1837,7 @@ final class SettingsPushLabTests: SessionLabUITestCase {
 
   /// Under Reduce Motion Settings cross-fades in place, with its own Back.
   func testSettingsCrossFadesUnderReduceMotion() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: ["-lab-reduce-motion", "YES"])
+    try await start(mode: "markdown", launchArguments: ["-lab-reduce-motion", "YES"])
     try await openDrawer()
     let row = firstDrawerRow
     try await waitUntilStill([row])

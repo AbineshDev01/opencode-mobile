@@ -135,7 +135,7 @@ extension SessionFeatureTests {
           return owner.withValue { $0 += 1; return $0 }
         },
         sessionOwner: { owner.value },
-        startCapture: { input, _ in
+        startCapture: { input, _, _ in
           self.captures.withValue { $0 += 1 }
           self.input.setValue(input)
           return DictationCapture(format: self.format) { self.micsStopped.withValue { $0 += 1 } }

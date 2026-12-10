@@ -338,6 +338,78 @@ struct TranscriptDragTests {
     let resolved = try #require(anchors.first?.resolveDrag(at: CGPoint(x: 20, y: 20)))
     #expect(resolved.itemProvider.hasItemConformingToTypeIdentifier(UTType.swiftSource.identifier))
   }
+
+  @Test @MainActor func transcriptDragSourcePreservesHostedImageViewIdentityAcrossPayloadChanges() throws {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 30), format: format).image { ctx in
+      UIColor.systemOrange.setFill()
+      ctx.fill(CGRect(x: 0, y: 0, width: 40, height: 30))
+    }
+    let data = try #require(image.pngData())
+    let hash = String(repeating: "a1", count: 32)
+    let attachment = OpenCodeImageAttachment(id: "tile-1", data: Data(), mediaHash: hash, name: "shot.png", mime: "image/png")
+    let blob = LockIsolated<Data?>(nil)
+
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true }
+
+    func makeTile(token: Int) -> AnyView {
+      AnyView(
+        ToolImageMosaicTile(
+          attachment: attachment,
+          initialImage: image,
+          index: 0,
+          total: 1,
+          onPreview: { _ in _ = token }
+        )
+        .frame(width: 160, height: 120)
+      )
+    }
+
+    func findImageView(in root: UIView) -> UIImageView? {
+      if let imageView = root as? UIImageView { return imageView }
+      for subview in root.subviews {
+        if let found = findImageView(in: subview) { return found }
+      }
+      return nil
+    }
+
+    try withDependencies {
+      $0.mediaReferenceClient = MediaReferenceClient(
+        cachedData: { $0 == hash ? blob.value : nil }
+      )
+    } operation: {
+      let host = UIHostingController(rootView: makeTile(token: 0))
+      host.view.frame = CGRect(x: 0, y: 0, width: 160, height: 120)
+      window.addSubview(host.view)
+      defer { host.view.removeFromSuperview() }
+      host.view.layoutIfNeeded()
+
+      let initialView = try #require(findImageView(in: host.view))
+      #expect(findDragAnchors(in: host.view).isEmpty)
+
+      // nil -> Data: drag anchor mounts without recreating the hosted UIImageView.
+      blob.setValue(data)
+      host.rootView = makeTile(token: 1)
+      host.view.setNeedsLayout()
+      host.view.layoutIfNeeded()
+      let loadedView = try #require(findImageView(in: host.view))
+      #expect(loadedView === initialView)
+      #expect(!findDragAnchors(in: host.view).isEmpty)
+
+      // Data -> nil: drag anchor tears down without recreating the hosted UIImageView.
+      blob.setValue(nil)
+      host.rootView = makeTile(token: 2)
+      host.view.setNeedsLayout()
+      host.view.layoutIfNeeded()
+      let evictedView = try #require(findImageView(in: host.view))
+      #expect(evictedView === initialView)
+      #expect(findDragAnchors(in: host.view).isEmpty)
+    }
+  }
 }
 
 // MARK: - Helpers

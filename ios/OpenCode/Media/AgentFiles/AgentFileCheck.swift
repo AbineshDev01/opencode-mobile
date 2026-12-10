@@ -23,20 +23,34 @@ nonisolated struct AgentFileCheckClient: Sendable {
     return AgentImagePlan.isInside(target, directory: directory)
   }
 
-  /// A name with no folder: if it isn't at the folder's root it may be in a subfolder.
-  static func isBareName(_ path: String) -> Bool {
-    !path.contains("/") && !path.contains("\\") && !path.hasPrefix("~")
-  }
-
-  /// A bare name the folder's root doesn't have: the one file with that
-  /// exact name, or missing for none or several. Only a 404 hides a file,
+  /// A relative path or bare name the folder's root doesn't have: the one file
+  /// matching it, or missing for none or several. Only a 404 hides a file,
   /// so a find that fails keeps it.
   static func found(afterRootMiss reference: AgentFileReference, server: OpenCodeServer, directory: String) async -> AgentFileCheck {
     @Dependency(\.openCodeClient) var client
-    guard let files = try? await client.findFiles(server, directory, reference.name, findLimit) else { return .found(reference) }
-    let matches = files.filter { $0.name == reference.name }
-    guard matches.count == 1, let match = matches.first else { return .missing }
-    return .found(AgentFileReference(path: match.relativePath))
+    let query = AgentFileLookup.normalizedRelative(reference.path)
+    guard let files = try? await client.findFiles(server, directory, query, findLimit) else { return .found(reference) }
+    guard let target = AgentFileLookup.uniqueFindMatch(for: reference, in: files, directory: directory) else { return .missing }
+    return .found(AgentFileReference(path: target.relativePath, line: reference.line))
+  }
+
+  /// A machine file is there when its folder's listing names it. Only a 404
+  /// (no such folder or machine) hides it; an offline machine (503) keeps it.
+  static func found(onMachine file: MachinePath, reference: AgentFileReference, server: OpenCodeServer) async -> AgentFileCheck {
+    @Dependency(\.openCodeClient) var client
+    guard let folder = file.parent else { return .missing }
+    do throws(OpenCodeClientError) {
+      let entries = try await client.listMachineFiles(server, folder.query)
+      // The listing may spell the folder differently (`~` expanded); the name is enough.
+      let caseless = MachinePath.isDrive(file.path)
+      let listed = entries.contains { entry in
+        guard !entry.isDirectory, let name = entry.path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last else { return false }
+        return caseless ? name.lowercased() == file.name.lowercased() : name == file.name
+      }
+      return listed ? .found(reference) : .missing
+    } catch {
+      return error.statusCode == 404 ? .missing : .found(reference)
+    }
   }
 
   static let concurrentChecks = 4
@@ -45,6 +59,9 @@ nonisolated struct AgentFileCheckClient: Sendable {
 
 nonisolated extension AgentFileCheckClient: DependencyKey {
   static let liveValue = Self { server, directory, reference in
+    if let file = reference.target(in: directory)?.machine {
+      return await found(onMachine: file, reference: reference, server: server)
+    }
     guard let target = reference.target(in: directory), let request = server.fileReadRequest(target) else {
       return .found(reference)
     }
@@ -52,7 +69,7 @@ nonisolated extension AgentFileCheckClient: DependencyKey {
       _ = try await AgentFileLoader.probe(request, server: server)
       return .found(reference)
     } catch AgentFileError.notFound {
-      guard isBareName(reference.path) else { return .missing }
+      guard reference.isRelativeForFallback else { return .missing }
     } catch {
       return .found(reference)
     }

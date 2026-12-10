@@ -40,12 +40,12 @@ struct TranscriptRenderWorkTests {
     flush(text)
     frames.waitUntilSettledOnBottom()
 
-    let item = TranscriptListViewController.ItemID.message(controller.entryStableIDs["reply"] ?? "reply")
+    let item = TranscriptListViewController.ItemID.message(controller.visit.entryStableIDs["reply"] ?? "reply")
     let cell = try #require(controller.visibleCell(for: item) as? TranscriptHostingCell)
     let flushStart = cell.swiftUIMeasurementsForTesting
     text += " Then it carries on across a second line, a third, and a fourth, so the row has to grow by several lines before it settles."
     flush(text)
-    #expect(controller.growths[item] != nil, "The flush grows the row in")
+    #expect(controller.visit.growths[item] != nil, "The flush grows the row in")
     let flushMeasurements = cell.swiftUIMeasurementsForTesting - flushStart
 
     // Six frames (100 ms) between flushes: the growth is still under way.
@@ -54,7 +54,7 @@ struct TranscriptRenderWorkTests {
     func measurements() -> Int { onScreen.map(\.swiftUIMeasurementsForTesting).reduce(0, +) }
     let stepStart = measurements()
     for _ in 0..<6 { frames.stepFrame() }
-    #expect(controller.growths[item] != nil, "Still growing")
+    #expect(controller.visit.growths[item] != nil, "Still growing")
     let stepMeasurements = measurements() - stepStart
     #expect(stepMeasurements == 0, "Frames between flushes measured SwiftUI \(stepMeasurements) times")
     #expect(flushMeasurements <= 3, "The flush measured its row \(flushMeasurements) times")
@@ -62,11 +62,11 @@ struct TranscriptRenderWorkTests {
     // The growth lands on a fresh measurement of its row, once.
     let landStart = cell.swiftUIMeasurementsForTesting
     var steps = 0
-    while controller.growths[item] != nil, steps < 120 {
+    while controller.visit.growths[item] != nil, steps < 120 {
       frames.stepFrame()
       steps += 1
     }
-    #expect(controller.growths[item] == nil, "Landed")
+    #expect(controller.visit.growths[item] == nil, "Landed")
     #expect(cell.swiftUIMeasurementsForTesting - landStart <= 1, "Landing measured \(cell.swiftUIMeasurementsForTesting - landStart) times over \(steps) frames")
     #expect(abs(cell.bounds.height - cell.systemLayoutSizeFitting(
       CGSize(width: cell.bounds.width, height: UIView.layoutFittingCompressedSize.height),
@@ -109,20 +109,20 @@ struct TranscriptRenderWorkTests {
       controller.update(configuration: next, composerHeight: 80, top: .init(), reduceMotion: false, jumpRequest: 0)
     }
     func still(_ label: String) {
-      #expect(controller.growths.isEmpty, "\(label): a row grows")
-      #expect(controller.bottomSpring == nil, "\(label): the follower springs")
+      #expect(controller.visit.growths.isEmpty, "\(label): a row grows")
+      #expect(controller.visit.bottomSpring == nil, "\(label): the follower springs")
       #expect(controller.motionLink == nil, "\(label): the display link runs")
       #expect(abs(scroll.contentOffset.y - listBottom(scroll)) < 1, "\(label): off the end")
     }
     flush("")
     frames.waitUntilSettledOnBottom()
-    let item = TranscriptListViewController.ItemID.message(controller.entryStableIDs["reply"] ?? "reply")
+    let item = TranscriptListViewController.ItemID.message(controller.visit.entryStableIDs["reply"] ?? "reply")
     let line = " Then it carries on across another line or two, so the row has to grow before it settles."
 
     // A growth under way on screen, on a real display link.
     clock.schedulesDisplayLink = true
     flush(line)
-    #expect(controller.growths[item] != nil, "On screen the flush grows the row in")
+    #expect(controller.visit.growths[item] != nil, "On screen the flush grows the row in")
     #expect(controller.motionLink != nil)
 
     // Settings over the list: the growth lands, and ten flushes start nothing.
@@ -140,7 +140,7 @@ struct TranscriptRenderWorkTests {
     controller.updateTraitsIfNeeded()
     #expect(!controller.timelineGate.isPaused)
     flush(line)
-    #expect(controller.growths[item] != nil, "Uncovered, the flush grows the row in")
+    #expect(controller.visit.growths[item] != nil, "Uncovered, the flush grows the row in")
     #expect(controller.motionLink != nil)
 
     // The app leaving lands it the same way.
@@ -248,9 +248,9 @@ struct TranscriptRenderWorkTests {
 
     // The first row, far above, is configured with its new text when it's
     // scrolled to.
-    let stableID = controller.entryStableIDs["user-m0"] ?? "user-m0"
+    let stableID = controller.visit.entryStableIDs["user-m0"] ?? "user-m0"
     #expect(!reloaded.contains(.message(stableID)))
-    guard case let .entry(entry, _, _)? = controller.messageRowsByStableID[stableID],
+    guard case let .entry(entry, _, _)? = controller.visit.messageRowsByStableID[stableID],
           case let .userGroup(_, items, _) = entry, case let .userText(_, text, _)? = items.first else {
       Issue.record("No row for the first message")
       return

@@ -169,7 +169,7 @@ func makeDrawerTestCell(layout: UISemanticContentAttribute, reducedMotion: Bool 
     ),
     actions: DrawerListRowActions(
       select: {}, pressed: {}, menu: { UIMenu(children: []) }, beginDrag: { _, _ in }, lifted: { _ in },
-      togglePin: {}, toggleRead: {}, toggleMute: {}, toggleHidden: {}, archive: {}, delete: {}, movePinUp: {}, movePinDown: {}
+      togglePin: {}, rename: {}, toggleRead: {}, archive: {}, delete: {}, movePinUp: {}, movePinDown: {}
     ),
     pinDrag: nil,
     iconClient: ProjectIconClient()

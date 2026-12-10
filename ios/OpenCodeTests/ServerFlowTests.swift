@@ -286,6 +286,17 @@ struct ServerFlowTests {
     #expect(failed?.action == "Try Again")
     #expect(failed?.primary == .retry)
     #expect(notice(.disconnected, error: "Couldn’t connect to the server")?.detail == nil, "no title said twice")
+    #expect(notice(.disconnected, error: "The server returned HTTP 500.")?.detail == nil)
+    #expect(notice(.disconnected, error: "The operation couldn’t be completed. (NSURLErrorDomain error -1005.)")?.detail == nil)
+
+    var failedApp = AppFeature.State()
+    failedApp.connection = .failed(message: "Offline", context: .init(server: studio, phase: .connect, attempt: 1))
+    #expect(failedApp.failureTitle(defaultPhase: .connect) == "Couldn’t Connect to Studio")
+    failedApp.connection = .failed(message: "Offline", context: nil)
+    #expect(failedApp.connectFailureTitle == "Couldn’t Connect to Server")
+    failedApp.connection = .failed(message: "Offline", phase: .pair, context: nil)
+    #expect(failedApp.failureTitle(defaultPhase: .connect) == "Couldn’t Pair")
+    #expect(AppFeature.State().failureTitle(defaultPhase: .pair) == "Couldn’t Pair")
 
     let signIn = notice(.disconnected, rejected: true, error: "Unauthorized")
     #expect(signIn?.title == "Couldn’t sign in to Studio")

@@ -10,8 +10,8 @@ extension SessionView {
           AutocompleteFlightOverlay(controller: autocompleteController)
         }
       }
-      .onChange(of: store.autocomplete, initial: true) { _, next in
-        syncComposerAutocomplete(state: next)
+      .onChange(of: store.autocomplete, initial: true) { old, next in
+        syncComposerAutocomplete(state: next, deferFramePublish: old != next)
       }
       .onChange(of: scrollEdgeBridge.composerFrame?.size, initial: true) { _, _ in
         syncComposerAutocomplete(state: store.autocomplete)
@@ -19,6 +19,7 @@ extension SessionView {
   }
 
   var configuredAutocompleteBridge: ComposerAutocompleteTextBridge {
+    let store = store
     autocompleteBridge.isEnabled = true
     autocompleteBridge.isOpen = store.autocomplete.isOpen
     autocompleteBridge.hasSelectableRow = store.autocomplete.rows.contains(where: \.isSelectable)
@@ -44,7 +45,7 @@ extension SessionView {
     return autocompleteBridge
   }
 
-  private func syncComposerAutocomplete(state: ComposerAutocompleteState) {
+  private func syncComposerAutocomplete(state: ComposerAutocompleteState, deferFramePublish: Bool = false) {
     let bridge = configuredAutocompleteBridge
     autocompleteController.chipSlotProvider = { [weak bridge, weak scrollEdgeBridge] chipID in
       guard let bridge, let composerFrame = scrollEdgeBridge?.composerFrame, composerFrame.width > 0,
@@ -71,7 +72,8 @@ extension SessionView {
       composerWidth: width,
       composerHeight: height,
       displayScale: max(scale, 1),
-      reducedMotion: reducedMotion
+      reducedMotion: reducedMotion,
+      deferFramePublish: deferFramePublish
     )
     if let textView = scrollEdgeBridge.sendTransition.input {
       bridge.layoutChips(in: textView)

@@ -66,12 +66,12 @@ enum DrawerTimestamp {
     func style(_ date: Date.FormatStyle.DateStyle, _ time: Date.FormatStyle.TimeStyle) -> Date.FormatStyle {
       Date.FormatStyle(date: date, time: time, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
     }
-    if days == 0, date >= today { return date.formatted(style(.omitted, .shortened)) }
+    if days == 0, !(date < today) { return date.formatted(style(.omitted, .shortened)) }
     guard date < today else { return date.formatted(style(.numeric, .omitted)) }
-    if let yesterday = calendar.date(byAdding: .day, value: -1, to: today), date >= yesterday {
+    if let yesterday = calendar.date(byAdding: .day, value: -1, to: today), !(date < yesterday) {
       return String(localized: "Yesterday", locale: locale)
     }
-    if let week = calendar.date(byAdding: .day, value: -6, to: today), date >= week {
+    if let week = calendar.date(byAdding: .day, value: -6, to: today), !(date < week) {
       return date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
     }
     return date.formatted(style(.numeric, .omitted))

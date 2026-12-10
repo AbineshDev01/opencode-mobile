@@ -451,7 +451,7 @@ struct BrowserSendTests {
       $0.openCodeClient.sendPrompt = { _, _, text, attachments, _, _, _ in
         sent.setValue((text, PromptPageContext.current, attachments))
       }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in OpenCodePendingRequests(permissions: []) }
@@ -505,7 +505,7 @@ struct BrowserSendTests {
       $0.continuousClock = ImmediateClock()
       $0.pageReader.read = { _ in Issue.record("The page must not be read"); return .init(url: URL(string: "https://x.test")!, title: "") }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in pages.withValue { $0.append(PromptPageContext.current) } }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in OpenCodePendingRequests(permissions: []) }

@@ -89,7 +89,12 @@ extension HomeFeature {
 
   /// Home's live state as In-App Notices reads it; nothing while it's off.
   func noticeInput(_ state: State) -> InAppNoticeInput {
-    let mode = noticeMode(state)
+    var copy = state
+    return noticeInput(&copy)
+  }
+
+  func noticeInput(_ state: inout State) -> InAppNoticeInput {
+    let mode = noticeMode(&state)
     guard mode != .off else { return .off }
     let isLive = state.isConnected && state.hasConnected && state.snapshotLoaded && state.noticeReadiness == .settled
     guard isLive else {
@@ -114,7 +119,7 @@ extension HomeFeature {
   }
 
   /// Off wherever the drawer button can't show the label.
-  func noticeMode(_ state: State) -> InAppNoticeMode {
+  func noticeMode(_ state: inout State) -> InAppNoticeMode {
     inAppNoticeSettings.mode().effective(showsDrawerLabel: state.showsDrawerLabel)
   }
 

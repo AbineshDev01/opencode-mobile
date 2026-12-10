@@ -85,7 +85,7 @@ extension SessionFeature {
         if error.statusCode == nil {
           state.earlierHistoryRetriesOnReconnect = true
         } else {
-          state.earlierHistoryError = error.message
+          state.earlierHistoryError = Self.earlierHistoryUserMessage(for: error)
         }
       case let .success(page):
         guard page.next == nil || page.next != cursor else {
@@ -164,6 +164,17 @@ extension SessionFeature {
       // Every other action matched a case earlier in the chain.
       return .none
     }
+  }
+
+  nonisolated static func earlierHistoryUserMessage(for error: OpenCodeClientError) -> String {
+    let trimmed = error.message.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty,
+          !trimmed.hasPrefix("The server returned HTTP "),
+          !trimmed.localizedCaseInsensitiveContains("the operation couldn")
+    else {
+      return "Couldn’t load earlier messages"
+    }
+    return trimmed
   }
 
   /// The IDs of the newest rows, enough to cover Home's cached

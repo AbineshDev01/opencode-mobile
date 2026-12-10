@@ -318,10 +318,8 @@ nonisolated struct DotScopeSimulation: Sendable {
     /// through the middle of every pass.
     static func connectingBeam(
       elapsed: Float,
-      leftInset: Float = edgeInset,
       rightInset: Float = edgeInset
     ) -> (progress: Float, along: Float, overshoot: Float, head: Float) {
-      let _ = leftInset
       let t = max(0, elapsed)
       let pass = t / sweepPass
       let along = pass - floor(pass)
@@ -362,8 +360,6 @@ nonisolated struct DotScopeSimulation: Sendable {
       guard span > 0 else { return 0 }
       return endingPass * passTime(covering: (target - start) / span)
     }
-
-    private static func bump(_ d: Float, _ width: Float) -> Float { exp(-(d / width) * (d / width)) }
   }
 
   /// Each voice's glow, 0…~1.

@@ -12,52 +12,171 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   var morphCompletionsForTesting = 0
   /// How many times each message row has been configured.
   var configurationsForTesting: [String: Int] = [:]
-  /// How many times the list has laid itself out.
-  var layoutPassesForTesting = 0
   /// Rows each idle repaint reloaded.
   var repaintReloadsForTesting: [[ItemID]] = []
 #endif
 
+  /// Every per-session-visit value state owned by the list. Replaced in one
+  /// assignment (`visit = VisitState()`) on `resetForSessionChange()` so new
+  /// per-visit fields never miss cleanup when switching sessions in place.
+  struct VisitState {
+    var behavior = TranscriptScrollBehavior()
+    var messageRowsByStableID: [String: MessageRow] = [:]
+    var rowPropsByStableID: [String: RowProps] = [:]
+    var sessionLinkIDsByStableID: [String: Set<String>] = [:]
+    /// Each user row's place in its run of user messages (`UserMessageRun`).
+    var userRunsByStableID: [String: UserMessageRun] = [:]
+    /// Rows whose height changes only because their place in a run did (the
+    /// run's last message, once another is sent after it): they take it at
+    /// once rather than growing in (`fittedHeight`), so the new bubble below
+    /// lands where its flight aims.
+    var runResizedItems: Set<ItemID> = []
+    /// A layout-tuning redraw requested while a disclosure or promotion was running.
+    var pendingRowRedraw = false
+    /// Rows held at a height while an update lands during a promotion (their
+    /// settled one, a pixel for a new row), so their new height moves on the
+    /// promotion's spring rather than landing at once.
+    var heldHeights: [ItemID: CGFloat] = [:]
+    /// Rows the promotion's in-place step morphs (`installMorphs`): built
+    /// with their change landing at once.
+    var morphingItems: Set<ItemID> = []
+    /// Rows a read changed during a promotion, reconfigured once its spring
+    /// ends rather than under it.
+    var deferredReconfigure: Set<ItemID> = []
+#if DEBUG
+    var morphLabelShown: [ItemID: CGFloat] = [:]
+#endif
+    /// Held rows whose measured height differs from the one they're held at,
+    /// with that measured height.
+    var heldResizedItems: [ItemID: CGFloat] = [:]
+    var pendingRepaintItems: Set<ItemID> = []
+    /// Until when a promotion's motion runs: an idle repaint reloading its
+    /// row mid-motion would land it at once.
+    var promotionMotionUntil: CFTimeInterval = 0
+    /// Until when the room above a short transcript closes (`closeTopGap`).
+    var topGapClosesAt: CFTimeInterval = 0
+    /// The New divider's mark the reader has been brought to already.
+    var landedNewMessages: Int?
+    /// A mark that came before the first layout lands with it.
+    var landsOnNewMessagesAtFirstLayout = false
+    /// The mark the reader has scrolled past to the end.
+    var passedNewMessages: Int?
+    /// The mark whose divider the reader last saw come onto their screen, and
+    /// when its glow started (nil with Reduce Motion).
+    var dividerSighting: (generation: Int, at: CFTimeInterval, glowStart: Date?)?
+    /// A mark placed while the app was in the background: back in front, the
+    /// reader is already where it put them.
+    var landedWhileAway: Int?
+    /// A mark whose rows all fit on screen: they show at the bottom without
+    /// the divider, as in a chat app. Also one whose divider faded and closed.
+    var fittingNewMessages: Int?
+    /// Whether the divider above an entry shows, decided once as the reader
+    /// arrives in front of it and kept while its mark lasts.
+    var newMessagesDecision: (entryID: String, shows: Bool)?
+    /// A mark that landed away from the reader, decided when they're back.
+    var decidesNewMessagesWhenShown = false
+    /// A slide whose rows fit goes to the end rather than to a divider.
+    var revealsToEnd = false
+    /// What arrived while the reader was away slides up into view, once, as far
+    /// as the New divider (`NewMessagesReveal`).
+    var revealGlide: JumpGlide?
+    var revealClock: CFTimeInterval = 0
+    var revealDeadline: CFTimeInterval = 0
+    /// The slide's rows still below the screen: each fades and rises in as it
+    /// comes up into view.
+    var revealArrivals: [ItemID] = []
+    /// The update that starts a slide: it isn't a catch-up landing.
+    var isStartingReveal = false
+    /// Reference timestamp when the `.empty` row started loading, so the leaving
+    /// overlay continues the same fade without restarting its delay.
+    var emptyLoadingSince: TimeInterval?
+    var entryStableIDs: [String: String] = [:]
+    var queuedStableIDs: [String: String] = [:]
+    var bottomSpring: BottomSpring?
+    var jumpGlide: JumpGlide?
+    var lastSelectionContentHeight: CGFloat?
+    /// The reader would follow the end but for a selection (`holdFollowingForSelection`).
+    var selectionHoldsFollowing = false
+    /// Viewport geometry when a following reader last rested on the bottom.
+    /// Content growing under the same geometry glides; a pin under new
+    /// geometry (the keyboard, the composer) lands at once as before.
+    var pinnedGeometry: PinGeometry?
+    /// A session opens on its bottom: the self-sizing and refresh that follow
+    /// its first content frame are settling, not arrivals, and land at once.
+    var arrivalsGlideAfter: CFTimeInterval = .infinity
+    /// Rows inserted at the tail whose cells were not yet on screen when their
+    /// snapshot applied; they fade in when first displayed.
+    var pendingEntrances: [ItemID: (time: CFTimeInterval, style: RowEntrance.Style)] = [:]
+    /// While the reader follows, rows ease to their measured height instead of
+    /// taking it at once: new rows from nothing, rows that changed from their
+    /// last height. The end stays put and what is above glides up.
+    var growths: [ItemID: RowGrowth] = [:]
+    /// Each growing row's soft edge as last drawn, for a cell that takes the
+    /// row over mid-growth (a reload).
+    var growthEdges: [ItemID: TranscriptHostingCell.GrowthEdge] = [:]
+    /// Rows whose content changed after they were drawn (an image's shape
+    /// arriving, `imageContentRevised`), and when: only these grow while a
+    /// session's opening settles.
+    var revisedRows: [ItemID: CFTimeInterval] = [:]
+    /// Rows a browsing reader's snapshot reconfigured (new Markdown, code or a
+    /// tool's state), and when: one on screen below the reading row grows to
+    /// its new height on the transcript's growth rather than snapping.
+    var browsingRevisedRows: [ItemID: CFTimeInterval] = [:]
+    var pendingLinkPreviewRepaints: Set<ItemID> = []
+    /// Until this, a catch-up's rows land: nothing grows, revised or not.
+    var catchUpLandsUntil: CFTimeInterval = 0
+    /// Height that rows above the screen changed by during this layout pass
+    /// (an image's shape arriving there), which the offset takes on once the
+    /// pass ends, so nothing on screen moves.
+    var aboveScreenResize: CGFloat = 0
+    /// The content height when the first of them was noted: the offset moves
+    /// only once the layout has taken the change on.
+    var aboveScreenResizeBase: CGFloat?
+    /// The opening has settled since the session showed: previews may read.
+    var imagesMayShow = false
+    /// New rows at the end, during the apply that inserts them: they grow in.
+    var enteringItems: Set<ItemID> = []
+    /// Each row's last height that wasn't growing, to tell when one grew.
+    var settledHeights: [ItemID: CGFloat] = [:]
+    /// Rows that left a following reader's screen in this apply, by the
+    /// neighbour that takes their height and closes it: the new row in their
+    /// place, else the row above.
+    var removedHeights: [ItemID: CGFloat] = [:]
+    var ride = GrowthRide()
+    /// What this apply's new rows will grow by: more than a screen is a
+    /// catch-up, which lands.
+    var appliedGrowth: CGFloat = 0
+    var lastLayoutViewport: TranscriptScrollBehavior.Viewport?
+    /// The keyboard moved while a send was in the air: its words stop holding
+    /// over the bubble and follow it.
+    var sendFlightsInterrupted = false
+    /// Content that joined the end while the reader's finger held the list.
+    var contentArrivedDuringDrag = false
+    /// True from `scrollViewWillBeginDragging` until the gesture settles or is
+    /// cancelled, including the turn between touch-up and `settleUserScroll`.
+    var isUserGestureActive = false
+    /// The status bar's scroll to top is animating.
+    var isScrollingToTop = false
+    var prependLayoutAnchor: (stableID: String, minY: CGFloat, screenY: CGFloat)?
+  }
+
   var send: (SessionFeature.Action) -> Void
   var configuration: Configuration
-  var behavior = TranscriptScrollBehavior()
+  var visit = VisitState()
   var dataSource: UICollectionViewDiffableDataSource<Section, ItemID>!
-  var messageRowsByStableID: [String: MessageRow] = [:]
-  var rowPropsByStableID: [String: RowProps] = [:]
-  var sessionLinkIDsByStableID: [String: Set<String>] = [:]
-  /// Each user row's place in its run of user messages (`UserMessageRun`).
-  var userRunsByStableID: [String: UserMessageRun] = [:]
-  /// Rows whose height changes only because their place in a run did (the
-  /// run's last message, once another is sent after it): they take it at
-  /// once rather than growing in (`fittedHeight`), so the new bubble below
-  /// lands where its flight aims.
-  var runResizedItems: Set<ItemID> = []
-  var disclosure = TranscriptDisclosureState()
-  var textReveal = TranscriptTextReveal()
+  let disclosure = TranscriptDisclosureState()
+  let textReveal = TranscriptTextReveal()
   var layoutTuning: TranscriptLayoutTuning
-  var agentReveal = TranscriptAgentMessageReveal()
-  private let linkPreviewClient: LinkPreviewClient
-  var linkPreviews: LinkPreviewStore
+  let agentReveal = TranscriptAgentMessageReveal()
+  let linkPreviews: LinkPreviewStore
+  let inlineAudioPlayer: InlineAudioPlayerController
   /// A disclosure's motion is running; its layout reports itself.
   var isAnimatingDisclosure = false
-  /// A layout-tuning redraw requested while a disclosure or promotion was running.
-  var pendingRowRedraw = false
-  /// Rows held at a height while an update lands during a promotion (their
-  /// settled one, a pixel for a new row), so their new height moves on the
-  /// promotion's spring rather than landing at once.
-  var heldHeights: [ItemID: CGFloat] = [:]
-  /// Rows the promotion's in-place step morphs (`installMorphs`): built
-  /// with their change landing at once.
-  var morphingItems: Set<ItemID> = []
-  /// Rows a read changed during a promotion, reconfigured once its spring
-  /// ends rather than under it.
-  var deferredReconfigure: Set<ItemID> = []
   /// Each morphing row's picture of how it looked, while it fades.
   var morphSnapshots: [ItemID: UIView] = [:]
   /// Each morphing row's leaving label, while it fades, and how strongly
   /// its picture shows it.
   var morphLabels: [ItemID: UIView] = [:]
-  var morphLabelShown: [ItemID: CGFloat] = [:]
   /// Morphs still running, by row: finished (landed) before anything else
   /// touches the row.
   var activeMorphs: [ItemID: InstalledMorph] = [:]
@@ -72,57 +191,13 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   /// next turn (`closeTopGap`), and which call's spring runs.
   var topGapBaseInset: CGFloat?
   var topGapGeneration = 0
-  /// Held rows whose measured height differs from the one they're held at,
-  /// with that measured height.
-  var heldResizedItems: [ItemID: CGFloat] = [:]
   var disclosureMotion = 0
   /// Cells whose edge a disclosure's motion masks, and the row each shows.
   var maskedCells: [(cell: UICollectionViewCell, item: ItemID)] = []
-  var pendingRepaintItems: Set<ItemID> = []
-  /// Until when a promotion's motion runs: an idle repaint reloading its
-  /// row mid-motion would land it at once.
-  var promotionMotionUntil: CFTimeInterval = 0
-  /// Until when the room above a short transcript closes (`closeTopGap`).
-  var topGapClosesAt: CFTimeInterval = 0
-  /// The New divider's mark the reader has been brought to already.
-  var landedNewMessages: Int?
-  /// A mark that came before the first layout lands with it.
-  var landsOnNewMessagesAtFirstLayout = false
-  /// The mark the reader has scrolled past to the end.
-  var passedNewMessages: Int?
   /// The New divider leaving or entering on the reader's screen.
   var dividerMotion: NewDividerMotion?
-  /// The mark whose divider the reader last saw come onto their screen, and
-  /// when its glow started (nil with Reduce Motion).
-  var dividerSighting: (generation: Int, at: CFTimeInterval, glowStart: Date?)?
-  /// A mark placed while the app was in the background: back in front, the
-  /// reader is already where it put them.
-  var landedWhileAway: Int?
-  /// A mark whose rows all fit on screen: they show at the bottom without
-  /// the divider, as in a chat app. Also one whose divider faded and closed.
-  var fittingNewMessages: Int?
-  /// Whether the divider above an entry shows, decided once as the reader
-  /// arrives in front of it and kept while its mark lasts.
-  var newMessagesDecision: (entryID: String, shows: Bool)?
-  /// A mark that landed away from the reader, decided when they're back.
-  var decidesNewMessagesWhenShown = false
-  /// A slide whose rows fit goes to the end rather than to a divider.
-  var revealsToEnd = false
-  /// What arrived while the reader was away slides up into view, once, as far
-  /// as the New divider (`NewMessagesReveal`).
-  var revealGlide: JumpGlide?
-  var revealClock: CFTimeInterval = 0
-  var revealDeadline: CFTimeInterval = 0
-  /// The slide's rows still below the screen: each fades and rises in as it
-  /// comes up into view.
-  var revealArrivals: [ItemID] = []
-  /// The update that starts a slide: it isn't a catch-up landing.
-  var isStartingReveal = false
   /// Rows `fadeOut` leaves fading where they were, removed with the session.
   var fadingPictures: [UIView] = []
-  /// Reference timestamp when the `.empty` row started loading, so the leaving
-  /// overlay continues the same fade without restarting its delay.
-  var emptyLoadingSince: TimeInterval?
   /// Between `viewDidDisappear` and the next `viewWillAppear`.
   var isListHidden = false
   /// The list's scene entered the background and hasn't come back yet.
@@ -148,8 +223,6 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   /// hid; shown again once UIKit lets them go.
   var demotedCells: [UICollectionViewCell] = []
   var repaintTask: Task<Void, Never>?
-  var entryStableIDs: [String: String] = [:]
-  var queuedStableIDs: [String: String] = [:]
   var collectionView: UICollectionView!
   /// Seeded at creation: the request counter outlives a swapped-in session.
   var lastJumpRequest = 0
@@ -158,9 +231,13 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   /// the composer, rows arriving while following; see `springToBottom`) and
   /// a sent message's flight from the composer. It stops when both settle.
   var motionLink: CADisplayLink?
+  /// One-shot display link so `.firstContentFrameRendered` fires on the next
+  /// VSync after Frame 1 commits instead of extending Frame 1 past 50 ms.
+  var firstContentFrameLink: CADisplayLink?
+  /// Bumped on every in-place session switch so deferred main-queue callbacks
+  /// queued for an outgoing session never fire against the incoming session.
+  var sessionChangeGeneration = 0
   let motionClock: TranscriptMotionClock
-  var bottomSpring: BottomSpring?
-  var jumpGlide: JumpGlide?
   let borrowedDrag = TranscriptBorrowedDrag()
   /// One continuous selection over a reply's text (`+TextSelection`).
   lazy var replySelection = TranscriptReplySelectionView()
@@ -171,64 +248,11 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   var touchedSelectionTurn: Set<String> = []
   var selectionDisarmTask: Task<Void, Never>?
   let selectionAutoscroller = TranscriptSelectionAutoscroller()
-  var lastSelectionContentHeight: CGFloat?
-  /// The reader would follow the end but for a selection (`holdFollowingForSelection`).
-  var selectionHoldsFollowing = false
-  /// Viewport geometry when a following reader last rested on the bottom.
-  /// Content growing under the same geometry glides; a pin under new
-  /// geometry (the keyboard, the composer) lands at once as before.
-  var pinnedGeometry: PinGeometry?
-  /// A session opens on its bottom: the self-sizing and refresh that follow
-  /// its first content frame are settling, not arrivals, and land at once.
-  var arrivalsGlideAfter: CFTimeInterval = .infinity
-  /// Rows inserted at the tail whose cells were not yet on screen when their
-  /// snapshot applied; they fade in when first displayed.
-  var pendingEntrances: [ItemID: (time: CFTimeInterval, style: RowEntrance.Style)] = [:]
-  /// While the reader follows, rows ease to their measured height instead of
-  /// taking it at once: new rows from nothing, rows that changed from their
-  /// last height. The end stays put and what is above glides up.
-  var growths: [ItemID: RowGrowth] = [:]
-  /// Each growing row's soft edge as last drawn, for a cell that takes the
-  /// row over mid-growth (a reload).
-  var growthEdges: [ItemID: TranscriptHostingCell.GrowthEdge] = [:]
-  /// Rows whose content changed after they were drawn (an image's shape
-  /// arriving, `imageContentRevised`), and when: only these grow while a
-  /// session's opening settles.
-  var revisedRows: [ItemID: CFTimeInterval] = [:]
-  /// Rows a browsing reader's snapshot reconfigured (new Markdown, code or a
-  /// tool's state), and when: one on screen below the reading row grows to
-  /// its new height on the transcript's growth rather than snapping.
-  var browsingRevisedRows: [ItemID: CFTimeInterval] = [:]
-  var pendingLinkPreviewRepaints: Set<ItemID> = []
-  /// Until this, a catch-up's rows land: nothing grows, revised or not.
-  var catchUpLandsUntil: CFTimeInterval = 0
   /// Per row with image previews: how much of its growth is still to come,
   /// so the blocks below a growing image hold still (`AgentImageRowGrowth`).
   var imageRowGrowth: [String: AgentImageRowGrowth] = [:]
-  /// Height that rows above the screen changed by during this layout pass
-  /// (an image's shape arriving there), which the offset takes on once the
-  /// pass ends, so nothing on screen moves.
-  var aboveScreenResize: CGFloat = 0
-  /// The content height when the first of them was noted: the offset moves
-  /// only once the layout has taken the change on.
-  var aboveScreenResizeBase: CGFloat?
-  /// The opening has settled since the session showed: previews may read.
-  var imagesMayShow = false
-  /// New rows at the end, during the apply that inserts them: they grow in.
-  var enteringItems: Set<ItemID> = []
-  /// Each row's last height that wasn't growing, to tell when one grew.
-  var settledHeights: [ItemID: CGFloat] = [:]
-  /// Rows that left a following reader's screen in this apply, by the
-  /// neighbour that takes their height and closes it: the new row in their
-  /// place, else the row above.
-  var removedHeights: [ItemID: CGFloat] = [:]
   var isApplyingAnimatedDifferences = false
   var frameDuration: CFTimeInterval = 1.0 / 60
-  var ride = GrowthRide()
-  /// What this apply's new rows will grow by: more than a screen is a
-  /// catch-up, which lands.
-  var appliedGrowth: CGFloat = 0
-  var lastLayoutViewport: TranscriptScrollBehavior.Viewport?
   var hasLaidOutContent = false {
     didSet {
       guard let perfRows, hasLaidOutContent != oldValue else { return }
@@ -242,28 +266,17 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   var isExecutingCommands = false
   /// Sends never wait for each other, so their flights overlap.
   var sendFlights: [ItemID: SendFlight] = [:]
-  /// The keyboard moved while a send was in the air: its words stop holding
-  /// over the bubble and follow it.
-  var sendFlightsInterrupted = false
   var isMovingOffset = false
   var lastSeenOffset: CGFloat = 0
   var lastSeenHeight: CGFloat = 0
   /// `apply` lays out the collection view itself (its own view), so
   /// `viewDidLayoutSubviews` would otherwise run before apply compensates.
   var isApplyingSnapshot = false
-  /// Content that joined the end while the reader's finger held the list.
-  var contentArrivedDuringDrag = false
-  /// True from `scrollViewWillBeginDragging` until the gesture settles or is
-  /// cancelled, including the turn between touch-up and `settleUserScroll`.
-  var isUserGestureActive = false
-  /// The status bar's scroll to top is animating.
-  var isScrollingToTop = false
   /// VoiceOver, Switch Control, and hardware-keyboard focus scroll the list
   /// without a drag; their scrolls are the reader's too.
   var isAssistiveScrolling: () -> Bool = {
     UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning || GCKeyboard.coalesced != nil
   }
-  var prependLayoutAnchor: (stableID: String, minY: CGFloat, screenY: CGFloat)?
   var applyingAnchor: PositionAnchor?
   var applyingPrefersTailAnchor = false
   var isStabilizingPrependAnchor = false
@@ -274,9 +287,9 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   }
   /// The reader's mode, whether the follower runs, and where the divider
   /// puts the reader, for tests.
-  var isFollowingForTesting: Bool { behavior.mode == .following }
-  var isFollowerRunningForTesting: Bool { bottomSpring != nil }
-  var isRevealingForTesting: Bool { revealGlide != nil }
+  var isFollowingForTesting: Bool { visit.behavior.mode == .following }
+  var isFollowerRunningForTesting: Bool { visit.bottomSpring != nil }
+  var isRevealingForTesting: Bool { visit.revealGlide != nil }
   var newMessagesDividerOffsetForTesting: CGFloat? { layoutFrame(for: .newDivider).map { $0.minY - collectionView.adjustedContentInset.top } }
 #endif
   var scrollTrace: TranscriptScrollTrace?
@@ -351,12 +364,13 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   ) {
     @Dependency(\.linkPreviewClient) var linkPreviewClient
     @Dependency(\.transcriptMotionClock) var motionClock
+    @Dependency(\.inlineAudioPlayer) var inlineAudioPlayerClient
     self.send = send
     self.configuration = configuration
     self.layoutTuning = layoutTuning
-    self.linkPreviewClient = linkPreviewClient
     self.motionClock = motionClock
     self.linkPreviews = LinkPreviewStore(client: linkPreviewClient)
+    self.inlineAudioPlayer = inlineAudioPlayerClient.controller()
     self.composerHeight = composerHeight
     self.targetComposerHeight = composerHeight
     lastAppliedObstruction = composerHeight
@@ -367,6 +381,22 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
     self.dismissKeyboard = dismissKeyboard
     self.onPreviewImage = onPreviewImage
     super.init(nibName: nil, bundle: nil)
+    inlineAudioPlayer.fallbackPathsProvider = { [weak self] in
+      self?.inlineAudioFallbackPaths() ?? []
+    }
+  }
+
+  private func inlineAudioFallbackPaths() -> [String] {
+    var items: [OpenCodeTranscriptItem] = []
+    for entry in configuration.entries {
+      switch entry {
+      case let .single(item): items.append(item)
+      case let .userGroup(_, group, _): items.append(contentsOf: group)
+      case let .toolGroup(_, tools): items.append(contentsOf: tools)
+      case .replyEnd: break
+      }
+    }
+    return AgentFileLookup.transcriptCandidates(from: items, directory: configuration.directory)
   }
 
   convenience init(
@@ -412,9 +442,6 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
         body()
         return
       }
-#if DEBUG
-      self.layoutPassesForTesting += 1
-#endif
       let wasInLayoutSubviews = self.isInLayoutSubviews
       self.isInLayoutSubviews = true
       defer { self.isInLayoutSubviews = wasInLayoutSubviews }
@@ -574,6 +601,9 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     isListHidden = false
+    inlineAudioPlayer.fallbackPathsProvider = { [weak self] in
+      self?.inlineAudioFallbackPaths() ?? []
+    }
     isSceneInBackground = readSceneInBackground()
     // A drag the screen took as it left never reported its end.
     releaseStrandedGesture(reason: "reappeared")
@@ -589,9 +619,10 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     isListHidden = true
+    inlineAudioPlayer.pause()
     // A gesture the system took with the screen never ends here: the hand
     // isn't on the list when it's back.
-    if !collectionView.isTracking { isUserGestureActive = false }
+    if !collectionView.isTracking { visit.isUserGestureActive = false }
     forgetScrollToTop(reason: "disappeared")
     TouchProbe.transcriptPageChanged(reason: "disappeared")
     cancelBorrowedDrag()
@@ -647,13 +678,13 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
     traceTopEdgeIfNeeded()
     stabilizePrependLayoutAnchorToConvergence()
     let becameLayoutReady = establishContentLayoutIfNeeded()
-    let unfollowedAtRest = behavior.mode == .following && !isUserScrolling && !springActive && growths.isEmpty
+    let unfollowedAtRest = visit.behavior.mode == .following && !isUserScrolling && !springActive && visit.growths.isEmpty
       && abs(collectionView.contentOffset.y - contentOffsetBounds.upperBound) > 0.5
-    if hasLaidOutContent, revealGlide == nil, becameLayoutReady || layoutMetricsChanged(viewport) || unfollowedAtRest {
+    if hasLaidOutContent, visit.revealGlide == nil, becameLayoutReady || layoutMetricsChanged(viewport) || unfollowedAtRest {
       reportLayoutChanged()
     }
     // The first layout can also be found while a cell displays: land then too.
-    if hasLaidOutContent, landsOnNewMessagesAtFirstLayout { landOnNewMessages() }
+    if hasLaidOutContent, visit.landsOnNewMessagesAtFirstLayout { landOnNewMessages() }
     // Back on screen, the list lays out before it appears: decide then.
     landOnNewMessagesIfBack()
   }
@@ -704,21 +735,25 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
     // A draft becoming its session is the same transcript going on.
     let draftBecameSession = configuration.isDraft && configuration.sessionID == nil
       && !newConfiguration.isDraft && newConfiguration.sessionID != nil
-    let sessionChanged = (newConfiguration.sessionID != configuration.sessionID && !draftBecameSession)
+    let identityChanged: Bool = if let old = configuration.transcriptIdentity,
+                                   let next = newConfiguration.transcriptIdentity {
+      old != next
+    } else {
+      newConfiguration.sessionID != configuration.sessionID && !draftBecameSession
+    }
+    let sessionChanged = identityChanged
       || newConfiguration.historyGeneration != configuration.historyGeneration
-    let sendChanged = newConfiguration.sendGeneration != configuration.sendGeneration
+    let sendChanged = !sessionChanged && newConfiguration.sendGeneration != configuration.sendGeneration
 
     if sessionChanged {
       MarkHandoffTrace.record("session-change", in: view.window)
-      resetForSessionChange()
+      UIView.performWithoutAnimation { resetForSessionChange() }
     } else if draftBecameSession, hasLaidOutContent {
       // The draft's first content frame was drawn before there was a
       // session to tell; the session hears it now.
       LabMarks.mark("session_first_frame", sessionID: newConfiguration.sessionID)
       PerfTimeline.rowsShown(newConfiguration.sessionID, token: perfRows)
-      DispatchQueue.main.async { [weak self] in
-        self?.send(.firstContentFrameRendered)
-      }
+      scheduleFirstContentFrameRendered()
     }
     // Changing Reduce Motion only affects how later commands animate; the
     // reader's scroll mode and paging state carry on.
@@ -727,23 +762,23 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
     let layoutTuningChanged = layoutTuning != self.layoutTuning
     self.layoutTuning = layoutTuning
     let oldConfiguration = configuration
-    let wasBrowsingBeforeApply = !sessionChanged && behavior.mode == .browsing
+    let wasBrowsingBeforeApply = !sessionChanged && visit.behavior.mode == .browsing
     configuration = newConfiguration
     // A run that ends settles every reply's line hold, rows off screen too.
     if oldConfiguration.isRunning, !newConfiguration.isRunning { textReveal.settleAll() }
-    if sessionChanged {
-      pendingRowRedraw = false
-    } else if layoutTuningChanged {
-      redrawMessageRows()
-    } else if pendingRowRedraw, !isAnimatingDisclosure, !isPromoting {
-      pendingRowRedraw = false
-      redrawMessageRows()
+    if !sessionChanged {
+      if layoutTuningChanged {
+        redrawMessageRows()
+      } else if visit.pendingRowRedraw, !isAnimatingDisclosure, !isPromoting {
+        visit.pendingRowRedraw = false
+        redrawMessageRows()
+      }
     }
     if oldConfiguration != newConfiguration, sessionChanged || !oldConfiguration.differsOnlyInSnapshotRevision(from: newConfiguration) {
       applySnapshot(
         from: newConfiguration,
         previousConfiguration: sessionChanged ? nil : oldConfiguration,
-        isInitial: false
+        isInitial: sessionChanged
       )
       refreshReplySelection()
     }
@@ -757,7 +792,7 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
       && oldConfiguration.entries.first?.id != newConfiguration.entries.first?.id
     if oldConfiguration.isLoadingEarlier && !newConfiguration.isLoadingEarlier
       || earlierWindowAdvanced {
-      execute(behavior.handle(.earlierHistoryRequestCompleted))
+      execute(visit.behavior.handle(.earlierHistoryRequestCompleted))
     }
 
     // A following reader's send arrives like any other row, under its flight
@@ -767,10 +802,10 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
       clearReplySelection()
       // An idle send lands on its bubble; a steering send on its dim row.
       let sentStableID = newConfiguration.sentItemID.flatMap { itemID in
-        TranscriptEntry.entryID(containing: itemID, in: newConfiguration.entries).map { entryStableIDs[$0] ?? $0 }
-          ?? queuedStableIDs[itemID]
+        TranscriptEntry.entryID(containing: itemID, in: newConfiguration.entries).map { visit.entryStableIDs[$0] ?? $0 }
+          ?? visit.queuedStableIDs[itemID]
       }
-      let returnsToEnd = wasBrowsingBeforeApply || behavior.mode == .browsing
+      let returnsToEnd = wasBrowsingBeforeApply || visit.behavior.mode == .browsing
       // A send during a jump's glide (tapped, or a send before it) arrives
       // under that glide: a flight on top of it would be a second motion.
       let flies = !returnsToEnd && !isJumpGliding
@@ -786,73 +821,71 @@ final class TranscriptListViewController: UIViewController, UICollectionViewDele
 
 
   private func resetForSessionChange() {
-    TouchProbe.transcriptPageChanged(reason: "session_changed")
+    sessionChangeGeneration &+= 1
+    firstContentFrameLink?.invalidate()
+    firstContentFrameLink = nil
+    motionLink?.invalidate()
+    motionLink = nil
+    hasLaidOutContent = false
     cancelBorrowedDrag()
-    clearReplySelection()
-    disarmTouchedSelection()
     releaseKeyboardPlace(expectingKeyboardReturn: false, animated: false)
-    imagesMayShow = false
-    clearImagePreviewState()
-    stopBottomSpring()
-    stopReveal()
-    finishMorphs()
-    deferredReconfigureTask?.cancel()
-    deferredReconfigureTask = nil
-    deferredReconfigure = []
-    fadingPictures.forEach { $0.removeFromSuperview() }
-    fadingPictures = []
-    markHandoff?.cancel()
-    markHandoff = nil
-    emptyLoadingSince = nil
-    landedNewMessages = nil
-    landedWhileAway = nil
-    dropDividerMotion()
-    dividerSighting = nil
-    fittingNewMessages = nil
-    newMessagesDecision = nil
-    decidesNewMessagesWhenShown = false
-    landsOnNewMessagesAtFirstLayout = false
-    passedNewMessages = nil
-    finishSendFlights()
-    scrollEdgeBridge.sendTransition.cancel()
+    landKeyboardMove(at: nil)
+    releaseHeldSpace()
     if let baseInset = topGapBaseInset {
       topGapBaseInset = nil
-      topGapGeneration += 1
       collectionView.contentInset.top = baseInset
     }
-    // A new transcript starts at rest under the header until it lays out.
-    reportHeaderGeometry()
-    behavior = TranscriptScrollBehavior()
-    hasLaidOutContent = false
-    lastLayoutViewport = nil
-    pinnedGeometry = nil
-    arrivalsGlideAfter = .infinity
-    pendingEntrances = [:]
-    growths = [:]
-    ride.reset()
-    enteringItems = []
-    settledHeights = [:]
-    browsingRevisedRows = [:]
-    messageRowsByStableID = [:]
-    rowPropsByStableID = [:]
-    sessionLinkIDsByStableID = [:]
-    userRunsByStableID = [:]
-    entryStableIDs = [:]
-    queuedStableIDs = [:]
-    isUserGestureActive = false
-    isScrollingToTop = false
-    prependLayoutAnchor = nil
-    disclosure = TranscriptDisclosureState()
-    textReveal = TranscriptTextReveal()
-    agentReveal = TranscriptAgentMessageReveal()
-    linkPreviews = LinkPreviewStore(client: linkPreviewClient)
+    topGapGeneration &+= 1
+    TouchProbe.transcriptPageChanged(reason: "session_changed")
+    collectionView.stopScrollingAndZooming()
+    let topY = -collectionView.adjustedContentInset.top
+    if abs(collectionView.contentOffset.y - topY) > 0.01 {
+      scrollTrace?.expectOffsetChange("session-change")
+      moveOffset(to: topY)
+    }
+    lastSeenOffset = topY
+    lastSeenHeight = 0
+    for cell in demotedCells { cell.contentView.alpha = 1 }
+    demotedCells.removeAll()
+    // Release every previous session cell's hosted SwiftUI view, morph mask,
+    // and CALayer backing store (visible and hidden reusable cells alike) so
+    // excess cells from earlier sessions don't sit in UICollectionView's pool.
+    for case let cell as UICollectionViewCell in collectionView.subviews {
+      (cell as? TranscriptHostingCell)?.emptyRow = nil
+      Self.shedMorph(from: cell)
+      cell.contentConfiguration = nil
+    }
+    clearReplySelection()
+    disarmTouchedSelection()
+    clearImagePreviewState()
+    finishMorphs()
+    keepsMorphs.removeAll()
+    morphSnapshots.values.forEach { $0.removeFromSuperview() }
+    morphSnapshots.removeAll()
+    morphLabels.values.forEach { $0.removeFromSuperview() }
+    morphLabels.removeAll()
+    deferredReconfigureTask?.cancel()
+    deferredReconfigureTask = nil
+    fadingPictures.forEach { $0.removeFromSuperview() }
+    fadingPictures.removeAll()
+    markHandoff?.cancel()
+    markHandoff = nil
+    dropDividerMotion()
+    finishSendFlights()
+    scrollEdgeBridge.sendTransition.cancel()
+    disclosureMotion &+= 1
     clearDisclosureMasks()
-    installDisclosureMotion()
-    installLinkPreviewArrivals()
+    disclosure.reset()
+    textReveal.reset()
+    agentReveal.reset()
+    linkPreviews.reset()
+    inlineAudioPlayer.pause()
     repaintTask?.cancel()
     repaintTask = nil
-    pendingRepaintItems = []
-    execute(behavior.handle(.sessionChanged))
+    // A new transcript starts at rest under the header until it lays out.
+    reportHeaderGeometry()
+    visit = VisitState()
+    execute(visit.behavior.handle(.sessionChanged))
   }
 
   private func configureTopEdge() {

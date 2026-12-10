@@ -110,7 +110,7 @@ extension SessionFeature {
         return publishCache(state)
       }
       markFailed(pending, reason: error.message, in: &state)
-      // Sends behind it wait for Retry or Delete, so nothing is working.
+      // Only clear Working when no other local send is still moving.
       if !state.hasMovingLocalPrompt { state.isAwaitingReply = false }
       haptics.play(.error)
       if !state.callOwnsAudio, sceneWindow.isFront, experimentalFeatures(.soundEffects) { soundEffects.play(.error) }

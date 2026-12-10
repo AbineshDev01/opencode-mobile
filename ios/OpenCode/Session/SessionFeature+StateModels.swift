@@ -2,10 +2,6 @@ import ComposableArchitecture
 import Foundation
 
 extension SessionFeature.State {
-    var filteredModels: [OpenCodeModel] {
-      ModelSearch.rank(pickerModels, query: modelFilter, favorites: favoriteModelIDs)
-    }
-
     /// This server's model visibility while Hide Unused Models is on; nil
     /// leaves every picker listing the whole catalog.
     var modelVisibility: ModelVisibility? {
@@ -30,14 +26,6 @@ extension SessionFeature.State {
 
     var isFilteringModels: Bool {
       !modelFilter.trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    var favoriteModels: [OpenCodeModel] {
-      filteredModels.filter { favoriteModelIDs.contains($0.id) }
-    }
-
-    var unfavoriteModels: [OpenCodeModel] {
-      filteredModels.filter { !favoriteModelIDs.contains($0.id) }
     }
 
     var filteredProjects: [OpenCodeProject] {

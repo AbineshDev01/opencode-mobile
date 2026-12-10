@@ -30,7 +30,6 @@
         "SystemIntegrationTests",
         "TuningDrawerSpacingLabTests",
         "TuningPanelPiPLabTests",
-        "WelcomePreviewLabTests",
         "WhatsNewTests"
       ],
       "target": {

@@ -7,7 +7,7 @@ extension Text {
   /// inline links went ~200 levels deep and overflowed the 1 MB main-thread
   /// stack while measuring its row (TestFlight 735). Pairing neighbours keeps
   /// the depth at log2 of the count.
-  static func concatenated(_ parts: [Text]) -> Text {
+  nonisolated static func concatenated(_ parts: [Text]) -> Text {
     guard !parts.isEmpty else { return Text(verbatim: "") }
     var level = parts
     while level.count > 1 {

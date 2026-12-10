@@ -17,20 +17,23 @@ final class FirstRunCompareTests: FixtureUITestCase {
     launch(arguments: ["-tuning-enabled", "NO"], environment: ["OPENCODE_PASSWORD": "", "OPENCODE_LAB_FRESH_INSTALL": "1"])
   }
 
-  /// Finding 4 (and the welcome copy): the welcome as a new user sees it.
+  /// Finding 4 (and the welcome copy): the onboarding as a new user sees it.
   func testWelcome() async throws {
     launchFresh()
-    XCTAssertTrue(app.buttons["Scan Pairing Code"].waitForExistence(timeout: 15))
+    XCTAssertTrue(app.buttons["Scan Code"].waitForExistence(timeout: 15))
     try await Task.sleep(for: .seconds(1))
     try await markSyncPoint(.now)
     try await Task.sleep(for: .seconds(4))
     try await markSyncEnd()
   }
 
-  /// Finding 9: Paste with an empty clipboard.
+  /// Finding 9: Paste with an empty clipboard (the scanner's Paste Link; the simulator has no camera).
   func testWelcomePasteEmptyClipboard() async throws {
     launchFresh()
-    let paste = app.buttons.matching(NSPredicate(format: "label == 'Paste'")).firstMatch
+    let scan = app.buttons["Scan Code"]
+    XCTAssertTrue(scan.waitForExistence(timeout: 15))
+    tap(scan)
+    let paste = app.buttons.matching(NSPredicate(format: "label == 'Paste Link'")).firstMatch
     XCTAssertTrue(paste.waitForExistence(timeout: 15))
     try await Task.sleep(for: .seconds(2))
     try await markSyncPoint()

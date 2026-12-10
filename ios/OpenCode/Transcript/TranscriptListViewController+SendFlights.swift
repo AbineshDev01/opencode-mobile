@@ -157,18 +157,21 @@ extension TranscriptListViewController {
     let hiddenStamp = stamp.flatMap { visibleCell(for: $0) }?.contentView
     hiddenStamp?.alpha = 0
     let snapshot = scrollEdgeBridge.sendTransition.preparedSnapshot
-    let sessionID = configuration.sessionID
+    let changeGeneration = sessionChangeGeneration
 #if DEBUG
     if let stableID { SentRowTrace.start(self, item: .message(stableID)) }
 #endif
     DispatchQueue.main.async { [weak self] in
       hidden?.alpha = 1
       hiddenStamp?.alpha = 1
-      // A draft that became its session meanwhile is the same transcript.
-      guard let self, self.configuration.sessionID == sessionID || (sessionID == nil && self.configuration.sessionID != nil),
+      // A draft that became its session keeps the same `sessionChangeGeneration`.
+      guard let self, self.sessionChangeGeneration == changeGeneration,
             self.configuration.sendGeneration == generation else {
         // Its snapshot fades where it is, unless a later send replaced it.
         self?.scrollEdgeBridge.sendTransition.dissolvePrepared(snapshot)
+        if self?.configuration.sendGeneration == generation {
+          self?.scrollEdgeBridge.sendTransition.images.clearRememberedSources()
+        }
         return
       }
       self.landSentMessage(stableID: stableID, flies: flies, snapshot: snapshot, stamp: stamp)
@@ -177,17 +180,17 @@ extension TranscriptListViewController {
 
   /// The time stamp just above a sent message's bubble, if it has one.
   private func sentStamp(stableID: String?) -> ItemID? {
-    guard let stableID, case let .entry(entry, _, _)? = messageRowsByStableID[stableID],
+    guard let stableID, case let .entry(entry, _, _)? = visit.messageRowsByStableID[stableID],
           let promptID = entry.userMessageID else { return nil }
     let id = TranscriptTimeStamps.prefix + promptID
-    let item = ItemID.message(entryStableIDs[id] ?? id)
+    let item = ItemID.message(visit.entryStableIDs[id] ?? id)
     return dataSource.indexPath(for: item) == nil ? nil : item
   }
 
   /// Hides a sent bubble that is already on screen and about to be flown
   /// into, without snapshotting it.
   private func hideSentBubble(stableID: String?) -> UIView? {
-    guard let stableID, (!reduceMotion || scrollEdgeBridge.sendTransition.images.preparedSnapshot != nil), behavior.mode == .following,
+    guard let stableID, (!reduceMotion || scrollEdgeBridge.sendTransition.images.preparedSnapshot != nil), visit.behavior.mode == .following,
           let indexPath = dataSource.indexPath(for: .message(stableID)),
           let cell = collectionView.cellForItem(at: indexPath) else { return nil }
     cell.contentView.alpha = 0
@@ -204,34 +207,45 @@ extension TranscriptListViewController {
     let stamps = stamp.map { [$0] } ?? []
     let transition = scrollEdgeBridge.sendTransition
     let isQueued = configuration.sentItemID.map { configuration.queuedPillTexts[$0] != nil } ?? false
-    // Sends the composer couldn't snapshot as they left (dictation's ↑, a
-    // send that waited for uploads) fly from the composer's place instead,
-    // where the dictation bar was.
-    if flies || isQueued, !transition.isPrepared, !reduceMotion, let window = view.window,
-       let frame = scrollEdgeBridge.composerFrame, let text = sentText(stableID: stableID) {
-      transition.prepare(text: text, from: frame, in: window)
+    // Sends the composer couldn't snapshot as they left (dictation's ↑,
+    // hold-to-talk release, a send that waited for uploads, Share Sheet) fly
+    // from the composer's place instead, where the dictation bar was.
+    if flies || isQueued, !reduceMotion, let window = view.window,
+       let frame = scrollEdgeBridge.composerFrame {
+      if !transition.isPrepared, let text = sentText(stableID: stableID) {
+        transition.prepare(text: text, from: frame, in: window)
+      }
+      if flies, !isQueued, transition.images.preparedSnapshot == nil,
+         !transition.images.didSkipAllPrepared,
+         let images = sentImages(stableID: stableID) {
+        transition.images.prepare(images, from: frame, in: window, reduceMotion: reduceMotion)
+      }
     }
     // A queued send goes into the pill above the composer.
     if isQueued {
+      transition.images.clearRememberedSources()
       if reduceMotion { transition.cancelPrepared() } else { transition.flyIntoPill(scrollEdgeBridge.queuedPillFrame) }
       return
     }
     let fliesImages = transition.images.preparedSnapshot != nil
     if !flies && !fliesImages {
+      transition.images.clearRememberedSources()
       transition.dissolvePrepared(snapshot)
       if let stableID, !reduceMotion { beginEntrances(of: [.message(stableID)] + stamps) }
       return
     }
     guard let stableID, let itemID = configuration.sentItemID, transition.isPrepared, (!reduceMotion || fliesImages),
-          behavior.mode == .following else {
-      if fliesImages { SentImageFlight.probe("land skip=\(configuration.sentItemID == nil ? "noItem" : behavior.mode == .following ? "unprepared" : "notFollowing")") }
+          visit.behavior.mode == .following else {
+      if fliesImages { SentImageFlight.probe("land skip=\(configuration.sentItemID == nil ? "noItem" : visit.behavior.mode == .following ? "unprepared" : "notFollowing")") }
+      transition.images.clearRememberedSources()
       transition.cancelPrepared()
-      beginEntrances(of: stamps)
+      let entrance = stableID.flatMap { reduceMotion ? nil : [ItemID.message($0)] } ?? []
+      beginEntrances(of: entrance + stamps)
       return
     }
     // Image-only prompts end in a synthetic `-images` item. Landing probes
     // belong to the grouped user message, not to that last transport item.
-    let landingID = messageRowsByStableID[stableID].flatMap { Self.userMessage(in: $0)?.id } ?? itemID
+    let landingID = visit.messageRowsByStableID[stableID].flatMap { Self.userMessage(in: $0)?.id } ?? itemID
     let item = ItemID.message(stableID)
     collectionView.layoutIfNeeded()
     guard let indexPath = dataSource.indexPath(for: item) else {
@@ -275,10 +289,16 @@ extension TranscriptListViewController {
 
   /// The words a send shows: its bubble's, or the queued pill's.
   private func sentText(stableID: String?) -> String? {
-    if let stableID, let row = messageRowsByStableID[stableID], let text = Self.userMessage(in: row)?.displayText, !text.isEmpty {
+    if let stableID, let row = visit.messageRowsByStableID[stableID], let text = Self.userMessage(in: row)?.displayText, !text.isEmpty {
       return text
     }
     return configuration.sentItemID.flatMap { configuration.queuedPillTexts[$0] }.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  private func sentImages(stableID: String?) -> [OpenCodeImageAttachment]? {
+    guard let stableID, let row = visit.messageRowsByStableID[stableID],
+          let images = Self.userMessage(in: row)?.images, !images.isEmpty else { return nil }
+    return images
   }
 
   func stepSendFlights(timestamp: CFTimeInterval, targetTimestamp: CFTimeInterval) {
@@ -286,7 +306,7 @@ extension TranscriptListViewController {
       let transition = scrollEdgeBridge.sendTransition
       let cell = visibleCell(for: flight.item)
       let gap = transition.bubbleGap(itemID: flight.itemID, in: cell)
-      guard let step = flight.step(timestamp: timestamp, targetTimestamp: targetTimestamp, gap: gap, interrupted: isUserScrolling || sendFlightsInterrupted) else {
+      guard let step = flight.step(timestamp: timestamp, targetTimestamp: targetTimestamp, gap: gap, interrupted: isUserScrolling || visit.sendFlightsInterrupted) else {
         transition.stepLanding(itemID: flight.itemID, in: cell, progress: 1, frameTime: targetTimestamp)
         // Commit one fully landed frame before removing the copy. The old
         // code drew 99.5%, then removed its unseen 100% frame in the same turn.
@@ -299,7 +319,7 @@ extension TranscriptListViewController {
       sendFlights[flight.item] = flight
       transition.stepLanding(itemID: flight.itemID, in: cell, progress: step.progress, lift: step.lift, frameTime: targetTimestamp)
     }
-    sendFlightsInterrupted = false
+    visit.sendFlightsInterrupted = false
   }
 
   /// Lands `item`'s flight now, if one is in the air.

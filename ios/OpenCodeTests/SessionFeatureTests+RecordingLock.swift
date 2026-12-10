@@ -1,3 +1,4 @@
+import AVFoundation
 import ComposableArchitecture
 import Foundation
 import Testing
@@ -17,7 +18,7 @@ extension SessionFeatureTests {
       $0.uuid = .incrementing
       $0.dictation.start = { _ in streams.withValue { $0.removeFirst() } }
       $0.openCodeClient.sendPrompt = { _, _, text, _, _, _, _ in sent.withValue { $0.append(text) } }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in testSession() }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
@@ -171,7 +172,7 @@ extension SessionFeatureTests {
       $0.openCodeClient.sendPrompt = { _, _, text, attachments, _, _, delivery in
         sent.withValue { $0.append(SentPrompt(text: text, attachments: attachments.count, delivery: delivery)) }
       }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in testSession() }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
@@ -267,7 +268,7 @@ extension SessionFeatureTests {
         $0.dictation.start = { _ in transcripts }
         $0.dictation.stop = { _ in feed.finish() }
         $0.openCodeClient.sendPrompt = { _, _, text, _, _, _, _ in sent.withValue { $0.append(text) } }
-        $0.openCodeClient.waitForIdle = { _, _ in }
+        $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
         $0.openCodeClient.getSession = { _, _ in testSession() }
         $0.openCodeClient.transcript = { _, _, _ in [] }
         $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
@@ -485,6 +486,58 @@ extension SessionFeatureTests {
     }
     #expect(store.state.items.isEmpty)
     await store.finish()
+  }
+
+  @Test
+  func rawAVFAudioNopeErrorNeverSurfacesVerbatimAndClearsWhenTyping() async {
+    let rawError = NSError(domain: DictationError.avfAudioErrorDomain, code: 1_852_797_029)
+    let store = TestStore(initialState: makeState()) {
+      SessionFeature()
+    } withDependencies: {
+      $0.dictation.start = { _ in throw rawError }
+      $0.dictation.stop = { _ in }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+
+    await store.send(.micTapped) {
+      $0.dictationPhase = .preparing
+    }
+    await store.receive(.dictationStopped(errorMessage: "Couldn’t start dictation right now")) {
+      $0.dictationPhase = .idle
+      $0.dictationError = "Couldn’t start dictation right now"
+    }
+    #expect(store.state.dictationError?.contains("avfaudio") == false)
+    #expect(store.state.dictationError?.contains("1852797029") == false)
+
+    await store.send(\.binding.draft, "typed instead") {
+      $0.draft = "typed instead"
+      $0.dictationError = nil
+    }
+  }
+
+  @Test
+  func dictationErrorUserMessagesAndDiagnosticSummary() {
+    let nope = NSError(domain: DictationError.avfAudioErrorDomain, code: 1_852_797_029)
+    #expect(DictationError.userMessage(for: nope) == "Couldn’t start dictation right now")
+    #expect(DictationError.userMessage(for: nope, didStart: true) == "Couldn’t finish dictation")
+    #expect(DictationError.diagnosticSummary(for: nope) == "com.apple.coreaudio.avfaudio/1852797029 (nope)")
+    #expect(DictationError.isRetryableCaptureError(nope))
+
+    let siri = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.siriIsRecording.rawValue)
+    #expect(DictationError.userMessage(for: siri) == "Couldn’t start dictation while Siri is listening")
+    #expect(!DictationError.isRetryableCaptureError(siri))
+
+    let busy = NSError(domain: NSOSStatusErrorDomain, code: AVAudioSession.ErrorCode.insufficientPriority.rawValue)
+    #expect(DictationError.userMessage(for: busy) == "Couldn’t start dictation while another app is using the mic")
+    #expect(!DictationError.isRetryableCaptureError(busy))
+
+    let offline = URLError(.notConnectedToInternet)
+    #expect(DictationError.userMessage(for: offline) == "Couldn’t download the dictation model")
+    #expect(!DictationError.isRetryableCaptureError(offline))
+
+    let negative = NSError(domain: DictationError.avfAudioErrorDomain, code: -10863)
+    #expect(DictationError.diagnosticSummary(for: negative) == "com.apple.coreaudio.avfaudio/-10863")
+    #expect(DictationError.isRetryableCaptureError(negative))
   }
 
   @Test

@@ -123,9 +123,13 @@ struct PairingOpensDrawerAppTests {
     let items: [OpenCodeTranscriptItem] = [.userText(id: "u1", text: "Hello")]
     await store.receive(\.home.selectedTranscriptResponse) {
       $0.home?.selectedTranscriptFetch = nil
-      $0.home?.publishTranscript(sessionID: session.id, items: items)
-      $0.home?.persistTranscriptCache(including: session.id)
-      $0.home?.setSeenWatermark(SessionSeenWatermark(itemID: "u1", viewedMilliseconds: 1_000), for: session.id)
+      // `_cachedTranscriptSnapshots` is `@Shared`, so TestStore observes the write
+      // performed synchronously by the chained `.acceptedTranscriptUpdated`.
+      if let savedCache = $0.home?.transcriptCache {
+        $0.home?.publishTranscript(sessionID: session.id, items: items)
+        $0.home?.persistTranscriptCache(including: session.id)
+        $0.home?.transcriptCache = savedCache
+      }
     }
     await store.receive(\.home.sessionDetail.presented.transcriptResponse) {
       $0.home?.sessionDetail?.initialTranscriptRequestIsExternal = false
@@ -133,7 +137,9 @@ struct PairingOpensDrawerAppTests {
       $0.home?.sessionDetail?.isLoading = false
       $0.home?.sessionDetail?.items = items
     }
-    await store.receive(\.home.sessionDetail.presented.acceptedTranscriptUpdated)
+    await store.receive(\.home.sessionDetail.presented.acceptedTranscriptUpdated) {
+      $0.home?.publishTranscript(sessionID: session.id, items: items)
+    }
   }
 
   @Test
@@ -243,21 +249,14 @@ struct PairingOpensDrawerAppTests {
 
     await store.send(.home(.sessionTapped(older.id))) {
       $0.$lastViewedSessionIDs.withLock { $0[self.paired.persistenceID] = older.id }
-      let key = $0.home!.sessionKey(older.id)
-      $0.home?.$sessionReadDates.withLock { $0[key] = older.updatedAt }
+      var detail = $0.home!.makeDetail(for: older, externalTranscript: true)
+      detail.awaitsInitialViewReceipt = true
+      $0.home?.sessionDetail = detail
       let transition = $0.home!.detailGeneration
-      $0.home?.markReadLocally(older)
       $0.home?.selectedTranscriptFetch = .init(sessionID: older.id, transition: transition)
       $0.home?.drawerOpenRequest = nil
     }
     #expect(store.state.home?.opensDrawerForPairing == false)
-    await store.receive(\.home.sessionNavigationReady) {
-      let detail = $0.home!.makeDetail(for: older, externalTranscript: true)
-      $0.home?.sessionDetail = detail
-      let transition = $0.home!.detailGeneration
-      $0.home?.selectedTranscriptFetch?.transition = transition
-    }
-    await store.receive(\.home.viewAcknowledged)
     gates.transcript.continuation.yield()
     await receiveTranscript(store, older)
 

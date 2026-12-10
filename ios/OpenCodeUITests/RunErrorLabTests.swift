@@ -23,7 +23,7 @@ final class RunErrorLabTests: SessionLabUITestCase {
   }
 
   private func open(_ checkpoint: String, arguments: [String] = []) async throws {
-    try await start(mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments)
+    try await start(mode: checkpoint, launchArguments: arguments)
     XCTAssertTrue(text(containing: "Tighten the drawer").waitForExistence(timeout: 15))
     try await Task.sleep(for: .seconds(2))
   }
@@ -147,7 +147,7 @@ final class RunErrorLabTests: SessionLabUITestCase {
         }
         shot("\(kind.checkpoint)-\(appearance)")
       }
-      try await start(mode: "run-retry", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments(appearance))
+      try await start(mode: "run-retry", launchArguments: interfaceStyleArguments(appearance))
       XCTAssertTrue(text(containing: "Rate limit reached · retrying in").waitForExistence(timeout: 15), "The Working line counts down")
       shot("run-retry-\(appearance)")
     }
@@ -212,12 +212,7 @@ final class RunErrorLabTests: SessionLabUITestCase {
   /// draft → Undo.
   func testEditMessagesCompare() async throws {
     let isBefore = ProcessInfo.processInfo.environment["LAB_COMPARE_SIDE"] == "before"
-    try await start(
-      mode: "run-error-stopped",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark")
-    )
+    try await start(mode: "run-error-stopped", launchArguments: interfaceStyleArguments("dark"))
     let firstBubble = text(containing: "Help me improve the session screen")
     let secondBubble = text(containing: "Tighten the drawer")
     let messageField = answerField(named: "Message")
@@ -300,12 +295,7 @@ final class RunErrorLabTests: SessionLabUITestCase {
 
   /// Moment clip for Revert to Here → draft → Undo (`scripts/record-moment.sh RunErrorLabTests/testRevertToHereAndUndoMoment`).
   func testRevertToHereAndUndoMoment() async throws {
-    try await start(
-      mode: "run-error-stopped",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark")
-    )
+    try await start(mode: "run-error-stopped", launchArguments: interfaceStyleArguments("dark"))
     let firstBubble = text(containing: "Help me improve the session screen")
     let secondBubble = text(containing: "Tighten the drawer")
     let messageField = answerField(named: "Message")

@@ -119,7 +119,7 @@ const SOURCE_LOCATION_FALLBACKS: Record<string, string> = {
   'S:photo-sheet-foot': 'OpenCode/Composer/PlusMenu/PlusPhotoSheet.swift:463',
   'S:model-sheet-glass': 'OpenCode/Session/SessionView+ModelPicker.swift:71 · OpenCode/Composer/ComposerMorph.swift:662',
   'S:model-sheet-outgoing': 'OpenCode/Session/SessionView+ModelPicker.swift:75 · OpenCode/Composer/ComposerMorph.swift:697',
-  'S:model-sheet-content': 'OpenCode/Session/SessionView+ModelPicker.swift:91 · OpenCode/Composer/ModelPicker/FusedModelPickerPanel.swift:1',
+  'S:model-sheet-content': 'OpenCode/Session/SessionView+ModelPicker.swift:91 · OpenCode/Composer/ModelPicker/OnePickerSurface.swift:1',
 }
 
 function inferLayerSourceLocation(layer: any): string | null {

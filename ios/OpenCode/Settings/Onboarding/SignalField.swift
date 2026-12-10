@@ -1,3 +1,4 @@
+#if !APP_STORE
 import MetalKit
 import SwiftUI
 
@@ -118,6 +119,8 @@ struct SignalFieldView: View {
   }
 }
 
+#endif
+
 /// A spring in duration and bounce (ω = 2π / duration, ζ = 1 − bounce),
 /// stepped at a fixed 480 Hz like knobs' solver: a new target keeps the
 /// position and velocity it has.
@@ -157,6 +160,7 @@ nonisolated struct FieldSpring: Equatable, Sendable {
   var isAtRest: Bool { value == target && velocity == 0 }
 }
 
+#if !APP_STORE
 /// Springs the field's channels toward the scene and draws them.
 final class SignalFieldRenderer: NSObject, MTKViewDelegate, DotScopeMetalRenderer {
   private struct Uniforms {
@@ -377,3 +381,4 @@ final class SignalFieldRenderer: NSObject, MTKViewDelegate, DotScopeMetalRendere
     )
   }
 }
+#endif

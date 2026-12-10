@@ -349,22 +349,19 @@ nonisolated enum PerfTimeline {
 /// The display link behind `PerfTimeline`'s rendered frames, running only
 /// while a snapshot waits for an on-screen transcript.
 @MainActor
-private final class PerfFrames: NSObject {
+private final class PerfFrames {
   fileprivate static let shared = PerfFrames()
   private var link: CADisplayLink?
 
   func wake() {
     guard link == nil else { return }
-    let link = CADisplayLink(target: self, selector: #selector(tick))
-    link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-    link.add(to: .main, forMode: .common)
-    self.link = link
-  }
-
-  @objc private func tick() {
-    guard !PerfTimeline.frameTick() else { return }
-    link?.invalidate()
-    link = nil
+    link = DisplayLinkTarget.link(
+      preferredFrameRateRange: CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+    ) { [weak self] link in
+      guard !PerfTimeline.frameTick() else { return }
+      link.invalidate()
+      self?.link = nil
+    }
   }
 }
 

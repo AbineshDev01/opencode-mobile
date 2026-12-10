@@ -24,12 +24,7 @@ final class SettingsAppearanceLabTests: SessionLabUITestCase {
   }
 
   func testAppearanceSettingsUpdatesPreviewAndSessionThemeLive() async throws {
-    try await start(
-      mode: "markdown",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark") + ["-tuning-enabled", "NO"]
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark") + ["-tuning-enabled", "NO"])
     let heading = text(containing: "What I would change")
     XCTAssertTrue(heading.waitForExistence(timeout: 8))
 
@@ -190,8 +185,6 @@ final class SettingsAppearanceLabTests: SessionLabUITestCase {
        ProcessInfo.processInfo.environment["OPENCODE_LAB_A11Y_STILLS"] == "1" {
       try await start(
         mode: "markdown",
-        expectsReview: false,
-        sessionTitle: "Session rendering lab",
         launchArguments: interfaceStyleArguments("dark") + [
           "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL",
           "-tuning-enabled", "NO",
@@ -243,12 +236,7 @@ final class SettingsAppearanceLabTests: SessionLabUITestCase {
   }
 
   func testReturnKeySendsToggleAndComposerNewline() async throws {
-    try await start(
-      mode: "markdown",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark") + ["-tuning-enabled", "NO"]
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark") + ["-tuning-enabled", "NO"])
     let heading = text(containing: "What I would change")
     XCTAssertTrue(heading.waitForExistence(timeout: 8))
 
@@ -311,8 +299,6 @@ final class SettingsAppearanceLabTests: SessionLabUITestCase {
       for theme in themes {
         try await start(
           mode: "markdown",
-          expectsReview: false,
-          sessionTitle: "Session rendering lab",
           launchArguments: interfaceStyleArguments(appearance) + [
             "-lab-appearance", appearance,
             "-lab-theme", theme,

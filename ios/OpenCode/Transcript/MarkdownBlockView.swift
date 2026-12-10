@@ -1,3 +1,4 @@
+import Sharing
 import SwiftUI
 
 /// One rendered Markdown block, shared by assistant replies, compaction
@@ -66,7 +67,7 @@ struct MarkdownBlockView: View {
     if imagePreviews, files.contains(where: { $0.kind == .image }) {
       AgentImageGallery(files: files, server: server, directory: directory, onPreviewImage: onPreviewImage, onOpenFile: onOpenFile)
     } else {
-      AgentFileCards(files: files, onOpen: onOpenFile)
+      AgentFileCards(files: files, server: server, directory: directory, onOpen: onOpenFile)
     }
   }
 
@@ -133,8 +134,14 @@ struct MarkdownBlockView: View {
       MarkdownTable(header: header, rows: rows)
     case let .math(math):
       MathDisplayView(math: math)
-    case let .mermaid(source):
-      MermaidDiagramCard(source: source, onPreview: onPreviewImage)
+    case let .mermaid(source), let .streamingMermaid(source):
+      MermaidBlockView(
+        blockID: block.id,
+        source: source,
+        isOpenFence: block.kind.isStreamingMermaid,
+        isStreaming: isGrowingTail && block.kind.isStreamingMermaid,
+        onPreview: onPreviewImage
+      )
     }
   }
 
@@ -146,8 +153,8 @@ struct MarkdownBlockView: View {
   /// Link Icons: the text's web links with their icon slots, in the
   /// transcript only (its rows reload when an icon arrives). Nil at Today.
   private func linkIcons(_ text: AttributedString, font: UIFont) -> InlineLinkPresentation? {
-    guard linkStyle != .today, let linkStore, !InlineMath.contains(text),
-          let decorated = InlineLinkText.decorate(text, style: linkStyle, isGrowing: isGrowingTail)
+    guard let linkStore,
+          let decorated = PresentedMarkdownText.decorateLinks(text, style: linkStyle, isGrowing: isGrowingTail)
     else { return nil }
     // Read so an icon's arrival, which reloads the row, redraws it.
     let _ = linkRevision
@@ -251,6 +258,28 @@ struct MarkdownBlockView: View {
     }
     .inlineLinkIcons(shown.links, style: linkStyle, store: linkStore, row: linkRow)
     .reportsSessionLinks(shown.sessionIDs, to: sessionLinks)
+  }
+}
+
+/// Reads the Native Mermaid experiment switch only on Mermaid blocks so prose
+/// blocks never open an extra `@Shared` observation, while keeping one stable
+/// SwiftUI identity across `.streamingMermaid` → `.mermaid`.
+private struct MermaidBlockView: View {
+  let blockID: Int
+  let source: String
+  let isOpenFence: Bool
+  let isStreaming: Bool
+  let onPreview: (TranscriptImagePreview) -> Void
+  @Shared(.experimental(.nativeMermaid)) private var nativeMermaidExperiment
+
+  var body: some View {
+    if ExperimentalFeature.nativeMermaid.isActive(nativeMermaidExperiment) {
+      NativeMermaidCard(source: source, blockID: blockID, isStreaming: isStreaming, onPreview: onPreview)
+    } else if isOpenFence {
+      MermaidDiagramCard.codeBand(source: source)
+    } else {
+      MermaidDiagramCard(source: source, onPreview: onPreview)
+    }
   }
 }
 
@@ -366,27 +395,37 @@ struct MarkdownStyle {
     return base.monospacedDigit()
   }
 
-  func headingPointSize(_ level: Int) -> CGFloat {
-    let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+  private struct HeadingSpec {
+    var size: CGFloat
+    var standardSize: CGFloat
+    var uiStyle: UIFont.TextStyle
+    var swiftStyle: Font.TextStyle
+    var baseFont: Font?
+    var weight: DrawerFontWeight
+    var usesPreferredHeadline = false
+  }
+
+  private func headingSpec(_ level: Int) -> HeadingSpec {
     switch level {
     case 1:
-      let size = store.value(of: TranscriptTunables.h1Size)
-      return size == 22
-        ? UIFont.preferredFont(forTextStyle: .title2, compatibleWith: traits).pointSize
-        : Self.scaledPointSize(size, relativeTo: .title2, dynamicTypeSize: dynamicTypeSize)
+      return HeadingSpec(size: store.value(of: TranscriptTunables.h1Size), standardSize: 22, uiStyle: .title2, swiftStyle: .title2, baseFont: .title2, weight: .bold)
     case 2:
-      let size = store.value(of: TranscriptTunables.h2Size)
-      return size == 20
-        ? UIFont.preferredFont(forTextStyle: .title3, compatibleWith: traits).pointSize
-        : Self.scaledPointSize(size, relativeTo: .title3, dynamicTypeSize: dynamicTypeSize)
+      return HeadingSpec(size: store.value(of: TranscriptTunables.h2Size), standardSize: 20, uiStyle: .title3, swiftStyle: .title3, baseFont: .title3, weight: .semibold)
     case 3:
       let size = store.value(of: TranscriptTunables.h3Size)
-      return size == 17
-        ? UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits).pointSize
-        : Self.scaledPointSize(size, relativeTo: .headline, dynamicTypeSize: dynamicTypeSize)
+      let weight = store.value(of: TranscriptTunables.h3Weight)
+      return HeadingSpec(size: size, standardSize: 17, uiStyle: .headline, swiftStyle: .headline, weight: weight, usesPreferredHeadline: size == 17 && weight == .semibold)
     default:
-      return UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits).pointSize
+      return HeadingSpec(size: 17, standardSize: 17, uiStyle: .headline, swiftStyle: .headline, weight: .semibold, usesPreferredHeadline: true)
     }
+  }
+
+  func headingPointSize(_ level: Int) -> CGFloat {
+    let spec = headingSpec(level)
+    let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+    return spec.size == spec.standardSize
+      ? UIFont.preferredFont(forTextStyle: spec.uiStyle, compatibleWith: traits).pointSize
+      : Self.scaledPointSize(spec.size, relativeTo: spec.uiStyle, dynamicTypeSize: dynamicTypeSize)
   }
 
   func headingMathFontSize(_ level: Int) -> CGFloat {
@@ -394,72 +433,27 @@ struct MarkdownStyle {
   }
 
   func headingUIFont(_ level: Int) -> UIFont {
-    let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-    switch level {
-    case 1:
-      return UIFont.systemFont(ofSize: headingPointSize(1), weight: .bold)
-    case 2:
-      return UIFont.systemFont(ofSize: headingPointSize(2), weight: .semibold)
-    case 3:
-      let size = store.value(of: TranscriptTunables.h3Size)
-      let weight: UIFont.Weight = switch store.value(of: TranscriptTunables.h3Weight) {
-      case .regular: .regular
-      case .medium: .medium
-      case .semibold: .semibold
-      case .bold: .bold
-      }
-      if size == 17, weight == .semibold {
-        return UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
-      }
-      return UIFont.systemFont(ofSize: headingPointSize(3), weight: weight)
-    default:
-      return UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
+    let spec = headingSpec(level)
+    if spec.usesPreferredHeadline {
+      let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+      return UIFont.preferredFont(forTextStyle: spec.uiStyle, compatibleWith: traits)
     }
+    return UIFont.systemFont(ofSize: headingPointSize(level), weight: spec.weight.uiWeight)
   }
 
   /// Inline code inside a heading uses the heading's size, monospaced and semibold.
   func headingCodeFont(_ level: Int) -> Font {
-    switch level {
-    case 1:
-      let size = store.value(of: TranscriptTunables.h1Size)
-      return size == 22
-        ? .system(.title2, design: .monospaced).weight(.semibold)
-        : Self.scaledFont(size: size, weight: .semibold, design: .monospaced, relativeTo: .title2, dynamicTypeSize: dynamicTypeSize)
-    case 2:
-      let size = store.value(of: TranscriptTunables.h2Size)
-      return size == 20
-        ? .system(.title3, design: .monospaced).weight(.semibold)
-        : Self.scaledFont(size: size, weight: .semibold, design: .monospaced, relativeTo: .title3, dynamicTypeSize: dynamicTypeSize)
-    case 3:
-      let size = store.value(of: TranscriptTunables.h3Size)
-      return size == 17
-        ? .system(.headline, design: .monospaced).weight(.semibold)
-        : Self.scaledFont(size: size, weight: .semibold, design: .monospaced, relativeTo: .headline, dynamicTypeSize: dynamicTypeSize)
-    default:
-      return .system(.headline, design: .monospaced).weight(.semibold)
-    }
+    let spec = headingSpec(level)
+    return spec.size == spec.standardSize
+      ? .system(spec.swiftStyle, design: .monospaced).weight(.semibold)
+      : Self.scaledFont(size: spec.size, weight: .semibold, design: .monospaced, relativeTo: spec.uiStyle, dynamicTypeSize: dynamicTypeSize)
   }
 
   func headingFont(_ level: Int) -> Font {
-    switch level {
-    case 1:
-      let size = store.value(of: TranscriptTunables.h1Size)
-      return size == 22
-        ? .title2.weight(.bold)
-        : Self.scaledFont(size: size, weight: .bold, relativeTo: .title2, dynamicTypeSize: dynamicTypeSize)
-    case 2:
-      let size = store.value(of: TranscriptTunables.h2Size)
-      return size == 20
-        ? .title3.weight(.semibold)
-        : Self.scaledFont(size: size, weight: .semibold, relativeTo: .title3, dynamicTypeSize: dynamicTypeSize)
-    case 3:
-      let size = store.value(of: TranscriptTunables.h3Size)
-      let weight = store.value(of: TranscriptTunables.h3Weight).weight
-      if size == 17, weight == .semibold { return .headline }
-      return Self.scaledFont(size: size, weight: weight, relativeTo: .headline, dynamicTypeSize: dynamicTypeSize)
-    default:
-      return .headline
-    }
+    let spec = headingSpec(level)
+    if spec.usesPreferredHeadline { return .headline }
+    if let base = spec.baseFont, spec.size == spec.standardSize { return base.weight(spec.weight.weight) }
+    return Self.scaledFont(size: spec.size, weight: spec.weight.weight, relativeTo: spec.uiStyle, dynamicTypeSize: dynamicTypeSize)
   }
 
   static func scaledPointSize(
@@ -517,7 +511,7 @@ struct MarkdownStyle {
 
   private static func standsApart(_ kind: OpenCodeMarkdownBlock.Kind) -> Bool {
     switch kind {
-    case .code, .table, .image, .pullRequest, .files, .divider, .math, .mermaid: true
+    case .code, .table, .image, .pullRequest, .files, .divider, .math, .mermaid, .streamingMermaid: true
     default: false
     }
   }

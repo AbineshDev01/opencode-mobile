@@ -19,8 +19,8 @@ struct DrawerRowInteraction {
   var reorderable: Bool = true
   var pinDrag: DrawerPinDrag? = nil
   var select: () -> Void
-  /// A finger rested on the row (`Coordinator.pressDelay`) or tapped it,
-  /// ahead of the tap's selection; never a finger that scrolls the list.
+  /// A finger rested on the row (`Coordinator.pressDelay`) ahead of a tap;
+  /// quick taps go straight to `select`, and a scrolling finger never reads.
   var pressed: () -> Void
   var menu: () -> UIMenu
   var beginDrag: ((any UIDragSession, UIView?) -> Void)? = nil
@@ -33,6 +33,8 @@ struct DrawerRowInteraction {
   /// Gives `view` the row's touches, all answered by `coordinator`: the
   /// hold menu, the lift and drag, drops, the tap and the touch observer.
   static func install(on view: DrawerRowView, coordinator: Coordinator) {
+    coordinator.rowView = view
+    Coordinator.coordinators.add(coordinator)
     view.sessionID = coordinator.row.sessionID
     view.addInteraction(UIContextMenuInteraction(delegate: coordinator))
     let drag = UIDragInteraction(delegate: coordinator)
@@ -102,18 +104,24 @@ struct DrawerRowInteraction {
     private var fingers = 0
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
       began(view, fingers == 0)
-      fingers += touches.count
+      fingers += max(1, touches.count)
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+      fingers = max(0, fingers - max(1, touches.count))
+      guard fingers == 0 else { return }
       ended(false)
       state = .failed
     }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+      fingers = 0
       ended(true)
       state = .failed
     }
     override func reset() {
-      fingers = 0
+      if fingers > 0 {
+        fingers = 0
+        ended(true)
+      }
       super.reset()
     }
   }
@@ -128,6 +136,7 @@ struct DrawerRowInteraction {
       init(id: String) { self.id = id }
     }
     var row: DrawerRowInteraction
+    fileprivate weak var rowView: DrawerRowView?
     init(row: DrawerRowInteraction) { self.row = row }
     @objc func selectRow() { row.select() }
 
@@ -232,6 +241,7 @@ struct DrawerRowInteraction {
     /// row other than the one lifted (and a reordered row's coordinator can
     /// miss its own end), so the end of any drag clears them all.
     private static let liftViews = NSHashTable<UIView>.weakObjects()
+    fileprivate static let coordinators = NSHashTable<Coordinator>.weakObjects()
     #if DEBUG
     /// `-lab-lift-trace`: the lift and the cover are findable by UI tests.
     static let isTraced = ProcessInfo.processInfo.arguments.contains("-lab-lift-trace")
@@ -249,6 +259,26 @@ struct DrawerRowInteraction {
     static func releaseAllHeld() {
       for lift in liftViews.allObjects { lift.removeFromSuperview() }
       liftViews.removeAllObjects()
+    }
+
+    /// Cancels every row's held bitmap, proxy, cover, timers, open menu, and
+    /// list hold when the drawer closes or leaves the screen (#326).
+    static func cancelAllHeld() {
+      for coordinator in coordinators.allObjects {
+        coordinator.cancelHeldAndMenu()
+      }
+      releaseAllHeld()
+    }
+
+    func cancelHeldAndMenu() {
+      if let view = rowView {
+        for case let menu as UIContextMenuInteraction in view.interactions {
+          menu.dismissMenu()
+        }
+      }
+      isDragActive = false
+      lastHeld = nil
+      releaseHeld()
     }
 
     func releaseHeld() {
@@ -345,7 +375,7 @@ struct DrawerRowInteraction {
     /// cancelled touch can be the menu taking the touch over, so a moment
     /// later, by when the menu would be showing.
     func touchEnded(cancelled: Bool = false) {
-      endPress(tapped: !cancelled)
+      cancelPendingPress()
       guard held != nil else { return }
       pendingRelease?.cancel()
       // The list scrolling or the drawer moving took the touch: the row goes
@@ -386,10 +416,11 @@ struct DrawerRowInteraction {
 
     /// A finger landing on a moving list stops it, and one that starts a
     /// scroll isn't choosing a row: neither reads a transcript. Only a
-    /// finger that rests, or taps, does.
+    /// finger that rests long enough to pre-warm ahead of the tap does;
+    /// a quick tap lets `select` own the transcript request directly without
+    /// launching a duplicate read that `sessionTapped` immediately cancels.
     private func beginPress(in view: UIView?) {
-      pendingPress?.work.cancel()
-      pendingPress = nil
+      cancelPendingPress()
       let list = Self.scrollView(containing: view)
       guard !Self.isMoving(list) else { return }
       let work = DispatchWorkItem { [weak self] in self?.firePress() }
@@ -397,11 +428,11 @@ struct DrawerRowInteraction {
       DispatchQueue.main.asyncAfter(deadline: .now() + Self.pressDelay, execute: work)
     }
 
-    /// The finger lifted before the delay: a tap commits the press now.
-    private func endPress(tapped: Bool) {
-      guard let pending = pendingPress else { return }
-      pending.work.cancel()
-      if tapped { firePress() } else { pendingPress = nil }
+    /// The finger lifted before the delay: cancel the speculative pre-warm so
+    /// a quick tap does not race `select` with a duplicate transcript request.
+    private func cancelPendingPress() {
+      pendingPress?.work.cancel()
+      pendingPress = nil
     }
 
     private func firePress() {
@@ -415,7 +446,10 @@ struct DrawerRowInteraction {
       var ancestor = view?.superview
       while let current = ancestor {
         let panning = current.gestureRecognizers?.contains { recognizer in
-          recognizer is UIPanGestureRecognizer && (recognizer.state == .began || recognizer.state == .changed)
+          if let directional = recognizer as? DirectionalPanGestureRecognizer, directional.isEngaged {
+            return true
+          }
+          return recognizer is UIPanGestureRecognizer && (recognizer.state == .began || recognizer.state == .changed)
         } ?? false
         if panning { return true }
         ancestor = current.superview
@@ -456,9 +490,16 @@ struct DrawerRowInteraction {
     /// A new hold: the row's bitmap, its lift exactly over it and the
     /// invisible stand-in UIKit lifts. The row hides on the same frame its
     /// copy appears, and the copy's surface comes up on `Motion.press`.
+    private func canPresentLift(from view: UIView?) -> Bool {
+      guard let view, view.window != nil, ViewVisibilityObserver.isShown(view),
+            view.isUserInteractionEnabled, !view.traitCollection.isScreenCovered
+      else { return false }
+      return true
+    }
+
     @discardableResult
-    private func hold(_ view: UIView?) -> Bool {
-      guard let view, let window = view.window else { return false }
+    func hold(_ view: UIView?) -> Bool {
+      guard canPresentLift(from: view), let view, let window = view.window else { return false }
       // A new hold never reuses an earlier one's bitmap or frame, and an
       // earlier hold's pending release never reaches it.
       releaseHeld()
@@ -779,6 +820,10 @@ struct DrawerRowInteraction {
     // A hold that only opens the menu never begins a session, so the row is
     // hidden only once the drag really starts.
     func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: any UIDragSession) {
+      guard canPresentLift(from: interaction.view) else {
+        cancelActiveDrag(near: interaction.view)
+        return
+      }
       diagnostics?.began(row.sessionID)
       isDragActive = true
       resumeList()

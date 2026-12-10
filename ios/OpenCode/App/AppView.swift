@@ -10,12 +10,14 @@ import SwiftUI
 #endif
 struct AppView: View {
   @Bindable var store: StoreOf<AppFeature>
+#if !APP_STORE
   @Environment(\.tuningOverlay) private var tuningOverlay
   private var tuning: StoreOf<TuningFeature> { tuningOverlay.store }
+  private var isPlaygroundActive: Bool { TuningAccess.isAvailable && tuning.activePlayground != nil }
+#endif
   @State private var revealsPassword = false
   @State private var didCopyErrorReport = false
   @State private var serverPendingRemoval: OpenCodeServer?
-  @Shared(.experimental(.welcomePreview)) private var welcomePreview
   @Shared(.experimental(.shareScreenWithAgents)) private var shareScreenWithAgents
   @FocusState private var focusedCredentialField: CredentialField?
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -25,36 +27,44 @@ struct AppView: View {
   private static let columnWidth: CGFloat = 520
 
   var body: some View {
-    Group {
-      if TuningAccess.isAvailable, let playground = tuning.activePlayground {
-        TuningPlaygroundView(
-          playground: playground,
-          onSelectPlayground: { tuningOverlay.openPlayground($0) },
-          onClose: { tuningOverlay.openPlayground(nil) }
-        )
-        .transition(.opacity)
-      } else if let homeStore = store.scope(\.home, action: \.home) {
-        HomeView(store: homeStore)
-      } else if store.savedServers.isEmpty, ExperimentalFeature.welcomePreview.isActive(welcomePreview) {
-        WelcomeView(
-          store: store.scope(state: \.welcome, action: \.welcome),
-          progress: store.connectionProgressLabel,
-          problem: store.errorMessage,
-          diagnosis: store.diagnosis,
-          isDiagnosing: store.isDiagnosingConnection,
-          onLoadInstantDiagnosis: { store.send(.loadInstantDiagnosis) },
-          onFixAction: { store.send(.diagnosisFixTapped($0)) }
-        )
-      } else {
-        connectionView
+    ZStack {
+      Group {
+#if !APP_STORE
+        if TuningAccess.isAvailable, let playground = tuning.activePlayground {
+          TuningPlaygroundView(
+            playground: playground,
+            onSelectPlayground: { tuningOverlay.openPlayground($0) },
+            onClose: { tuningOverlay.openPlayground(nil) }
+          )
+          .transition(.opacity)
+        } else {
+          appRootContent
+        }
+#else
+        appRootContent
+#endif
+      }
+      // The first run's onboarding, over the app while its first pairing
+      // lands: one view from Scan to Connected, so the field never restarts.
+      if showsResonance {
+        ResonanceView(store: store)
+          .transition(.opacity)
       }
     }
+    .animation(Motion.surface.animation(reduceMotion: reduceMotion), value: showsResonance)
+#if !APP_STORE
     // The playground and the app swap on the same frame.
-    .animation(Motion.swap.animation(reduceMotion: reduceMotion), value: TuningAccess.isAvailable && tuning.activePlayground != nil)
+    .animation(Motion.swap.animation(reduceMotion: reduceMotion), value: isPlaygroundActive)
     .launchBloomColdStart(
       isContentReady: isColdLaunchContentReady,
-      isPlaygroundMode: TuningAccess.isAvailable && tuning.activePlayground != nil
+      isPlaygroundMode: isPlaygroundActive
     )
+#else
+    .launchBloomColdStart(
+      isContentReady: isColdLaunchContentReady,
+      isPlaygroundMode: false
+    )
+#endif
     .applyAppAppearance()
     // Over Home too: the drawer adds and edits servers without leaving it.
     .sheet(isPresented: $store.isEditingServer) {
@@ -84,7 +94,12 @@ struct AppView: View {
       // Its password and headers, out of problem reports and voice screenshots.
       .hidesFromScreenshots()
     }
-    .sheet(isPresented: $store.isScanningPairingCode) {
+    // The onboarding draws its own scanner, pairing prompt and pairing errors;
+    // it opens the full server form above when an address it was given fails.
+    .sheet(isPresented: Binding(
+      get: { store.isScanningPairingCode && !showsResonance },
+      set: { $store.isScanningPairingCode.wrappedValue = $0 }
+    )) {
       PairingScannerView(
         onScanned: { store.send(.pairingCodeScanned($0)) },
         onCancel: { store.send(.scannerDismissed) }
@@ -97,14 +112,14 @@ struct AppView: View {
     .errorAlert(
       "Couldn’t Pair with Server",
       message: Binding(
-        get: { store.pairingError },
+        get: { showsResonance ? nil : store.pairingError },
         set: { if $0 == nil { store.send(.pairingErrorDismissed) } }
       )
     )
     .alert(
       store.pendingPairing?.title ?? "",
       isPresented: Binding(
-        get: { store.pendingPairing != nil },
+        get: { store.pendingPairing != nil && !showsResonance },
         set: {
           if !$0, let id = store.pendingPairing?.id {
             store.send(.pairingCancelled(id: id))
@@ -180,6 +195,26 @@ struct AppView: View {
     return tools
   }
 
+  @ViewBuilder
+  private var appRootContent: some View {
+    if store.resonance.landing == .none, let homeStore = store.scope(\.home, action: \.home) {
+      // While the onboarding's Connected beat holds, Home waits: parts of it
+      // live in windows of their own, which would show over the onboarding.
+      HomeView(store: homeStore)
+    } else if !showsResonance {
+      connectionView
+    }
+  }
+
+  /// The onboarding shows: no server yet, or the first pairing is still landing.
+  private var showsResonance: Bool {
+#if !APP_STORE
+    store.showsResonance && !isPlaygroundActive
+#else
+    store.showsResonance
+#endif
+  }
+
   var isColdLaunchContentReady: Bool {
     Self.coldLaunchContentReady(store, launch: .coldLaunchController)
   }
@@ -202,24 +237,17 @@ struct AppView: View {
               .scaledToFit()
               .frame(width: 200, height: 36, alignment: .leading)
               .accessibilityLabel("OpenCode")
-            Text(store.savedServers.isEmpty
-                 ? "Keep your coding sessions moving from your \(ThisDevice.casualName)."
-                 : "Pick up where you left off, or pair another computer.")
+            Text("Pick up where you left off, or pair another computer.")
               .font(.body)
               .foregroundStyle(.secondary)
               .fixedSize(horizontal: false, vertical: true)
           }
-          .padding(.top, store.savedServers.isEmpty ? 24 : 0)
 
           if let message = store.errorMessage {
             connectionErrorCard(message: message)
           }
 
-          if store.savedServers.isEmpty {
-            setupSteps
-          } else {
-            savedServerList
-          }
+          savedServerList
 
           if dynamicTypeSize.isAccessibilitySize {
             pairingActionsButtons
@@ -234,19 +262,10 @@ struct AppView: View {
           pairingActions
         }
       }
-      // Without a navigation bar, scrolled content would run under the clock.
-      .safeAreaInset(edge: .top, spacing: 0) {
-        if store.savedServers.isEmpty {
-          Color.clear
-            .frame(height: 0)
-            .background(Color(.systemBackground).ignoresSafeArea(edges: .top))
-        }
-      }
       .background(Color(.systemBackground))
-      .navigationTitle(store.savedServers.isEmpty ? "" : "Servers")
+      .navigationTitle("Servers")
       .screenName("Servers")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar(store.savedServers.isEmpty ? .hidden : .visible, for: .navigationBar)
       .toolbar {
         if store.returnServer != nil, store.connectionProgressLabel == nil {
           ToolbarItem(placement: .topBarLeading) {
@@ -258,91 +277,8 @@ struct AppView: View {
     }
   }
 
-  /// What a new user needs on their computer before the scan can work.
-  private var setupSteps: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text("On your computer, open OpenCode and go to Settings → Pairing, or run opencode pair --remote in a terminal. Then scan the code with this \(ThisDevice.casualName).")
-        .font(.body)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 16)
-      Divider()
-      setupSection(title: "Don’t have OpenCode yet?") {
-        CopyCommandButton(command: "curl -fsSL https://opencode.ai/v2/install | bash") {
-          store.send(.copyTextTapped($0))
-        }
-        Link(destination: URL(string: "https://opencode.ai/download")!) {
-          Text("Other ways to install")
-            .font(.footnote)
-            .underline()
-        }
-        .foregroundStyle(.secondary)
-      }
-      Divider()
-      setupSection(title: "Or run this in a terminal") {
-        CopyCommandButton(command: "opencode pair --remote") {
-          store.send(.copyTextTapped($0))
-        }
-        Text("It works from any network.")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-        pasteRow
-      }
-    }
-    .accessibilityElement(children: .contain)
-  }
-
-  /// Paste for a copied pairing link; a failed paste says why in place of the prompt.
-  @ViewBuilder private var pasteRow: some View {
-    let pasteButton = Button {
-      store.send(.pastePairingCodeTapped)
-    } label: {
-      Label("Paste", systemImage: "doc.on.clipboard")
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-    }
-    .openCodeSecondaryButton()
-    .disabled(store.connectionProgressLabel != nil)
-    let promptText = Group {
-      if let pasteError = store.pasteError {
-        Text(pasteError).foregroundStyle(.orange)
-      } else {
-        Text("Or copy the link it prints, then").foregroundStyle(.secondary)
-      }
-    }
-      .font(.footnote)
-      .fixedSize(horizontal: false, vertical: true)
-    if dynamicTypeSize.isAccessibilitySize {
-      VStack(alignment: .leading, spacing: 10) {
-        promptText
-        pasteButton
-      }
-    } else {
-      HStack(spacing: 10) {
-        promptText
-        pasteButton
-      }
-    }
-  }
-
-  private func setupSection<Detail: View>(title: String, @ViewBuilder detail: () -> Detail) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(title)
-        .font(.headline)
-        .fixedSize(horizontal: false, vertical: true)
-      detail()
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.vertical, 16)
-    .accessibilityElement(children: .combine)
-  }
-
   private var errorTitle: String {
-    switch store.errorPhase {
-    case .pair: "Couldn’t Pair"
-    case .loadSessions: "Couldn’t Load Sessions"
-    case .connect, nil: "Couldn’t connect to \(store.errorContext?.friendlyName ?? "server")"
-    }
+    store.connectFailureTitle
   }
 
   /// Local messages format commands as `code`; render that instead of backticks.
@@ -791,45 +727,6 @@ private extension View {
     } message: {
       Text(message.wrappedValue ?? "")
     }
-  }
-}
-
-/// A terminal command shown in the setup steps; tapping copies it.
-private struct CopyCommandButton: View {
-  let command: String
-  var onCopy: (String) -> Void = { _ in }
-  @State private var copied = false
-  @Environment(\.accessibilityReduceMotion) private var reducedMotion
-
-  var body: some View {
-    Button {
-      onCopy(command)
-      withAnimation(Motion.swap.animation(reduceMotion: reducedMotion)) { copied = true }
-      Task {
-        try? await Task.sleep(for: .seconds(1.5)) // motion-allow: sleep-visual-timer -- the Copied checkmark's dwell
-        withAnimation(Motion.swap.animation(reduceMotion: reducedMotion)) { copied = false }
-      }
-    } label: {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(command)
-          .font(.custom("BerkeleyMonoVariable-Regular", size: 15, relativeTo: .callout))
-          .foregroundStyle(.primary)
-          .multilineTextAlignment(.leading)
-          .fixedSize(horizontal: false, vertical: true)
-        Image(systemName: copied ? "checkmark" : "square.on.square")
-          .font(.footnote.weight(.medium))
-          .foregroundStyle(.secondary)
-          .contentTransition(reducedMotion ? .opacity : .symbolEffect(.replace))
-      }
-      .padding(.horizontal, 10)
-      .padding(.vertical, 6)
-      .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
-      .frame(minHeight: 44)
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Copy \(command)")
-    .accessibilityValue(copied ? "Copied" : "")
   }
 }
 

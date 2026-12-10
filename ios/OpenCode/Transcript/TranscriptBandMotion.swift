@@ -21,6 +21,7 @@ final class TranscriptDisclosureState {
   /// `-lab-expand-tools` opens Used N groups by default, for captures.
   static let labExpandsTools = ProcessInfo.processInfo.arguments.contains("-lab-expand-tools")
 #endif
+  @ObservationIgnored private let haptics: HapticsClient
   /// The list's: runs a toggle in a row as one motion (see
   /// `TranscriptListViewController.toggleDisclosure`). Without it the
   /// change lands at once.
@@ -29,15 +30,28 @@ final class TranscriptDisclosureState {
   /// spring the list moves the row's edge on (see `BandMotion`).
   @ObservationIgnored var motions: [String: BandMotion] = [:]
 
-  /// Opens or closes `id` in the row for `entryID`. With `crossFades`, Reduce
-  /// Motion cross-fades the change in place instead of landing it at once.
+  init(haptics: HapticsClient? = nil) {
+    if let haptics {
+      self.haptics = haptics
+    } else {
+      @Dependency(\.haptics) var resolved
+      self.haptics = resolved
+    }
+  }
+
+  /// Opens or closes `id` in the row for `entryID`. Plays `.selection` at press
+  /// time when opening (closing stays quiet) unless `playHaptic` is false for a
+  /// programmatic toggle. With `crossFades`, Reduce Motion cross-fades the
+  /// change in place instead of landing it at once.
   func toggle(
     _ set: ReferenceWritableKeyPath<TranscriptDisclosureState, Set<String>>,
     _ id: String,
     in entryID: String,
-    crossFades: Bool = false
+    crossFades: Bool = false,
+    playHaptic: Bool = true
   ) {
     let opening = !self[keyPath: set].contains(id)
+    if opening, playHaptic { haptics.play(.selection) }
     let now = AnimationTimeScale.shared.now()
     // A tap mid-motion carries on from where the band is.
     let from = motion(id).map { $0.reveal(at: now) } ?? (opening ? 0 : 1)
@@ -61,6 +75,15 @@ final class TranscriptDisclosureState {
     for (id, motion) in motions where motion.start == nil && motion.edge == nil { motions[id]?.start = time }
   }
 
+  func reset() {
+    if !toolGroups.isEmpty { toolGroups.removeAll() }
+    if !tools.isEmpty { tools.removeAll() }
+    if !compactions.isEmpty { compactions.removeAll() }
+    if !userMessages.isEmpty { userMessages.removeAll() }
+    if !linkLists.isEmpty { linkLists.removeAll() }
+    motions.removeAll()
+  }
+
   /// `id`'s motion, its start resolved from where the edge is on screen:
   /// the spring time at which it would have travelled that far.
   func motion(_ id: String) -> BandMotion? {
@@ -72,7 +95,7 @@ final class TranscriptDisclosureState {
         let height = layer.presentation()?.bounds.height ?? edge.from
         let progress = (height - edge.from) / (edge.to - edge.from)
         if progress > 0.01, progress < 0.98 {
-          motion.start = now - BandMotion.elapsed(toReach: Double(progress), duration: motion.duration)
+          motion.start = now - BandMotion.elapsed(toReach: Double(progress), duration: motion.duration, bounce: motion.bounce)
         } else if now - motion.requested > 0.6 {
           motion.start = motion.requested
         }
@@ -113,28 +136,48 @@ struct BandMotion {
   /// Where the band was when this motion began: 0 closed, 1 open.
   var from: Double
   /// Captured when the toggle begins so the band and the row's edge share
-  /// one spring duration for the whole disclosure.
+  /// one spring curve for the whole disclosure.
   let duration: TimeInterval
+  let bounce: Double
   /// The layer whose animation moves the row's edge.
   var edge: Edge?
 
-  init(requested: CFTimeInterval, opening: Bool, from: Double, duration: TimeInterval? = nil) {
+  init(
+    requested: CFTimeInterval,
+    opening: Bool,
+    from: Double,
+    duration: TimeInterval? = nil,
+    bounce: Double? = nil
+  ) {
+    let spring = DisclosureMotion.tunableSpring(opening: opening)
     self.requested = requested
     self.opening = opening
     self.from = from
-    self.duration = duration ?? DisclosureMotion.duration(opening: opening)
+    self.duration = duration ?? spring.duration.value
+    self.bounce = bounce ?? spring.bounce.value
+  }
+
+  /// Settling window: `2 × duration` when critically damped, wider if
+  /// tuned underdamped (`bounce > 0`) or overdamped (`bounce < 0`).
+  var settleDuration: TimeInterval {
+    if abs(bounce) < 1e-4 { return duration * 2 }
+    let (_, zeta) = SpringSolver.parameters(duration: duration, bounce: bounce)
+    let z = Double(zeta)
+    if z < 1 { return duration * 2 / max(z, 0.15) }
+    let slowRate = max(z - sqrt(z * z - 1), 0.15)
+    return duration * 2 / slowRate
   }
 
   /// The spring has settled to well under a pixel.
   func isSettled(at time: CFTimeInterval) -> Bool {
     // An edge that never reports starts by `requested + 0.6` at the latest.
-    start.map { time - $0 >= duration * 2 } ?? (time - requested >= 0.6 + duration * 2)
+    start.map { time - $0 >= settleDuration } ?? (time - requested >= 0.6 + settleDuration)
   }
 
   func reveal(at time: CFTimeInterval) -> Double {
     guard let start else { return from }
     let target: Double = opening ? 1 : 0
-    return from + (target - from) * Self.progress(time - start, duration: duration)
+    return max(0, from + (target - from) * Self.progress(time - start, duration: duration, bounce: bounce))
   }
 
   /// What a band draws for the frame being rendered: a frame behind the
@@ -144,7 +187,9 @@ struct BandMotion {
   func drawnReveal(at time: CFTimeInterval) -> Double {
     // Until the edge is seen moving, an opening band waits and a closing
     // one sets out as if the edge started now: never behind it.
-    guard start != nil else { return opening ? from : from * (1 - Self.progress(2.0 / 60, duration: duration)) }
+    guard start != nil else {
+      return opening ? from : max(0, from * (1 - Self.progress(2.0 / 60, duration: duration, bounce: bounce)))
+    }
     return reveal(at: time + (opening ? -1 : 2) / 60)
   }
 
@@ -156,21 +201,25 @@ struct BandMotion {
     return from + (target - from) * (t * t * (3 - 2 * t))
   }
 
-  /// The time the spring takes to cover `progress` of its travel.
-  static func elapsed(toReach progress: Double, duration: TimeInterval) -> TimeInterval {
-    var low = 0.0, high = duration * 3
+  /// The time the spring takes to first cover `progress` of its travel.
+  static func elapsed(toReach progress: Double, duration: TimeInterval, bounce: Double = 0) -> TimeInterval {
+    let (omega, zeta) = SpringSolver.parameters(duration: duration, bounce: bounce)
+    var low = 0.0
+    var high: Double = zeta < 1
+      ? Double.pi / Double(omega * sqrt(1 - zeta * zeta))
+      : duration * 3 * Double(zeta)
     for _ in 0..<40 {
       let mid = (low + high) / 2
-      if Self.progress(mid, duration: duration) < progress { low = mid } else { high = mid }
+      if Self.progress(mid, duration: duration, bounce: bounce) < progress { low = mid } else { high = mid }
     }
     return (low + high) / 2
   }
 
-  /// UIKit's and SwiftUI's `spring(duration:bounce: 0)`.
-  static func progress(_ elapsed: TimeInterval, duration: TimeInterval) -> Double {
+  /// UIKit's and SwiftUI's `spring(duration:bounce:)`.
+  static func progress(_ elapsed: TimeInterval, duration: TimeInterval, bounce: Double = 0) -> Double {
     guard elapsed > 0 else { return 0 }
-    let omega = 2 * Double.pi / duration
-    return 1 - (1 + omega * elapsed) * exp(-omega * elapsed)
+    let (omega, zeta) = SpringSolver.parameters(duration: duration, bounce: bounce)
+    return Double(SpringSolver.evaluate(from: 0, to: 1, omega: omega, zeta: zeta, elapsed: CGFloat(elapsed)).value)
   }
 }
 
@@ -212,7 +261,7 @@ struct BandClock<Content: View>: View {
       while !Task.isCancelled {
         guard let current = self.motion else { return }
         if let start = current.start {
-          let remaining = start + current.duration * 2 - AnimationTimeScale.shared.now()
+          let remaining = start + current.settleDuration - AnimationTimeScale.shared.now()
           if remaining <= 0 {
             settled = start
             return
@@ -276,7 +325,7 @@ private struct ClosingBand<Band: View>: View {
             settled = true
             return
           }
-          let end = (motion.start ?? motion.requested + 0.6) + motion.duration * 2
+          let end = (motion.start ?? motion.requested + 0.6) + motion.settleDuration
           let remaining = end - AnimationTimeScale.shared.now()
           let waitSec = min(0.1, max(0.016, AnimationTimeScale.shared.wallSeconds(forVirtual: max(0.016, remaining))))
           // motion-allow: sleep-visual-timer -- rechecks the live disclosure spring on the virtual clock; ends nothing early

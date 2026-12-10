@@ -99,20 +99,84 @@ struct TranscriptFileChips: View {
 }
 
 /// Media and documents the agent pointed at, beneath the paragraph that
-/// names them. Each opens in the viewer.
+/// names them. Audio files render full-width inline players (`InlineAudioCard`);
+/// videos and all other files keep compact horizontal cards that open in the viewer.
 struct AgentFileCards: View {
   let files: [AgentFileReference]
+  var server: OpenCodeServer? = nil
+  var directory: String? = nil
   let onOpen: (AgentFileReference) -> Void
+  @Environment(\.inlineAudioPlayer) private var inlineAudioPlayer
+
+  nonisolated enum Segment: Equatable, Identifiable, Sendable {
+    case audio(AgentFileReference)
+    case strip([AgentFileReference])
+
+    var id: String {
+      switch self {
+      case let .audio(file): "audio:\(file.id)"
+      case let .strip(files): "strip:\(files.map(\.id).joined(separator: "|"))"
+      }
+    }
+  }
+
+  /// Preserves mention order: each audio file earns its own full-width row,
+  /// while consecutive non-audio files stay grouped in a horizontal strip.
+  nonisolated static func segments(for files: [AgentFileReference], inlineAudioEnabled: Bool) -> [Segment] {
+    guard inlineAudioEnabled, files.contains(where: { $0.kind == .audio }) else {
+      return files.isEmpty ? [] : [.strip(files)]
+    }
+    var result: [Segment] = []
+    var pending: [AgentFileReference] = []
+    for file in files {
+      if file.kind == .audio {
+        if !pending.isEmpty {
+          result.append(.strip(pending))
+          pending.removeAll(keepingCapacity: true)
+        }
+        result.append(.audio(file))
+      } else {
+        pending.append(file)
+      }
+    }
+    if !pending.isEmpty {
+      result.append(.strip(pending))
+    }
+    return result
+  }
 
   var body: some View {
+    let grouped = Self.segments(for: files, inlineAudioEnabled: server != nil && inlineAudioPlayer != nil)
+    if grouped.count == 1, case let .strip(stripFiles) = grouped[0] {
+      fileStrip(stripFiles)
+    } else if grouped.count == 1, case let .audio(audioFile) = grouped[0], let server, let inlineAudioPlayer {
+      InlineAudioCard(file: audioFile, server: server, directory: directory, controller: inlineAudioPlayer, onOpen: onOpen)
+    } else {
+      VStack(alignment: .leading, spacing: TranscriptMetrics.clustered) {
+        ForEach(grouped) { segment in
+          switch segment {
+          case let .audio(audioFile):
+            if let server, let inlineAudioPlayer {
+              InlineAudioCard(file: audioFile, server: server, directory: directory, controller: inlineAudioPlayer, onOpen: onOpen)
+            }
+          case let .strip(stripFiles):
+            fileStrip(stripFiles)
+          }
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private func fileStrip(_ stripFiles: [AgentFileReference]) -> some View {
     ScrollView(.horizontal) {
       HStack(spacing: TranscriptMetrics.clustered) {
-        ForEach(files) { file in
+        ForEach(stripFiles) { file in
           Button { onOpen(file) } label: {
             FileAttachmentCard(
               name: file.name,
               symbolName: file.symbolName,
-              width: files.count == 1 ? 260 : 220,
+              width: stripFiles.count == 1 ? 260 : 220,
               trailingSymbolName: file.kind.isTimeBased ? "play.fill" : "chevron.right"
             ) {
               Text(file.typeLabel)

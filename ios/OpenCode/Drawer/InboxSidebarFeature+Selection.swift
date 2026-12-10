@@ -282,7 +282,7 @@ extension HomeFeature {
     let ids = backups.map(\.session.id)
     var cancelSelected = backups.contains { $0.replacementDraftID != nil }
     if let fetch = state.selectedTranscriptFetch, ids.contains(fetch.sessionID) {
-      state.selectedTranscriptFetch = nil
+      state.cancelSelectedTranscriptFetch()
       cancelSelected = true
     }
     let server = state.server
@@ -312,6 +312,7 @@ extension HomeFeature {
     var receipts: [(sessionID: String, idle: Int64)] = []
     var backups: [String: ReadBackup] = [:]
     for session in sessions {
+      if state.sessionDetail?.session?.id == session.id { state.sessionDetail?.awaitsInitialViewReceipt = false }
       if let idle = session.idleMilliseconds {
         backups[session.id] = state.readBackup(session, idle: idle)
         receipts.append((session.id, idle))

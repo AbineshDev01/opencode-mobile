@@ -143,11 +143,12 @@ extension HomeFeature.State {
     guard var catchUp else { return }
     let status = statusSnapshot()
     let attention = status.attention
+    let archiving = inboxSidebarStatus.archivedIDs
     let byID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     catchUp.syncQueue(
       sessionsByID: byID,
       candidates: catchUpSessions(status),
-      needsCatchUp: { status.needsCatchUp($0) },
+      needsCatchUp: { !archiving.contains($0.id) && status.needsCatchUp($0) },
       needsAttention: { attention.contains($0) }
     )
     guard catchUp != self.catchUp else { return }
@@ -155,7 +156,13 @@ extension HomeFeature.State {
     openCatchUpCard()
   }
 
+  mutating func cancelSelectedTranscriptFetch() {
+    selectedTranscriptFetch?.preflight?.cancel()
+    selectedTranscriptFetch = nil
+  }
+
   mutating func markUnreadLocally(_ session: OpenCodeSession) {
+    if sessionDetail?.session?.id == session.id { sessionDetail?.awaitsInitialViewReceipt = false }
     markAllReceipts[session.id] = nil
     locallyViewedMilliseconds[session.id] = nil
     pendingOpenReadState[session.id] = nil
@@ -360,7 +367,7 @@ extension HomeFeature.State {
   }
 
   mutating func syncSeenWatermark(from detail: SessionFeature.State, sessionID: String) {
-    guard detail.readsOnView else { return }
+    guard detail.readsOnView, !detail.awaitsInitialViewReceipt else { return }
     let sessionViewed = max(
       locallyViewedMilliseconds[sessionID] ?? 0,
       detail.viewedIdle[sessionID] ?? 0,
@@ -457,6 +464,7 @@ extension HomeFeature.State {
   /// Forgets a session the server has deleted: its row and every
   /// phone-local record keyed by it.
   mutating func purgeSession(_ sessionID: String) {
+    if pendingRename?.sessionID == sessionID { pendingRename = nil }
     sessions.removeAll { $0.id == sessionID }
     sessionPages.search?.results.removeAll { $0.id == sessionID }
     sessionPages.adoptedIDs.remove(sessionID)
@@ -471,7 +479,7 @@ extension HomeFeature.State {
     unopenedSeen[sessionID] = nil
     localActivity[sessionID] = nil
     transcriptCache[sessionID] = nil
-    refreshingTranscripts.remove(sessionID)
+    backgroundTranscriptReads.removeValue(forKey: sessionID)?.cancel()
     dirtyCachedTranscriptIDs.removeAll { $0 == sessionID }
     transcriptReadAt[sessionID] = nil
     sessionSnapshots[sessionID] = nil

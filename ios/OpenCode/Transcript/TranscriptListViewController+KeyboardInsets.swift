@@ -84,7 +84,7 @@ extension TranscriptListViewController {
       let extra = height - previous
       let planned = collectionView.contentOffset.y + move.totalShift
       let minimumOffset = -collectionView.adjustedContentInset.top
-      let target = move.follows && behavior.mode == .following && !isUserScrolling
+      let target = move.follows && visit.behavior.mode == .following && !isUserScrolling
         ? endOffset(for: bottomObstruction)
         : max(minimumOffset, min(planned + extra, endOffset(for: bottomObstruction)))
       let delta = target - planned
@@ -109,7 +109,7 @@ extension TranscriptListViewController {
       let drawn = collectionView.contentOffset.y + move.totalShiftFrom
       let minimumOffset = -collectionView.adjustedContentInset.top
       let target: CGFloat
-      if move.follows, behavior.mode == .following, !isUserScrolling {
+      if move.follows, visit.behavior.mode == .following, !isUserScrolling {
         target = endOffset(for: bottomObstruction)
       } else if isUserScrolling {
         target = drawn >= endOffset(for: move.from) - 0.5
@@ -151,16 +151,16 @@ extension TranscriptListViewController {
   /// drawn, and a reader at the end stays on the end above it: nothing
   /// waits for the composer to land, and no spring chases it afterwards.
   private func rideComposer() -> Bool {
-    guard hasLaidOutContent, keyboardMove == nil, behavior.mode == .following, !isUserScrolling,
-          !isExecutingCommands, revealGlide == nil, sendFlights.isEmpty, growths.isEmpty, ride.deficit <= 0.5,
+    guard hasLaidOutContent, keyboardMove == nil, visit.behavior.mode == .following, !isUserScrolling,
+          !isExecutingCommands, visit.revealGlide == nil, sendFlights.isEmpty, visit.growths.isEmpty, visit.ride.deficit <= 0.5,
           !scrollEdgeBridge.sendTransition.images.isSending else { return false }
     // A spring on its way to the end reads the live end on its next frame.
     // The composer is the reader's own, so rows growing meanwhile still grow.
     if springActive {
-      let sameViewport = pinnedGeometry.map { $0.width == collectionView.bounds.width && $0.height == collectionView.bounds.height } == true
+      let sameViewport = visit.pinnedGeometry.map { $0.width == collectionView.bounds.width && $0.height == collectionView.bounds.height } == true
       writeBottomInset()
       syncEmptyCellHeightIfNeeded()
-      if sameViewport { pinnedGeometry = currentPinGeometry }
+      if sameViewport { visit.pinnedGeometry = currentPinGeometry }
       return true
     }
     guard collectionView.contentOffset.y >= contentOffsetBounds.upperBound - 1 else { return false }
@@ -180,7 +180,7 @@ extension TranscriptListViewController {
     }
     CATransaction.commit()
     syncEmptyCellHeightIfNeeded()
-    pinnedGeometry = currentPinGeometry
+    visit.pinnedGeometry = currentPinGeometry
     reportHeaderGeometry()
     return true
   }
@@ -189,7 +189,7 @@ extension TranscriptListViewController {
   /// against the composer's top through a bottom chrome change.
   func watchBottomChrome(_ label: String) {
     guard let scrollTrace, isViewLoaded, !isUserScrolling else { return }
-    let trackedID = behavior.mode == .following ? traceTailID() : readingStableID()
+    let trackedID = visit.behavior.mode == .following ? traceTailID() : readingStableID()
     let trackedCell = trackedID.flatMap(Self.traceItem).flatMap(visibleCell(for:))
     scrollTrace.watchChrome(label, cell: trackedCell, composerTopView: { [weak self] in self?.scrollEdgeBridge.composerTopView })
   }
@@ -299,7 +299,7 @@ extension TranscriptListViewController {
     }
     let info = notification.userInfo
     let keyboardFrame = info?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-    if !sendFlights.isEmpty, keyboardFrame != keyboardFrameInScreen { sendFlightsInterrupted = true }
+    if !sendFlights.isEmpty, keyboardFrame != keyboardFrameInScreen { visit.sendFlightsInterrupted = true }
     keyboardFrameInScreen = keyboardFrame
     let duration = info?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
     let curve = info?[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int ?? UIView.AnimationCurve.easeInOut.rawValue
@@ -421,7 +421,7 @@ extension TranscriptListViewController {
       let timing = KeyboardCurve(probe: keyboardProbe, duration: duration, curve: curve)
       DockedKeyboard.animation = timing.swiftUIAnimation
       scrollTrace?.endKeyboardMove()
-      let measured = settledHeights[.empty] ?? 0
+      let measured = visit.settledHeights[.empty] ?? 0
       let emptyFrom = fittedEmptyHeight(measured: measured, forObstruction: drawnObstruction)
       let emptyTo = fittedEmptyHeight(measured: measured, forObstruction: obstruction)
       let shift = (emptyFrom - emptyTo) / 2
@@ -462,10 +462,10 @@ extension TranscriptListViewController {
       reportHeaderGeometry()
       return
     }
-    let follows = behavior.mode == .following && !isUserScrolling
+    let follows = visit.behavior.mode == .following && !isUserScrolling
     // A follower chasing the old end gives way: the keyboard's animation
     // carries a following reader onto the new one in the keyboard's own time.
-    if follows, let kind = bottomSpring?.kind, kind != .jump { stopBottomSpring() }
+    if follows, let kind = visit.bottomSpring?.kind, kind != .jump { stopBottomSpring() }
     let minimumOffset = -collectionView.adjustedContentInset.top
     let target: CGFloat
     if follows {
@@ -485,7 +485,7 @@ extension TranscriptListViewController {
     let timing = KeyboardCurve(probe: keyboardProbe, duration: duration, curve: curve)
     DockedKeyboard.animation = timing.swiftUIAnimation
     if !isUserScrolling {
-      let trackedID = behavior.mode == .following ? traceTailID() : readingStableID()
+      let trackedID = visit.behavior.mode == .following ? traceTailID() : readingStableID()
       let trackedCell = trackedID.flatMap(Self.traceItem).flatMap(visibleCell(for:))
       scrollTrace?.beginKeyboardMove(cell: trackedCell, composerTopView: { [weak self] in self?.scrollEdgeBridge.composerTopView })
     } else {
@@ -575,9 +575,9 @@ extension TranscriptListViewController {
     guard abs(moved) > 0.01 else { return }
     handleBehavior(.viewportRode(by: moved))
     moveOffset(to: y)
-    if var anchor = prependLayoutAnchor {
+    if var anchor = visit.prependLayoutAnchor {
       anchor.screenY -= moved
-      prependLayoutAnchor = anchor
+      visit.prependLayoutAnchor = anchor
     }
   }
 
@@ -684,10 +684,10 @@ extension TranscriptListViewController {
         writeBottomInset()
         // A following reader lands on the live end (rows may have arrived),
         // unless an arrival spring or growth ride is mid-way there.
-        let glidesToArrival = springActive || ride.deficit > 0.5
-        let landing = move.follows && behavior.mode == .following && !isUserScrolling && !glidesToArrival
+        let glidesToArrival = springActive || visit.ride.deficit > 0.5
+        let landing = move.follows && visit.behavior.mode == .following && !isUserScrolling && !glidesToArrival
           ? endOffset(for: bottomObstruction) : offset + move.totalShift
-        if move.follows, behavior.mode == .following, !isUserScrolling,
+        if move.follows, visit.behavior.mode == .following, !isUserScrolling,
            drawn == nil, !reduceMotion, abs(lateComposerDelta) > 0.5 {
           // This measurement never joined the keyboard animation. Land the
           // distance that did animate, then let the normal retargetable spring
@@ -712,8 +712,8 @@ extension TranscriptListViewController {
       collectionView.setNeedsLayout()
     }
     scrollTrace?.endKeyboardMove()
-    if move.follows, behavior.mode == .following, !isUserScrolling {
-      pinnedGeometry = currentPinGeometry
+    if move.follows, visit.behavior.mode == .following, !isUserScrolling {
+      visit.pinnedGeometry = currentPinGeometry
     }
     reportHeaderGeometry()
     reportLayoutChanged()
@@ -729,7 +729,7 @@ extension TranscriptListViewController {
       reportLayoutChanged()
     }
     let composerMoved = bottomObstruction - lastAppliedObstruction
-    let follows = behavior.mode == .following && hasLaidOutContent && !isUserScrolling
+    let follows = visit.behavior.mode == .following && hasLaidOutContent && !isUserScrolling
     let composerOnly = follows && AnimationTimeScale.shared.now() > keyboardMotionEnds
     // A pill or banner appearing above the composer arrives as one final
     // height while SwiftUI animates it in: ride it with the spring, started
@@ -739,7 +739,7 @@ extension TranscriptListViewController {
     }
     let offsetBefore = collectionView.contentOffset.y
     let endBefore = contentOffsetBounds.upperBound
-    let wasPinned = pinnedGeometry == currentPinGeometry
+    let wasPinned = visit.pinnedGeometry == currentPinGeometry
     guard writeBottomInset() != nil else {
       syncEmptyCellHeightIfNeeded()
       return
@@ -748,7 +748,7 @@ extension TranscriptListViewController {
     guard follows else {
       // A composer shrinking under a browsing reader at the end: UIKit's
       // clamp is undone, and the behavior settles them onto it.
-      if behavior.mode == .browsing, revealGlide == nil, hasLaidOutContent, !isUserScrolling, !isExecutingCommands {
+      if visit.behavior.mode == .browsing, visit.revealGlide == nil, hasLaidOutContent, !isUserScrolling, !isExecutingCommands {
         if collectionView.contentOffset.y < offsetBefore - 0.01 { moveOffset(to: offsetBefore) }
         reportLayoutChanged()
       }
@@ -756,13 +756,13 @@ extension TranscriptListViewController {
     }
     if composerOnly {
       // The composer is the reader's own; its change is accounted for here.
-      if wasPinned { pinnedGeometry = currentPinGeometry }
+      if wasPinned { visit.pinnedGeometry = currentPinGeometry }
       if composerMoved > 0.5, reduceMotion || composerMoved >= collectionView.bounds.height / 2 {
         // No spring to ride (Reduce Motion, or a growth too tall for one,
         // like a request dock): land on the end above it at once.
         pinToBottom()
       }
-      if composerMoved < -0.5, !reduceMotion, let kind = bottomSpring?.kind, kind == .arrival || kind == .viewport {
+      if composerMoved < -0.5, !reduceMotion, let kind = visit.bottomSpring?.kind, kind == .arrival || kind == .viewport {
         // A follower already gliding to the end (a send's new row) rides the
         // collapse down with the composer: held, the glide would pass the
         // shrunken end and drift back, turning the rows around.

@@ -5,44 +5,10 @@ extension HomeFeature {
   func reduceConnection(into state: inout State, action: Action) -> Effect<Action> {
     switch action {
     case .task:
-      LabMarks.mark("home_task_started")
-      // A launch has already chosen its session (`restoreInitialSession`).
-      state.forgetAppLeft()
-      if state.isConnected { state.initializeInbox() }
-      // A restored session was open before any change could publish it.
-      eventStreamFocus.publish(sceneWindow.id, state.streamFocusSessionIDs)
-      let voiceLiveActivity = voiceLiveActivity
-      let dictationLiveActivity = dictationLiveActivity
-      return .merge(
-        state.isConnected
-          ? .merge(refreshAttention(state), resolveActiveAncestry(state))
-          : refreshSnapshot(&state),
-        .run { send in
-          for await command in voiceLiveActivity.commands() {
-            await send(.voiceCallCommand(command))
-          }
-        }
-        .cancellable(id: CancelID.voiceCallCommands, cancelInFlight: true),
-        .run { send in
-          for await command in dictationLiveActivity.commands() {
-            await send(.dictationCommand(command))
-          }
-        }
-        .cancellable(id: CancelID.dictationCommands, cancelInFlight: true)
-      )
+      return reduceConnectionTask(&state)
 
     case .transcriptCacheFlushRequested:
-      // Leaving the app is when the share sheet becomes reachable: it
-      // offers these sessions and sends with this server's credentials.
-      shareInbox.publishTargets(state.shareTargetsPublication)
-      shareInbox.publishCredentials(ShareCredentials(server: state.server), true)
-      return .merge(
-        .run { _ in
-          await transcriptCachePersistence.flush()
-          await backgroundFileWrites.flush()
-        },
-        flushPersistedComposer(state)
-      )
+      return reduceTranscriptCacheFlush(&state)
 
     case .sceneEnteredBackground:
       if let sessionID = state.sessionDetail?.session?.id {
@@ -51,29 +17,8 @@ extension HomeFeature {
       state.appLeft(at: appAwayDate.now)
       return .merge(publishAppBadge(state), waitToSettleSessionActivity(state))
 
-    case var .serverConnected(server):
-      state.unsettleNotices()
-      // The stream started before any rename since; the name on screen wins.
-      server.name = state.server.name
-      state.server = server
-      // The share sheet offers this server's sessions and sends with its
-      // credentials, as soon as it's connected.
-      shareInbox.publishTargets(state.shareTargetsPublication)
-      let openCodeClient = openCodeClient
-      let connected = server
-      return .merge(
-        .send(.serverEvent(.connected)),
-        // Where Settings › Sessions › Start In's Default Directory starts,
-        // read again on every connect as Rune desktop does.
-        .run { send in
-          if let directory = await openCodeClient.defaultDirectory(connected) {
-            await send(.defaultDirectoryLoaded(directory))
-          }
-        },
-        state.sessionDetail == nil ? .none : .send(.sessionDetail(.presented(.eventStreamConnected(server)))),
-        forwardToSubagents(state, .eventStreamConnected(server)),
-        publishShareCredentials(server)
-      )
+    case let .serverConnected(server):
+      return reduceServerConnected(server, into: &state)
 
     case .eventStreamFailed:
       state.unsettleNotices()
@@ -129,10 +74,112 @@ extension HomeFeature {
 
     case let .defaultDirectoryLoaded(directory):
       if state.defaultDirectory != directory { state.defaultDirectory = directory }
+      if let detail = state.sessionDetail,
+         detail.isDraft,
+         detail.draftProject == nil,
+         !detail.hasPromptContent,
+         detail.voice == nil,
+         !detail.hasLiveDictation {
+        var recents = state.projectsByRecency
+        let start = state.newSessionDirectory ?? directory
+        if let index = recents.firstIndex(where: { $0.directory == start }) {
+          recents.insert(recents.remove(at: index), at: 0)
+        }
+        if detail.projects != recents { state.sessionDetail?.projects = recents }
+        state.sessionDetail?.draftProject = OpenCodeProject.folder(start, among: recents)
+      }
       return .none
 
-    case var .snapshotRefreshed(snapshot):
-      if state.noticeReadiness == .unsettled { state.noticeReadiness = .listed }
+    case let .snapshotRefreshed(snapshot):
+      return reduceSnapshotRefreshed(snapshot, into: &state)
+
+    case let .activeAncestryResolved(parents):
+      return reduceActiveAncestryResolved(parents, into: &state)
+
+    case let .attentionRefreshed(sessionIDs):
+      return reduceAttentionRefreshed(sessionIDs, into: &state)
+
+    default:
+      return .none
+    }
+  }
+
+  @inline(never)
+  private func reduceConnectionTask(_ state: inout State) -> Effect<Action> {
+    LabMarks.mark("home_task_started")
+    // A launch has already chosen its session (`restoreInitialSession`).
+    state.forgetAppLeft()
+    if state.isConnected { state.initializeInbox() }
+    // A restored session was open before any change could publish it.
+    eventStreamFocus.publish(sceneWindow.id, state.streamFocusSessionIDs)
+    let voiceLiveActivity = voiceLiveActivity
+    let dictationLiveActivity = dictationLiveActivity
+    return .merge(
+      state.isConnected
+        ? .merge(refreshAttention(state), resolveActiveAncestry(state))
+        : refreshSnapshot(&state),
+      .run { send in
+        for await command in voiceLiveActivity.commands() {
+          await send(.voiceCallCommand(command))
+        }
+      }
+      .cancellable(id: CancelID.voiceCallCommands, cancelInFlight: true),
+      .run { send in
+        for await command in dictationLiveActivity.commands() {
+          await send(.dictationCommand(command))
+        }
+      }
+      .cancellable(id: CancelID.dictationCommands, cancelInFlight: true)
+    )
+  }
+
+  @inline(never)
+  private func reduceTranscriptCacheFlush(_ state: inout State) -> Effect<Action> {
+    // Leaving the app is when the share sheet becomes reachable: it
+    // offers these sessions and sends with this server's credentials.
+    shareInbox.publishTargets(state.shareTargetsPublication)
+    shareInbox.publishCredentials(ShareCredentials(server: state.server), true)
+    return .merge(
+      .run { _ in
+        await transcriptCachePersistence.flush()
+        await backgroundFileWrites.flush()
+      },
+      flushPersistedComposer(state)
+    )
+  }
+
+  @inline(never)
+  private func reduceServerConnected(_ server: OpenCodeServer, into state: inout State) -> Effect<Action> {
+    var server = server
+    state.unsettleNotices()
+    // The stream started before any rename since; the name on screen wins.
+    server.name = state.server.name
+    server.reportedHostname = server.reportedHostname ?? state.server.reportedHostname
+    state.server = server
+    // The share sheet offers this server's sessions and sends with its
+    // credentials, as soon as it's connected.
+    shareInbox.publishTargets(state.shareTargetsPublication)
+    let openCodeClient = openCodeClient
+    let connected = server
+    return .merge(
+      .send(.serverEvent(.connected)),
+      // Where Settings › Sessions › Start In's Default Directory starts,
+      // read again on every connect as Rune desktop does.
+      .run { send in
+        if let directory = await openCodeClient.defaultDirectory(connected) {
+          await send(.defaultDirectoryLoaded(directory))
+        }
+      },
+      state.sessionDetail == nil ? .none : .send(.sessionDetail(.presented(.eventStreamConnected(server)))),
+      forwardToSubagents(state, .eventStreamConnected(server)),
+      publishShareCredentials(server)
+    )
+  }
+
+  @inline(never)
+  private func reduceSnapshotRefreshed(_ snapshot: OpenCodeHomeSnapshot, into state: inout State) -> Effect<Action> {
+    var snapshot = snapshot
+    if state.noticeReadiness == .unsettled { state.noticeReadiness = .listed }
       let wasConnected = state.isConnected
       let previousAttentionDirectories = Self.attentionDirectories(state)
       let incomingSessionIDs = Set(snapshot.sessions.map(\.id))
@@ -147,6 +194,8 @@ extension HomeFeature {
       state.runChangesDuringRefresh = [:]
       snapshot.activeSessionIDs.subtract(state.recentlyDeletedIDs)
       let previousUpdatedAt = Dictionary(uniqueKeysWithValues: state.sessions.map { ($0.id, $0.updatedAt) })
+      let previousIdleMilliseconds = Dictionary(uniqueKeysWithValues: state.sessions.map { ($0.id, $0.idleMilliseconds) })
+      let previousActiveSessionIDs = state.activeSessionIDs
       for index in snapshot.sessions.indices {
         let sessionID = snapshot.sessions[index].id
         if let local = state.localActivity[sessionID] {
@@ -220,6 +269,7 @@ extension HomeFeature {
         )
       })
       if state.sessionDetail?.isVisible == true, state.sessionDetail?.readsOnView == true,
+         state.sessionDetail?.awaitsInitialViewReceipt != true,
          let selectedID = state.sessionDetail?.session?.id,
          let selected = state.sessions.first(where: { $0.id == selectedID }) {
         state.markReadLocally(selected)
@@ -249,6 +299,18 @@ extension HomeFeature {
         state.subagentStack[id: id]?.projects = projects
       }
       let currentUpdatedAt = Dictionary(uniqueKeysWithValues: state.sessions.map { ($0.id, $0.updatedAt) })
+      let currentIdleMilliseconds = Dictionary(uniqueKeysWithValues: state.sessions.map { ($0.id, $0.idleMilliseconds) })
+      // Uncached background reads whose session vanished or changed status/idle/time
+      // predate the snapshot and must not be adopted on tap.
+      let staleUncachedReads: [Effect<Action>] = Array(state.backgroundTranscriptReads.keys).sorted().compactMap { sessionID in
+        guard state.transcriptCache[sessionID] == nil else { return nil }
+        let removed = currentUpdatedAt[sessionID] == nil
+        let updatedChanged = previousUpdatedAt[sessionID] != currentUpdatedAt[sessionID]
+        let idleChanged = previousIdleMilliseconds[sessionID] != currentIdleMilliseconds[sessionID]
+        let activeChanged = previousActiveSessionIDs.contains(sessionID) != state.activeSessionIDs.contains(sessionID)
+        guard removed || updatedChanged || idleChanged || activeChanged else { return nil }
+        return cancelUncachedBackgroundRead(&state, sessionID: sessionID)
+      }
       // A cached session that changed is read again rather than dropped, so
       // opening it shows what's new without waiting for the read.
       let changedCached = state.transcriptCache.keys.filter { sessionID in
@@ -278,6 +340,7 @@ extension HomeFeature {
       let refreshChanged = drainDirtyCachedTranscripts(&state)
       let prefetch = prefetchTranscripts(state)
       let voiceSnapshot = Effect<Action>.merge(
+        .merge(staleUncachedReads),
         notifyVoiceSnapshot(&state, activeIDs: snapshot.activeSessionIDs),
         .cancel(id: CancelID.snapshotRetry),
         .cancel(id: CancelID.lastKnownActivity),
@@ -311,52 +374,52 @@ extension HomeFeature {
           detailReconnected
         )
       }
-      return .merge(attention, ancestry, prefetch, refreshChanged, voiceSnapshot, detailActivity, subagentRuns, searchesServer, detailReconnected)
+    return .merge(attention, ancestry, prefetch, refreshChanged, voiceSnapshot, detailActivity, subagentRuns, searchesServer, detailReconnected)
+  }
 
-    case let .activeAncestryResolved(parents):
-      let previousDirectories = Self.attentionDirectories(state)
-      var added = false
-      for (childID, parentID) in parents where state.activeSessionParents[childID] != parentID {
-        state.activeSessionParents[childID] = parentID
-        added = true
-      }
-      guard added else { return .none }
-      if state.activeSessionParents.count > Self.parentLinkLimit {
-        state.activeSessionParents = SessionActivity.ancestry(of: state.activeSessionIDs, parents: state.activeSessionParents)
-      }
-      state.persistSnapshot(at: snapshotDate.now)
-      let known = state.knownParents
-      let activeIDs = state.activeSessionIDs
-      let reread = { (screen: SessionFeature.State) in
-        activeIDs.contains { Self.joinsUnlisted(screen, $0, parents: known) }
-      }
-      let pushed = forwardToSubagents(state, .familyRefreshRequested, where: reread)
-      let detailReread = state.sessionDetail.map {
-        reread($0) ? Effect<Action>.send(.sessionDetail(.presented(.familyRefreshRequested))) : .none
-      } ?? .none
-      // Only a new directory needs a read; the same ones reordered don't.
-      let attention = Set(Self.attentionDirectories(state)) == Set(previousDirectories) ? .none : refreshAttention(state)
-      return .merge(attention, pushed, detailReread)
-
-    case let .attentionRefreshed(sessionIDs):
-      state.attentionSessionIDs = sessionIDs
-      // The read the list started: from here on, changes are news.
-      if state.noticeReadiness == .listed { state.noticeReadiness = .settled }
-      for (id, snapshot) in state.sessionSnapshots {
-        let rootID = snapshot.family.first(where: { $0.parentID == nil })?.id
-          ?? snapshot.session.parentID ?? id
-        guard !sessionIDs.contains(rootID) else { continue }
-        // Written back only when pruning changed it: each write reruns the
-        // snapshots' `didSet` (busy roots, Catch Up's preview).
-        var pruned = snapshot
-        pruned.pruneRequests { $0 is OpenCodePermissionRequest || $0.sessionID != "global" }
-        if pruned != snapshot { state.sessionSnapshots[id] = pruned }
-      }
-      return .none
-
-    default:
-      return .none
+  @inline(never)
+  private func reduceActiveAncestryResolved(_ parents: [String: String], into state: inout State) -> Effect<Action> {
+    let previousDirectories = Self.attentionDirectories(state)
+    var added = false
+    for (childID, parentID) in parents where state.activeSessionParents[childID] != parentID {
+      state.activeSessionParents[childID] = parentID
+      added = true
     }
+    guard added else { return .none }
+    if state.activeSessionParents.count > Self.parentLinkLimit {
+      state.activeSessionParents = SessionActivity.ancestry(of: state.activeSessionIDs, parents: state.activeSessionParents)
+    }
+    state.persistSnapshot(at: snapshotDate.now)
+    let known = state.knownParents
+    let activeIDs = state.activeSessionIDs
+    let reread = { (screen: SessionFeature.State) in
+      activeIDs.contains { Self.joinsUnlisted(screen, $0, parents: known) }
+    }
+    let pushed = forwardToSubagents(state, .familyRefreshRequested, where: reread)
+    let detailReread = state.sessionDetail.map {
+      reread($0) ? Effect<Action>.send(.sessionDetail(.presented(.familyRefreshRequested))) : .none
+    } ?? .none
+    // Only a new directory needs a read; the same ones reordered don't.
+    let attention = Set(Self.attentionDirectories(state)) == Set(previousDirectories) ? .none : refreshAttention(state)
+    return .merge(attention, pushed, detailReread)
+  }
+
+  @inline(never)
+  private func reduceAttentionRefreshed(_ sessionIDs: Set<String>, into state: inout State) -> Effect<Action> {
+    state.attentionSessionIDs = sessionIDs
+    // The read the list started: from here on, changes are news.
+    if state.noticeReadiness == .listed { state.noticeReadiness = .settled }
+    for (id, snapshot) in state.sessionSnapshots {
+      let rootID = snapshot.family.first(where: { $0.parentID == nil })?.id
+        ?? snapshot.session.parentID ?? id
+      guard !sessionIDs.contains(rootID) else { continue }
+      // Written back only when pruning changed it: each write reruns the
+      // snapshots' `didSet` (busy roots, Catch Up's preview).
+      var pruned = snapshot
+      pruned.pruneRequests { $0 is OpenCodePermissionRequest || $0.sessionID != "global" }
+      if pruned != snapshot { state.sessionSnapshots[id] = pruned }
+    }
+    return .none
   }
 
   /// Debounced and serialized: event bursts (subagent swarms finishing)

@@ -181,4 +181,42 @@ struct InlineRowsTests {
     #expect(motion.isSettled(at: motion.requested + 1))
     #expect(motion.reveal(at: motion.requested + 1) > 0.999)
   }
+
+  /// Inline disclosures use their own critically damped `TunableSpring` pair,
+  /// snappier than shared `Motion.layout` / `Motion.collapse`, and `BandMotion`
+  /// shares both `duration` and `bounce` with the row's edge.
+  @MainActor @Test func disclosureMotionUsesDedicatedSnappierSprings() {
+    #expect(DisclosureMotion.duration(opening: true) == 0.26)
+    #expect(DisclosureMotion.duration(opening: false) == 0.20)
+    #expect(DisclosureMotion.bounce(opening: true) == 0.0)
+    #expect(DisclosureMotion.bounce(opening: false) == 0.0)
+    #expect(DisclosureMotion.duration(opening: true) < Motion.layout.curve().duration)
+    #expect(DisclosureMotion.duration(opening: false) < Motion.collapse.curve().duration)
+    #expect(DisclosureMotion.animation(opening: true) == .spring(duration: 0.26, bounce: 0.0))
+    #expect(DisclosureMotion.animation(opening: false) == .spring(duration: 0.20, bounce: 0.0))
+
+    let store = TuningStore(defaults: nil)
+    store.setEnabled(true)
+    TranscriptTunables.register(in: store)
+    let keys = Set(store.descriptors.map(\.key))
+    #expect(keys.isSuperset(of: [
+      "transcript.disclosure.open.duration", "transcript.disclosure.open.bounce",
+      "transcript.disclosure.close.duration", "transcript.disclosure.close.bounce",
+    ]))
+    #expect(!Motion.isRetiredKey("transcript.disclosure.open.duration"))
+    #expect(!Motion.isRetiredKey("transcript.disclosure.close.duration"))
+
+    let openBand = BandMotion(requested: 10, opening: true, from: 0)
+    let closeBand = BandMotion(requested: 10, opening: false, from: 1)
+    #expect(openBand.duration == 0.26 && openBand.bounce == 0.0)
+    #expect(closeBand.duration == 0.20 && closeBand.bounce == 0.0)
+
+    // `elapsed(toReach:duration:bounce:)` inverts `progress` for critical, under-, and overdamped curves.
+    for bounce in [-0.3, 0.0, 0.25] {
+      let target = 0.62
+      let t = BandMotion.elapsed(toReach: target, duration: 0.26, bounce: bounce)
+      let reached = BandMotion.progress(t, duration: 0.26, bounce: bounce)
+      #expect(abs(reached - target) < 1e-4, "bounce=\(bounce)")
+    }
+  }
 }

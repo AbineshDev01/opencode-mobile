@@ -107,10 +107,6 @@ extension SessionFeature {
     state.items.append(.info(id: "info-\(uuid())", text: text))
   }
 
-  /// How long a shell must block the run before the manual move is offered
-  /// (the TUI's `BACKGROUND_TOOL_HINT_DELAY`).
-  static let backgroundHintDelay: TimeInterval = 3
-
   /// The browser, links, background work, and family updates.
   func reduceBrowserAndBackgroundWork(_ state: inout State, _ action: Action, _ passes: inout Bool) -> Effect<Action> {
     switch action {
@@ -203,26 +199,6 @@ extension SessionFeature {
     case .shellOutput, .browser:
       return .none
 
-    case let .backgroundHintElapsed(key):
-      guard state.foregroundWork?.key == key else { return .none }
-      state.movableWorkKey = key
-      return .none
-
-    case .moveToBackgroundTapped:
-      guard let session = state.session, state.showsMoveToBackground, let key = state.movableWorkKey else { return .none }
-      state.movedWorkKeys.insert(key)
-      haptics.play(.tap)
-      let server = state.server
-      return .run { send in
-        do throws(OpenCodeClientError) {
-          try await openCodeClient.moveToBackground(server, session.id)
-          await send(.moveToBackgroundFinished(sessionID: session.id, key: key, nil))
-        } catch {
-          await send(.moveToBackgroundFinished(sessionID: session.id, key: key, error))
-        }
-      }
-      .cancellable(id: CancelID.moveToBackground, cancelInFlight: true)
-
     case let .autoBackgroundClaimLapsed(messageID, requestEpoch):
       // Never a retry's fresh claim.
       // A delivery can settle the send (clearing its state) before the
@@ -231,14 +207,11 @@ extension SessionFeature {
       releaseAutoBackgroundClaim(messageID, in: &state)
       return .none
 
-    case let .moveToBackgroundFinished(sessionID, key, error, isAutomatic):
+    case let .moveToBackgroundFinished(sessionID, key, error):
       guard state.session?.id == sessionID else { return .none }
       state.autoBackgroundClaims = state.autoBackgroundClaims.filter { $0.value != key }
-      if let error {
+      if error != nil {
         state.movedWorkKeys.remove(key)
-        guard !isAutomatic else { return .none }
-        haptics.play(.error)
-        appendInfo(&state, "Couldn’t move to background: \(error.message)")
         return .none
       }
       // Moved even if its send let the claim go meanwhile.
@@ -306,24 +279,6 @@ extension SessionFeature {
     }
   }
 
-  /// Initial cached work does not trigger onChange; activation arms its hint
-  /// too, using the server's start time rather than restarting three seconds.
-  func scheduleBackgroundHint(_ state: inout State) -> Effect<Action> {
-    guard state.offersManualMoveToBackground, let work = state.foregroundWork else {
-      state.movableWorkKey = nil
-      return .cancel(id: CancelID.backgroundHint)
-    }
-    guard state.movableWorkKey != work.key else { return .none }
-    state.movableWorkKey = nil
-    let elapsed = work.startedAt.map { date.now.timeIntervalSince($0) } ?? 0
-    let delay = min(Self.backgroundHintDelay, max(0, Self.backgroundHintDelay - elapsed))
-    return .run { send in
-      try await clock.sleep(for: .milliseconds(Int(delay * 1_000)))
-      await send(.backgroundHintElapsed(work.key))
-    }
-    .cancellable(id: CancelID.backgroundHint, cancelInFlight: true)
-  }
-
   /// Re-reads the open session's subagent family and running shells on resume
   /// and (when visible with active or background work) watchdog reconciliation,
   /// bounded to the open session, so subagents, shells, or external active runs
@@ -356,7 +311,7 @@ extension SessionFeature {
     }
     if let current = state.session,
        let index = state.familySessions.firstIndex(where: { $0.id == current.id }),
-       state.familySessions[index].updatedAt <= current.updatedAt {
+       !(current.updatedAt < state.familySessions[index].updatedAt) {
       state.familySessions[index].revertMessageID = current.revertMessageID
     }
     let familyIDsChanged = state.familySessions.map(\.id) != previousFamilyIDs

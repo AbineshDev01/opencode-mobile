@@ -67,7 +67,7 @@ nonisolated final class VoiceAudioLevels: Sendable {
     let frames = Int(buffer.frameLength)
     var sumSquares: Float = 0
     for index in 0..<frames { sumSquares += channel[index] * channel[index] }
-    let level = Self.level(rms: sqrt(sumSquares / Float(frames)))
+    let level = DictationLevels.normalizedDecibels(rms: sqrt(sumSquares / Float(frames)))
     let tone = level > Self.toneGate ? Self.tone(count: frames) { channel[$0] } : nil
     state.withLock {
       $0.assistant = level
@@ -108,7 +108,7 @@ nonisolated final class VoiceAudioLevels: Sendable {
       }
       if count > 0 { sumSquares /= Float(count) }
     }
-    return level(rms: sqrt(sumSquares))
+    return DictationLevels.normalizedDecibels(rms: sqrt(sumSquares))
   }
 
   /// Below this level a chunk is too quiet to say how bright the voice is.
@@ -134,11 +134,6 @@ nonisolated final class VoiceAudioLevels: Sendable {
       let samples = raw.bindMemory(to: Int16.self)
       return tone(count: samples.count) { Float(Int16(littleEndian: samples[$0])) }
     }
-  }
-
-  private static func level(rms: Float) -> Float {
-    let db = 20 * log10(rms + 1e-6)
-    return min(1, max(0, (db + 48) / 36))
   }
 }
 

@@ -10,7 +10,7 @@ Specs: [docs/voice.md](../../docs/voice.md), [docs/voice-gpt-live.md](../../docs
 - **Turn-taking, delegation & workspace tools:** `VoiceTurnTaking.swift`, `VoiceTranscript.swift`, `VoiceDelegator.swift`, `VoiceDelegatorWorkspace.swift`, `VoiceDelegatorChoice.swift`, `VoiceSessionDelegator.swift`, `VoiceFeature+SessionDelegator.swift`, `VoiceAppState.swift` (Developer Mode screenshots: the capture client and app state), `VoiceWorkClient.swift`, `VoiceQuietGate.swift`, `VoiceSessionBoard.swift`, `VoiceUplinkWatch.swift`.
 - **Audio, sensors, haptics & call logs:** `VoiceAudioClient.swift` (the client, levels, PCM, playback scheduling), `VoiceAudioEngine.swift` (the session and engine), `VoiceCallSounds.swift` (cue scheduling), `VoiceCallCues.swift` (Wisp's bundled cues in `Sounds/`, packs, tool mapping), `VoiceAudioQuality.swift`, `ObjCExceptionCatcher.h`, `ObjCExceptionCatcher.m`, `RaiseToEar.swift`, `ScreenAwakeClient.swift`, `VoiceHapticDesign.swift`, `VoiceHapticEngine.swift`, `VoiceCallLog.swift`, `VoiceCallLogging.swift`, `VoiceCallLogView.swift`.
 - **Call client tools & rows (experimental):** `VoiceCallRows.swift` (composer-glass rows and `VoiceCallRowsPanel`), `VoiceCallStatusCapsule.swift` (the call's Reconnecting / Call failed pill above the composer, and its Retry / Dismiss menu), `VoiceScreenRequestFeature.swift` and `VoiceScreenRequestCard.swift` (Share Screen with Agents), `VoiceOpenLinkFeature.swift` and `VoiceOpenLinkCard.swift` (Open Links from Calls), `VoiceCallAudio.swift` (`CallAudioPlayer` on the call's engine, ducking, the `callAudio` client), `VoiceCallAudioFeature.swift`, and `VoiceCallAudioRow.swift` (Audio in Calls).
-- **DotScope & voice lab hooks:** `DotScopeView.swift`, `DotScopeSimulation.swift`, `DotScopeBeamField.swift` (lights the grid on the GPU), `DotScopeShaders.metal`, `VoiceLabDemo.swift`, `VoiceLabTriggers.swift`.
+- **DotScope & voice lab hooks:** `DotScopeView.swift`, `DotScopeSimulation.swift`, `DotScopeBeamField.swift` (lights the grid on the GPU), `DotScopeShaders.metal`, `VoiceLabDemo.swift`, `VoiceLabTriggers.swift`. The four DotScope files are compiled into `OpenCodeShare` (`OPENCODE_SHARE`) for Share Sheet dictation: keep them TCA-free.
 - **Does not belong here:** Live Activity widget extension UI (`System/LiveActivity/` and `OpenCodeWidgets/`).
 
 ## Canonical primitives (reuse, don't duplicate)
@@ -22,7 +22,6 @@ Specs: [docs/voice.md](../../docs/voice.md), [docs/voice-gpt-live.md](../../docs
 ## Invariants & traps
 
 - **No per-frame reducer actions:** Audio meters, `DotScopeSimulation`, and WebRTC stats run in plain objects at 60–120 Hz and send `VoiceFeature` only coarse semantic transitions.
-- **`packages/voice-lab` source sync:** `packages/voice-lab/src/server/spec.ts` parses prompt templates, tool schemas, and `VoiceCallTiming` directly from `VoiceDelegator.swift`, `VoiceTranscript.swift`, `LiveProtocol.swift`, `RealtimeProtocol.swift`, `CallVoice.swift`, `VoiceCallClient.swift`, and `VoiceWorkClient.swift`. Keep constant/function signatures in those files compatible with `packages/voice-lab` (`bun test` in `packages/voice-lab`).
 - **Voice haptics:** Follow `docs/voice.md` and `VoiceHapticDesign.swift`; while a call is active, pending-request dock `.attention` haptics are suppressed.
 
 ## Verification

@@ -119,7 +119,7 @@ final class QueuedMessagesSheetTests: SessionLabUITestCase {
 
   private func startQueue(appearance: String?, arguments: [String] = []) async throws {
     try await start(
-      mode: "tool-running", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "tool-running",
       launchArguments: (appearance.map(interfaceStyleArguments) ?? []) + arguments
     )
     _ = try await fixture(path: "/lab/queue-tail", body: ["count": 0, "promotionDelayMs": 0, "holdPromotion": true, "admissionDelayMs": 0])
@@ -159,7 +159,7 @@ final class QueuedMessagesCompareTests: SessionLabUITestCase {
   /// The queue of four opened from the pill, the long message read in full,
   /// a swipe on the last, and the sheet closed again.
   func testQueuedMessagesSheet() async throws {
-    try await start(mode: "tool-running", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "tool-running")
     _ = try await fixture(path: "/lab/queue-tail", body: ["count": 0, "promotionDelayMs": 0, "holdPromotion": true, "admissionDelayMs": 0])
     try await queueFixtureMessages(self)
     let pill = app.buttons["queued-messages"]

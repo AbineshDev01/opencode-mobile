@@ -42,27 +42,41 @@ nonisolated enum TranscriptTimeStamps {
     calendar: Calendar = .current,
     locale: Locale = .current
   ) -> [String: String] {
-    let promptIDs = items.map(TranscriptEntry.promptID(for:))
-    // When the transcript ends on an unanswered prompt, `sentNow` stamps it at
-    // `now`, so keep millisecond resolution there; while an assistant reply or
-    // tool is at the tail, `now` only anchors day/week boundaries and skew.
-    let nowBucket: Int64 = if let last = promptIDs.last, last != nil {
-      Int64((now.timeIntervalSince1970 * 1_000).rounded())
-    } else {
-      Int64(now.timeIntervalSince1970)
+    // Stamps render minute precision and detect 1-hour pauses; flooring `now`
+    // to whole seconds keeps minute, midnight, and pause transitions exact while
+    // avoiding per-frame (120 Hz) cache busts on unanswered tail prompts.
+    let nowBucket = Int64(now.timeIntervalSince1970.rounded(.down))
+    let calendarID = calendar.identifier
+    let timeZoneID = calendar.timeZone.identifier
+    let localeID = locale.identifier
+    let cachedHit = lastStamps.withLock { cached -> [String: String]? in
+      guard let cached,
+            cached.key.nowBucket == nowBucket,
+            cached.key.sentNow == sentNow,
+            cached.key.calendarID == calendarID,
+            cached.key.timeZoneID == timeZoneID,
+            cached.key.localeID == localeID,
+            cached.key.itemIDs.count == items.count
+      else { return nil }
+      for index in items.indices {
+        if cached.key.itemIDs[index] != items[index].id
+            || cached.key.promptIDs[index] != TranscriptEntry.promptID(for: items[index]) {
+          return nil
+        }
+      }
+      return cached.value
     }
+    if let cachedHit { return cachedHit }
+    let promptIDs = items.map(TranscriptEntry.promptID(for:))
     let cacheKey = StampsCacheKey(
       itemIDs: items.map(\.id),
       promptIDs: promptIDs,
       sentNow: sentNow,
       nowBucket: nowBucket,
-      calendarID: calendar.identifier,
-      timeZoneID: calendar.timeZone.identifier,
-      localeID: locale.identifier
+      calendarID: calendarID,
+      timeZoneID: timeZoneID,
+      localeID: localeID
     )
-    if let hit = lastStamps.withLock({ $0.flatMap { $0.key == cacheKey ? $0.value : nil } }) {
-      return hit
-    }
     let explicit = items.map { date(ofID: $0.id, now: now) }
     let sentNow = sentNow ?? explicit.contains { $0 != nil }
     // Each prompt's rows: a prompt's text, images, and files are one message.

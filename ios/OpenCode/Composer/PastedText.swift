@@ -56,10 +56,29 @@ nonisolated enum PastedText {
 
   /// The composer attachment for a paste, with its summary computed once;
   /// line endings are normalised like desktop's.
+  static func normalizeLineEndings(_ text: String) -> String {
+    guard text.utf8.contains(0x0D) else { return text }
+    var out: [UInt8] = []
+    out.reserveCapacity(text.utf8.count)
+    var previousWasCR = false
+    for byte in text.utf8 {
+      if byte == 0x0D {
+        out.append(0x0A)
+        previousWasCR = true
+      } else {
+        if byte == 0x0A, previousWasCR {
+          previousWasCR = false
+          continue
+        }
+        previousWasCR = false
+        out.append(byte)
+      }
+    }
+    return String(decoding: out, as: UTF8.self)
+  }
+
   static func attachment(_ text: String, id: UUID = UUID()) -> OpenCodeOutgoingAttachment {
-    let normalized = text.utf8.contains(0x0D)
-      ? text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-      : text
+    let normalized = normalizeLineEndings(text)
     return OpenCodeOutgoingAttachment(
       id: id, data: Data(normalized.utf8), mime: mime, name: name,
       pastedText: normalized, pasted: PastedTextSummary(normalized)

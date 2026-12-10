@@ -51,6 +51,8 @@ nonisolated final class MarkdownStreamStore: Sendable {
   private struct Projection: Sendable {
     var text: String
     var streaming: Bool
+    /// `nil` when `text` has no fenced `mermaid` hint, keeping cache hits free of flag reads.
+    var nativeMermaid: Bool?
     var blocks: [OpenCodeMarkdownBlock]
   }
 
@@ -102,11 +104,16 @@ nonisolated final class MarkdownStreamStore: Sendable {
   }
 
   func blocks(partID: String, text: String, streaming: Bool) -> [OpenCodeMarkdownBlock] {
+    let nativeMermaid: Bool? = OpenCodeMarkdownBlock.mayContainMermaid(text)
+      ? OpenCodeMarkdownBlock.nativeMermaidEnabled()
+      : nil
     let found: (slots: [Slot], hit: [OpenCodeMarkdownBlock]?) = state.withLock { state in
       state.clock += 1
       state.parts[partID, default: Part()].lastUse = state.clock
       let part = state.parts[partID]!
-      let hit = part.recent.first { $0.streaming == streaming && Self.sameUTF8($0.text, text) }
+      let hit = part.recent.first {
+        $0.streaming == streaming && $0.nativeMermaid == nativeMermaid && Self.sameUTF8($0.text, text)
+      }
       return (part.slots, hit?.blocks)
     }
     if let hit = found.hit { return hit }
@@ -119,7 +126,7 @@ nonisolated final class MarkdownStreamStore: Sendable {
       if best == nil || (reuse.committed, reuse.shared) > bestScore { (best, bestScore) = (index, (reuse.committed, reuse.shared)) }
     }
     var stream = best.map { found.slots[$0].stream } ?? makeStream()
-    let blocks = stream.update(text, streaming: streaming)
+    let blocks = stream.update(text, streaming: streaming, nativeMermaid: nativeMermaid ?? false)
     state.withLock { state in
       guard var part = state.parts[partID] else { return }
       state.clock += 1
@@ -139,7 +146,7 @@ nonisolated final class MarkdownStreamStore: Sendable {
       } else if let stale = part.slots.indices.min(by: { part.slots[$0].lastUse < part.slots[$1].lastUse }) {
         part.slots[stale] = Slot(stream: stream, generation: part.slots[stale].generation + 1, lastUse: state.clock)
       }
-      part.recent.insert(Projection(text: text, streaming: streaming, blocks: blocks), at: 0)
+      part.recent.insert(Projection(text: text, streaming: streaming, nativeMermaid: nativeMermaid, blocks: blocks), at: 0)
       if part.recent.count > 3 { part.recent.removeLast() }
       state.parts[partID] = part
       trim(&state)

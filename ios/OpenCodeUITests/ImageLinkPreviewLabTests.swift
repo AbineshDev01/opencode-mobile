@@ -12,8 +12,10 @@ final class ImageLinkPreviewLabTests: SessionLabUITestCase {
   }
 
   func testLightLargeTextAndKeyboard() async throws {
-    try await start(mode: "image-links", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments("light") + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL", "-lab-reduce-motion", "YES"])
+    try await start(
+      mode: "image-links",
+      launchArguments: interfaceStyleArguments("light") + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL", "-lab-reduce-motion", "YES"]
+    )
     tap(answerField(named: "Message"))
     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     let image = app.buttons.matching(identifier: "image-link-preview").firstMatch
@@ -29,8 +31,7 @@ final class ImageLinkPreviewLabTests: SessionLabUITestCase {
   /// Both refs use this fixture and test, including the delayed image arrival.
   func testCompareImageLinks() async throws {
     holdsImageLinks = true
-    try await start(mode: "image-links", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "image-links", launchArguments: interfaceStyleArguments("dark"))
     XCTAssertTrue(text(containing: "Here’s the screenshot").waitForExistence(timeout: 10))
     let preview = app.buttons.matching(identifier: "image-link-preview").firstMatch
     XCTAssertFalse(preview.exists, "The comparison must begin before image arrival")

@@ -17,10 +17,7 @@ final class AccidentalCallTests: SessionLabUITestCase {
   private var send: XCUIElement { app.buttons["Send message"] }
 
   private func startLab() async throws {
-    try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark")
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"))
     XCTAssertTrue(send.waitForExistence(timeout: 8))
     try await waitUntilStill([send])
   }
@@ -63,7 +60,7 @@ final class AccidentalCallTests: SessionLabUITestCase {
   /// Mid-run, Stop held past a tap (and past the old call hold's 1 s)
   /// neither stops the run nor starts a call; a quick tap still stops.
   func testAHeldStopNeitherStopsNorCalls() async throws {
-    try await start(mode: "long", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "long", launchArguments: interfaceStyleArguments("dark"))
     XCTAssertTrue(app.staticTexts["Detail 12"].waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/live-tool", body: ["durationMs": 15000])
     let stop = app.buttons["Stop"]

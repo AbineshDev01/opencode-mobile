@@ -17,7 +17,7 @@ final class GlassAuditLabTests: SessionLabUITestCase {
   private var tab: XCUIElement { app.descendants(matching: .any)["tuning-tab"] }
 
   private func openLabSession(_ checkpoint: String, launchArguments: [String]) async throws {
-    try await start(mode: checkpoint, expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: launchArguments)
+    try await start(mode: checkpoint, launchArguments: launchArguments)
   }
 
   func testGlassPressesAndTuningHitPadding() async throws {

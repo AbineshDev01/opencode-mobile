@@ -13,7 +13,7 @@ nonisolated struct OpenCodeProject: Equatable, Codable, Identifiable, Sendable {
   /// one named by the folder. Sessions start there like in any project.
   static func folder(_ directory: String, among projects: [OpenCodeProject]) -> Self {
     if let known = projects.first(where: { $0.directory == directory }) { return known }
-    let name = ProjectMark.folderName(fromPath: directory)
+    let name = ProjectMark.displayName(name: nil, repository: nil, canonical: directory)
     return Self(id: "folder:" + directory, name: name.isEmpty ? directory : name, directory: directory)
   }
 
@@ -21,12 +21,40 @@ nonisolated struct OpenCodeProject: Equatable, Codable, Identifiable, Sendable {
   /// `/home/kit`, `/root`, `C:\Users\kit`): where sessions land when no
   /// project was chosen, not a project someone works in.
   var isHomeFolder: Bool {
-    var parts = directory.replacingOccurrences(of: "\\", with: "/").split(separator: "/").map { $0.lowercased() }
+    Self.isHomeFolder(directory)
+  }
+
+  static func isHomeFolder(_ directory: String) -> Bool {
+    let parts = normalizedPathParts(directory)
+    return parts.isEmpty || isUserHomeFolderParts(parts)
+  }
+
+  /// A user's home folder (`/Users/kit`, `/home/exedev`, `/root`, `/var/root`,
+  /// `~`, `C:\Users\kit`), excluding bare filesystem roots (`/`, `C:\`) and empty paths.
+  static func isUserHomeFolder(_ directory: String) -> Bool {
+    isUserHomeFolderParts(normalizedPathParts(directory))
+  }
+
+  private static func normalizedPathParts(_ directory: String) -> [String] {
+    var parts = directory
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: "\\", with: "/")
+      .split(separator: "/")
+      .map { $0.lowercased() }
     if let drive = parts.first, drive.count == 2, drive.hasSuffix(":") { parts.removeFirst() }
+    return parts
+  }
+
+  private static let nonPersonalHomeFolders: Set<String> = [
+    "shared", "public", "guest", "default", "all users",
+  ]
+
+  private static func isUserHomeFolderParts(_ parts: [String]) -> Bool {
     switch parts.count {
-    case 0: return true
     case 1: return parts[0] == "root" || parts[0] == "~"
-    case 2: return parts[0] == "users" || parts[0] == "home" || parts == ["var", "root"]
+    case 2:
+      if parts == ["var", "root"] { return true }
+      return (parts[0] == "users" || parts[0] == "home") && !nonPersonalHomeFolders.contains(parts[1])
     default: return false
     }
   }
@@ -37,6 +65,13 @@ nonisolated struct OpenCodeProject: Equatable, Codable, Identifiable, Sendable {
 nonisolated struct OpenCodeDirectoryListing: Equatable, Sendable {
   var directory: String
   var folders: [String]
+}
+
+/// One entry in a folder on a paired machine, as a full machine path
+/// (`GET /api/experimental/machine/file/list`).
+nonisolated struct OpenCodeMachineFile: Equatable, Sendable {
+  var path: String
+  var isDirectory: Bool
 }
 
 nonisolated struct OpenCodeModelRef: Hashable, Codable, Sendable {

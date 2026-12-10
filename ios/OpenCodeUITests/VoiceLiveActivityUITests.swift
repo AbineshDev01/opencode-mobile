@@ -17,7 +17,7 @@ final class VoiceLiveActivityUITests: SessionLabUITestCase {
 
   func testCallShowsInTheDynamicIslandAndItsButtonsDriveTheCall() async throws {
     try skipUnlessLiveActivitiesCanStart()
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"))
     startCallFromDrawer()
     let orb = callOrb
     XCTAssertTrue(orb.waitForExistence(timeout: 5))
@@ -66,7 +66,7 @@ final class VoiceLiveActivityUITests: SessionLabUITestCase {
   /// records why it couldn't start, and starts it once they're back on.
   func testActivitiesTurnedOffInSettingsAreRecordedAndStartOnceAllowed() async throws {
     try skipUnlessLiveActivitiesCanStart()
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark") + ["-diagnostics-enabled"])
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark") + ["-diagnostics-enabled"])
     try setLiveActivities(false)
     app.activate()
     startCallFromDrawer()
@@ -167,13 +167,7 @@ final class VoiceLiveActivityUITests: SessionLabUITestCase {
   }
 
   private func startCall(environment: [String: String]) async throws {
-    try await start(
-      mode: "markdown",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"),
-      environment: environment
-    )
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"), environment: environment)
     startCallFromDrawer()
     XCTAssertTrue(callOrb.waitForExistence(timeout: 8))
   }

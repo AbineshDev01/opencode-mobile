@@ -1,98 +1,14 @@
-import AVFoundation
 import SwiftUI
-import UIKit
 
 /// The playground's real camera, used only when the app already has access.
 /// It reads QR codes like the pairing scanner but hands them to the
 /// playground, which only checks whether one is a pairing code.
-struct OnboardingCameraPreview: UIViewRepresentable {
+struct OnboardingCameraPreview: View {
   var isRunning: Bool
   let onScanned: (String) -> Void
 
-  func makeUIView(context: Context) -> CameraView {
-    let view = CameraView()
-    view.onScanned = onScanned
-    view.setRunning(isRunning)
-    return view
-  }
-
-  func updateUIView(_ view: CameraView, context: Context) {
-    view.onScanned = onScanned
-    view.setRunning(isRunning)
-  }
-
-  static func dismantleUIView(_ view: CameraView, coordinator: ()) {
-    view.setRunning(false)
-  }
-
-  final class CameraView: UIView, AVCaptureMetadataOutputObjectsDelegate {
-    var onScanned: ((String) -> Void)?
-    private let capture = Capture()
-    private var isConfigured = false
-    private var isRunning = false
-    private var preview: AVCaptureVideoPreviewLayer?
-
-    /// `AVCaptureSession` start and stop block; one queue owns them.
-    nonisolated final class Capture: @unchecked Sendable {
-      let session = AVCaptureSession()
-      private let queue = DispatchQueue(label: "ai.opencode.mobilecode.onboarding-camera")
-
-      func start() { queue.async { if !self.session.isRunning { self.session.startRunning() } } }
-      func stop() { queue.async { if self.session.isRunning { self.session.stopRunning() } } }
-    }
-
-    override init(frame: CGRect) {
-      super.init(frame: frame)
-      backgroundColor = .black
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    func setRunning(_ running: Bool) {
-      guard running != isRunning else { return }
-      isRunning = running
-      if running {
-        configureIfNeeded()
-        capture.start()
-      } else {
-        capture.stop()
-      }
-    }
-
-    private func configureIfNeeded() {
-      guard !isConfigured else { return }
-      isConfigured = true
-      let session = capture.session
-      guard let device = AVCaptureDevice.default(for: .video),
-            let input = try? AVCaptureDeviceInput(device: device),
-            session.canAddInput(input)
-      else { return }
-      session.addInput(input)
-      let output = AVCaptureMetadataOutput()
-      guard session.canAddOutput(output) else { return }
-      session.addOutput(output)
-      output.setMetadataObjectsDelegate(self, queue: .main)
-      output.metadataObjectTypes = [.qr]
-      let layer = AVCaptureVideoPreviewLayer(session: session)
-      layer.videoGravity = .resizeAspectFill
-      layer.frame = bounds
-      self.layer.addSublayer(layer)
-      preview = layer
-    }
-
-    override func layoutSubviews() {
-      super.layoutSubviews()
-      preview?.frame = bounds
-      preview?.matchInterfaceOrientation(of: self)
-    }
-
-    func metadataOutput(_: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from _: AVCaptureConnection) {
-      guard isRunning,
-            let text = objects.compactMap({ $0 as? AVMetadataMachineReadableCodeObject }).first?.stringValue
-      else { return }
-      onScanned?(text)
-    }
+  var body: some View {
+    QRCodeCamera(isRunning: isRunning, onScanned: onScanned)
   }
 }
 

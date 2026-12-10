@@ -641,17 +641,24 @@ enum ComposerTextPerfProbe {
 
 /// Bridges `ImagePasteTextView` with Composer Autocomplete:
 /// - Styles the active `@` or `/` trigger in `#9cc0ff`
-/// - Keeps inline chip tokens whole on a single line (`NSLayoutManagerDelegate`)
+/// - Keeps inline chip tokens whole on a single line (`NSTextLayoutManagerDelegate`)
 /// - Overlays solid opaque `AutocompleteChipView`s on chip token ranges
 /// - Intercepts hardware keyboard arrows, Escape, Tab, and Return while the popover is open
 @MainActor
-final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
+final class ComposerAutocompleteTextBridge: NSObject, NSTextLayoutManagerDelegate {
   nonisolated deinit {}  // swiftlang/swift#88036; see ConnectionMonitor
+  private var lastMarkedTriggerRange: NSRange?
+
   weak var textView: UITextView? {
     didSet {
       guard textView !== oldValue else { return }
-      textView?.layoutManager.delegate = self
+      if oldValue?.textLayoutManager?.delegate === self {
+        oldValue?.textLayoutManager?.delegate = nil
+      }
+      textView?.textLayoutManager?.delegate = self
       styled = nil
+      lastStyledChipMaxWidth = nil
+      lastMarkedTriggerRange = nil
     }
   }
 
@@ -671,6 +678,7 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
 
   private var chipViews: [UUID: AutocompleteChipView] = [:]
   private var resolvedChipRanges: [(chip: ComposerAutocompleteChip, range: NSRange)] = []
+  private var chipBreakRanges: [NSRange] = []
   private var isUpdatingAttributes = false
   private var isUpdatingProgrammaticText = false
   private var lastSentCaretOffset: Int?
@@ -679,6 +687,7 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
   /// no chips) a keystroke leaves the storage alone: rewriting its whole
   /// range would have the text laid out again from the top.
   private var styled: Styled?
+  private var lastStyledChipMaxWidth: CGFloat?
   /// Bumped each time the storage's attributes are rewritten, which can
   /// change the text's measured size (`ImagePasteTextView.sizeThatFits`).
   private(set) var stylingGeneration = 0
@@ -694,6 +703,24 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     isUpdatingProgrammaticText = true
     // Text set in code doesn't carry the typing attributes.
     styled = nil
+    lastStyledChipMaxWidth = nil
+    lastMarkedTriggerRange = nil
+  }
+
+  /// Attaches `textView` and binds `NSTextLayoutManagerDelegate` on TextKit 2
+  /// without triggering a TextKit 1 fallback.
+  func attach(to textView: UITextView) {
+    self.textView = textView
+    if textView.textLayoutManager?.delegate !== self {
+      textView.textLayoutManager?.delegate = self
+    }
+  }
+
+  func needsRestyleForWidth(_ width: CGFloat, in textView: UITextView) -> Bool {
+    guard isEnabled, !chips.isEmpty else { return false }
+    let targetMaxWidth = maxTextWidth(in: textView, availableWidth: width)
+    guard let lastStyledChipMaxWidth else { return true }
+    return abs(lastStyledChipMaxWidth - targetMaxWidth) > 0.5
   }
 
   func endProgrammaticTextUpdate() {
@@ -705,7 +732,7 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
   }
 
   func sync(in textView: UITextView) {
-    self.textView = textView
+    attach(to: textView)
     guard isEnabled else {
       clearAllChipViews()
       return
@@ -716,7 +743,7 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
   }
 
   func notifyCaretAfterEditIfNeeded(in textView: UITextView) {
-    emitCaretIfNeeded(in: textView, text: textView.text ?? "", requireDiffFromState: true)
+    emitCaretIfNeeded(in: textView, textLength: textView.textStorage.length, requireDiffFromState: true)
   }
 
   /// Where an edit left the caret, for the edit's own action
@@ -724,20 +751,24 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
   /// `notifyCaretAfterEditIfNeeded` would have sent on its own.
   func caretUpdateAfterEdit(in textView: UITextView) -> ComposerAutocompleteAction.CaretUpdate {
     guard isEnabled, !isUpdatingAttributes, !isUpdatingProgrammaticText, textView.markedTextRange == nil else { return .unchanged }
-    let actual = normalizedCaretOffset(in: textView, textLength: ((textView.text ?? "") as NSString).length)
+    let actual = normalizedCaretOffset(in: textView, textLength: textView.textStorage.length)
     guard actual != caretUTF16Offset, actual != lastSentCaretOffset else { return .unchanged }
     lastSentCaretOffset = actual
     return .moved(actual)
   }
 
   func selectionDidChange(in textView: UITextView, committedText: String) {
-    guard (textView.text ?? "") == committedText else { return }
-    emitCaretIfNeeded(in: textView, text: committedText, requireDiffFromState: false)
+    let length = textView.textStorage.length
+    guard length == committedText.utf16.count else { return }
+    if length <= ImagePasteTextView.maxFullLayoutLength, (textView.text ?? "") != committedText {
+      return
+    }
+    emitCaretIfNeeded(in: textView, textLength: length, requireDiffFromState: false)
   }
 
-  private func emitCaretIfNeeded(in textView: UITextView, text: String, requireDiffFromState: Bool) {
+  private func emitCaretIfNeeded(in textView: UITextView, textLength: Int, requireDiffFromState: Bool) {
     guard isEnabled, !isUpdatingAttributes, !isUpdatingProgrammaticText, textView.markedTextRange == nil else { return }
-    let actual = normalizedCaretOffset(in: textView, textLength: (text as NSString).length)
+    let actual = normalizedCaretOffset(in: textView, textLength: textLength)
     if requireDiffFromState, actual == caretUTF16Offset { return }
     guard actual != lastSentCaretOffset else { return }
     lastSentCaretOffset = actual
@@ -750,8 +781,12 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     return selected.location < textLength ? selected.location : nil
   }
 
-  private func maxTextWidth(in textView: UITextView) -> CGFloat {
-    max(80, textView.bounds.width - textView.textContainerInset.left - textView.textContainerInset.right)
+  private func maxTextWidth(in textView: UITextView, availableWidth: CGFloat? = nil) -> CGFloat {
+    let width = availableWidth ?? textView.bounds.width
+    let horizontalInsets = textView.textContainerInset.left
+      + textView.textContainerInset.right
+      + textView.textContainer.lineFragmentPadding * 2
+    return max(80, width - horizontalInsets)
   }
 
   private func clearAllChipViews() {
@@ -760,12 +795,16 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     }
     chipViews.removeAll()
     resolvedChipRanges.removeAll()
+    chipBreakRanges.removeAll()
+    lastStyledChipMaxWidth = nil
   }
 
   /// Styles the draft text and reserves each chip token's exact visual width so
   /// chips wrap whole and never overflow the text view.
-  func applyTextStyling(in textView: UITextView) {
+  func applyTextStyling(in textView: UITextView, availableWidth: CGFloat? = nil) {
     guard isEnabled, !isUpdatingAttributes else { return }
+    attach(to: textView)
+    guard textView.markedTextRange == nil else { return }
     let storage = textView.textStorage
     let fullLength = storage.length
     let baseFont = textView.font ?? .preferredFont(forTextStyle: .body)
@@ -775,16 +814,57 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
       ? UIColor(red: 156 / 255.0, green: 192 / 255.0, blue: 255 / 255.0, alpha: 1.0)
       : UIColor.systemBlue
 
-    let text = textView.text ?? ""
-    resolvedChipRanges = chips.isEmpty ? [] : AutocompleteTrigger.resolvedChipRanges(in: text, chips: chips)
-    let maxTextWidth = maxTextWidth(in: textView)
-    let marksTrigger = isOpen && activeTrigger.map { $0.nsRange.location != NSNotFound && NSMaxRange($0.nsRange) <= fullLength } == true
+    let chipText: String? = chips.isEmpty ? nil : (textView.text ?? "")
+    resolvedChipRanges = chipText.map { AutocompleteTrigger.resolvedChipRanges(in: $0, chips: chips) } ?? []
+    chipBreakRanges = resolvedChipRanges.map(\.range)
+    let maxTextWidth = maxTextWidth(in: textView, availableWidth: availableWidth)
+    let validTriggerRange = isOpen
+      ? activeTrigger.flatMap { $0.nsRange.location != NSNotFound && NSMaxRange($0.nsRange) <= fullLength ? $0.nsRange : nil }
+      : nil
+    let marksTrigger = validTriggerRange != nil
     let next = Styled(font: baseFont, isDark: isDark, hasMarks: marksTrigger || !resolvedChipRanges.isEmpty)
     // Plain text, styled plain last time with the same font: nothing to do.
     if !next.hasMarks, let styled, styled == next {
+      lastStyledChipMaxWidth = nil
       return
     }
+    // Never rewrite attributes across a 50–200 KB chip-free draft (#348): only
+    // touch the active/previous <=512-UTF16 trigger span when one is open.
+    if fullLength > ImagePasteTextView.maxFullLayoutLength, resolvedChipRanges.isEmpty {
+      styled = next
+      lastStyledChipMaxWidth = nil
+      isUpdatingAttributes = true
+      defer { isUpdatingAttributes = false }
+      let prevRange = lastMarkedTriggerRange
+      let editTriggerOnly = {
+        storage.beginEditing()
+        if let prev = prevRange {
+          let clamped = NSIntersectionRange(prev, NSRange(location: 0, length: fullLength))
+          if clamped.length > 0 {
+            storage.addAttribute(.foregroundColor, value: baseColor, range: clamped)
+          }
+        }
+        if let range = validTriggerRange, range.length > 0 {
+          storage.addAttribute(.foregroundColor, value: triggerColor, range: range)
+        }
+        storage.endEditing()
+      }
+      if let contentManager = textView.textLayoutManager?.textContentManager, !contentManager.hasEditingTransaction {
+        contentManager.performEditingTransaction(editTriggerOnly)
+      } else {
+        editTriggerOnly()
+      }
+      lastMarkedTriggerRange = validTriggerRange
+      textView.typingAttributes = [
+        .font: baseFont,
+        .foregroundColor: baseColor,
+        .kern: 0,
+      ]
+      return
+    }
+    lastMarkedTriggerRange = validTriggerRange
     styled = next
+    lastStyledChipMaxWidth = resolvedChipRanges.isEmpty ? nil : maxTextWidth
 
     isUpdatingAttributes = true
     defer { isUpdatingAttributes = false }
@@ -794,53 +874,44 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     #endif
     stylingGeneration &+= 1
     let selected = textView.selectedRange
-    storage.beginEditing()
-    if fullLength > 0 {
-      let fullRange = NSRange(location: 0, length: fullLength)
-      storage.addAttributes(
-        [
-          .font: baseFont,
-          .foregroundColor: baseColor,
-          .kern: 0,
-        ],
-        range: fullRange
-      )
-
-      if isOpen, let trigger = activeTrigger,
-         trigger.nsRange.location != NSNotFound,
-         NSMaxRange(trigger.nsRange) <= fullLength {
-        storage.addAttribute(.foregroundColor, value: triggerColor, range: trigger.nsRange)
-      }
-
-      for entry in resolvedChipRanges where NSMaxRange(entry.range) <= fullLength && entry.range.length > 0 {
-        let targetWidth = AutocompleteChipMetrics.width(
-          for: entry.chip.item.title,
-          maxWidth: maxTextWidth,
-          traitCollection: textView.traitCollection
-        )
-        let tokenString = (text as NSString).substring(with: entry.range) as NSString
-        var chipFont = baseFont
-        var rawWidth = ceil(tokenString.size(withAttributes: [.font: chipFont]).width)
-        if rawWidth > targetWidth, rawWidth > 1 {
-          let scaledSize = max(8, floor(baseFont.pointSize * (targetWidth / rawWidth)))
-          chipFont = baseFont.withSize(scaledSize)
-          rawWidth = ceil(tokenString.size(withAttributes: [.font: chipFont]).width)
-        }
-        // Hide the underlying token ink beneath the solid chip view and pad the
-        // last character's advance so TextKit reserves the chip's exact width.
+    let editAttributes = {
+      storage.beginEditing()
+      if fullLength > 0 {
+        let fullRange = NSRange(location: 0, length: fullLength)
         storage.addAttributes(
           [
-            .font: chipFont,
-            .foregroundColor: UIColor.clear,
+            .font: baseFont,
+            .foregroundColor: baseColor,
+            .kern: 0,
           ],
-          range: entry.range
+          range: fullRange
         )
-        let extra = max(0, targetWidth - rawWidth)
-        let lastCharRange = NSRange(location: NSMaxRange(entry.range) - 1, length: 1)
-        storage.addAttribute(.kern, value: extra, range: lastCharRange)
+
+        if let range = validTriggerRange, range.length > 0 {
+          storage.addAttribute(.foregroundColor, value: triggerColor, range: range)
+        }
+
+        if !self.resolvedChipRanges.isEmpty {
+          let nsText = (chipText ?? "") as NSString
+          for entry in self.resolvedChipRanges where NSMaxRange(entry.range) <= fullLength && entry.range.length > 0 {
+            Self.styleChipToken(
+              entry: entry,
+              in: storage,
+              text: nsText,
+              baseFont: baseFont,
+              maxTextWidth: maxTextWidth,
+              traitCollection: textView.traitCollection
+            )
+          }
+        }
       }
+      storage.endEditing()
     }
-    storage.endEditing()
+    if let contentManager = textView.textLayoutManager?.textContentManager, !contentManager.hasEditingTransaction {
+      contentManager.performEditingTransaction(editAttributes)
+    } else {
+      editAttributes()
+    }
     textView.typingAttributes = [
       .font: baseFont,
       .foregroundColor: baseColor,
@@ -851,13 +922,114 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     }
   }
 
-  /// Positions `AutocompleteChipView` subviews over their laid-out glyph ranges.
+  private static func styleChipToken(
+    entry: (chip: ComposerAutocompleteChip, range: NSRange),
+    in storage: NSTextStorage,
+    text: NSString,
+    baseFont: UIFont,
+    maxTextWidth: CGFloat,
+    traitCollection: UITraitCollection
+  ) {
+    let targetWidth = AutocompleteChipMetrics.width(
+      for: entry.chip.item.title,
+      maxWidth: maxTextWidth,
+      traitCollection: traitCollection
+    )
+    let tokenString = text.substring(with: entry.range) as NSString
+    var rawWidth = ceil(tokenString.size(withAttributes: [.font: baseFont]).width)
+    if rawWidth <= targetWidth || entry.range.length == 1 {
+      var chipFont = baseFont
+      if rawWidth > targetWidth, rawWidth > 1 {
+        let scaledSize = max(1, floor(baseFont.pointSize * (targetWidth / rawWidth) * 10) / 10)
+        chipFont = baseFont.withSize(scaledSize)
+        rawWidth = ceil(tokenString.size(withAttributes: [.font: chipFont]).width)
+      }
+      storage.addAttributes(
+        [
+          .font: chipFont,
+          .foregroundColor: UIColor.clear,
+        ],
+        range: entry.range
+      )
+    } else {
+      // Keep the leading character at `baseFont` so the line fragment keeps
+      // the body line height even when a long session title scales down.
+      let firstRange = NSIntersectionRange(
+        entry.range,
+        text.rangeOfComposedCharacterSequence(at: entry.range.location)
+      )
+      let firstWidth = ceil((text.substring(with: firstRange) as NSString).size(withAttributes: [.font: baseFont]).width)
+      let restStart = NSMaxRange(firstRange)
+      let restRange = NSRange(location: restStart, length: NSMaxRange(entry.range) - restStart)
+      storage.addAttributes(
+        [
+          .font: baseFont,
+          .foregroundColor: UIColor.clear,
+        ],
+        range: firstRange
+      )
+      if restRange.length > 0 {
+        let restString = text.substring(with: restRange) as NSString
+        let budget = max(1, targetWidth - firstWidth)
+        let unscaledRest = max(1, ceil(restString.size(withAttributes: [.font: baseFont]).width))
+        var scaledSize = max(0.5, floor(baseFont.pointSize * (budget / unscaledRest) * 10) / 10)
+        var restFont = baseFont.withSize(scaledSize)
+        var restWidth = ceil(restString.size(withAttributes: [.font: restFont]).width)
+        var attempts = 0
+        while firstWidth + restWidth > targetWidth, scaledSize > 0.5, attempts < 6 {
+          scaledSize = max(0.5, scaledSize * 0.85)
+          restFont = baseFont.withSize(scaledSize)
+          restWidth = ceil(restString.size(withAttributes: [.font: restFont]).width)
+          attempts += 1
+        }
+        storage.addAttributes(
+          [
+            .font: restFont,
+            .foregroundColor: UIColor.clear,
+          ],
+          range: restRange
+        )
+        rawWidth = firstWidth + restWidth
+      } else {
+        rawWidth = firstWidth
+      }
+    }
+    // Hide the underlying token ink beneath the solid chip view and pad the
+    // final character's advance so TextKit 2 reserves the chip's exact width.
+    let extra = max(0, targetWidth - rawWidth)
+    let lastCharRange = NSIntersectionRange(
+      entry.range,
+      text.rangeOfComposedCharacterSequence(at: NSMaxRange(entry.range) - 1)
+    )
+    if lastCharRange.length > 0 {
+      storage.addAttribute(.kern, value: extra, range: lastCharRange)
+    }
+  }
+
+  /// Ensures TextKit 2 layout through `endUTF16Offset` on `NSTextLayoutManager`.
+  private func ensureTextLayout(in textView: UITextView, throughUTF16Offset endUTF16Offset: Int) {
+    guard let textLayoutManager = textView.textLayoutManager else { return }
+    let docRange = textLayoutManager.documentRange
+    let clampedEnd = max(0, min(endUTF16Offset, textView.textStorage.length))
+    if let endLocation = textLayoutManager.location(docRange.location, offsetBy: clampedEnd),
+       let range = NSTextRange(location: docRange.location, end: endLocation) {
+      textLayoutManager.ensureLayout(for: range)
+    } else {
+      textLayoutManager.ensureLayout(for: docRange)
+    }
+  }
+
+  /// Positions `AutocompleteChipView` subviews over their laid-out TextKit 2 segments.
   func layoutChips(in textView: UITextView) {
     guard isEnabled, !resolvedChipRanges.isEmpty else {
       clearAllChipViews()
       return
     }
-    textView.layoutManager.ensureLayout(for: textView.textContainer)
+    if textView.bounds.width > 0, needsRestyleForWidth(textView.bounds.width, in: textView) {
+      applyTextStyling(in: textView)
+    }
+    let maxChipEnd = resolvedChipRanges.reduce(0) { max($0, NSMaxRange($1.range)) }
+    ensureTextLayout(in: textView, throughUTF16Offset: maxChipEnd)
     let maxTextWidth = maxTextWidth(in: textView)
     var seen: Set<UUID> = []
 
@@ -891,17 +1063,34 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     }
   }
 
-  /// Returns the chip's frame in `textView` coordinates.
+  /// Returns the chip's frame in `textView` coordinates using TextKit 2 segments.
   func chipRect(
     for entry: (chip: ComposerAutocompleteChip, range: NSRange),
     in textView: UITextView,
     maxTextWidth: CGFloat
   ) -> CGRect {
-    let layoutManager = textView.layoutManager
-    let textContainer = textView.textContainer
-    guard NSMaxRange(entry.range) <= textView.textStorage.length else { return .zero }
-    let glyphRange = layoutManager.glyphRange(forCharacterRange: entry.range, actualCharacterRange: nil)
-    var bounding = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+    guard entry.range.length > 0,
+          NSMaxRange(entry.range) <= textView.textStorage.length,
+          let textLayoutManager = textView.textLayoutManager
+    else { return .zero }
+    let docStart = textLayoutManager.documentRange.location
+    guard let start = textLayoutManager.location(docStart, offsetBy: entry.range.location),
+          let end = textLayoutManager.location(start, offsetBy: entry.range.length),
+          let textRange = NSTextRange(location: start, end: end)
+    else { return .zero }
+
+    var bounding = CGRect.null
+    textLayoutManager.enumerateTextSegments(
+      in: textRange,
+      type: .standard,
+      options: [.rangeNotRequired]
+    ) { _, segmentFrame, _, _ in
+      guard !segmentFrame.isNull, !segmentFrame.isInfinite else { return true }
+      bounding = bounding.isNull ? segmentFrame : bounding.union(segmentFrame)
+      return true
+    }
+    guard !bounding.isNull, !bounding.isEmpty else { return .zero }
+
     bounding.origin.x += textView.textContainerInset.left
     bounding.origin.y += textView.textContainerInset.top
     let width = AutocompleteChipMetrics.width(
@@ -911,7 +1100,12 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     )
     let height = AutocompleteChipMetrics.scaledHeight(for: textView.traitCollection)
     let y = bounding.midY - height / 2
-    let clampedX = min(max(textView.textContainerInset.left, bounding.minX), max(textView.textContainerInset.left, textView.bounds.width - width))
+    let minX = textView.textContainerInset.left + textView.textContainer.lineFragmentPadding
+    let maxX = max(
+      minX,
+      textView.bounds.width - textView.textContainerInset.right - textView.textContainer.lineFragmentPadding - width
+    )
+    let clampedX = min(max(minX, bounding.minX), maxX)
     let scale = max(textView.traitCollection.displayScale, 1)
     return AutocompleteSimulation.snapRectEdges(
       CGRect(x: clampedX, y: y, width: width, height: height),
@@ -925,7 +1119,11 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     let text = textView.text ?? ""
     let ranges = AutocompleteTrigger.resolvedChipRanges(in: text, chips: chips)
     guard let entry = ranges.first(where: { $0.chip.id == chipID }) else { return nil }
-    textView.layoutManager.ensureLayout(for: textView.textContainer)
+    if !resolvedChipRanges.elementsEqual(ranges, by: { $0.chip.id == $1.chip.id && $0.range == $1.range })
+      || (textView.bounds.width > 0 && needsRestyleForWidth(textView.bounds.width, in: textView)) {
+      applyTextStyling(in: textView)
+    }
+    ensureTextLayout(in: textView, throughUTF16Offset: NSMaxRange(entry.range))
     let localRect = chipRect(for: entry, in: textView, maxTextWidth: maxTextWidth(in: textView))
     guard !localRect.isEmpty else { return nil }
     return textView.convert(localRect, to: nil)
@@ -975,19 +1173,19 @@ final class ComposerAutocompleteTextBridge: NSObject, NSLayoutManagerDelegate {
     ]
   }
 
-  // MARK: - NSLayoutManagerDelegate
+  // MARK: - NSTextLayoutManagerDelegate
 
-  nonisolated func layoutManager(
-    _ layoutManager: NSLayoutManager,
-    shouldBreakLineByWordBeforeCharacterAt charIndex: Int
+  @objc(textLayoutManager:shouldBreakLineBeforeLocation:hyphenating:)
+  nonisolated func textLayoutManager(
+    _ textLayoutManager: NSTextLayoutManager,
+    shouldBreakLineBefore location: any NSTextLocation,
+    hyphenating: Bool
   ) -> Bool {
-    MainActor.assumeIsolated {
-      for entry in resolvedChipRanges {
-        if charIndex > entry.range.location && charIndex < NSMaxRange(entry.range) {
-          return false
-        }
-      }
-      return true
-    }
+    guard Thread.isMainThread else { return true }
+    let ranges = MainActor.assumeIsolated { chipBreakRanges }
+    guard !ranges.isEmpty else { return true }
+    let charIndex = textLayoutManager.offset(from: textLayoutManager.documentRange.location, to: location)
+    guard charIndex != NSNotFound else { return true }
+    return !ranges.contains { charIndex > $0.location && charIndex < NSMaxRange($0) }
   }
 }

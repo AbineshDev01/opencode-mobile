@@ -11,7 +11,7 @@ final class ImageDrawingLabTests: SessionLabUITestCase {
   private func attachment(_ index: Int) -> XCUIElement { app.descendants(matching: .any)["pending-attachment-\(index)"] }
 
   func testDrawingOnATranscriptImageAddsACopyToTheDraft() async throws {
-    try await start(mode: "tool-images", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "tool-images", launchArguments: interfaceStyleArguments("dark"))
     let field = answerField(named: "Message")
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     tap(field)
@@ -49,7 +49,7 @@ final class ImageDrawingLabTests: SessionLabUITestCase {
   }
 
   func testDrawingOnAnAgentImageFileAddsACopyToTheDraft() async throws {
-    try await start(mode: "files", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "files", launchArguments: interfaceStyleArguments("dark"))
     let image = app.links["docs/drawer.png"]
     XCTAssertTrue(image.waitForExistence(timeout: 10))
     revealBelowHeader(image)

@@ -12,7 +12,9 @@ struct HomeView: View {
   @Environment(\.scenePhase) var scenePhase
   @Environment(\.accessibilityReduceMotion) var reducedMotion
   @Environment(\.isTuningPlayground) private var isTuningPlayground
+#if !APP_STORE
   @Environment(\.composerPlaygroundBridge) private var composerPlaygroundBridge
+#endif
   @Dependency(\.haptics) var haptics
   @Dependency(\.sessionNotifications) private var sessionNotifications
   @State var isSessionDrawerPresented: Bool
@@ -123,7 +125,7 @@ struct HomeView: View {
           catchUpProxy: catchUpProxy,
           catchUpTuning: store.catchUp != nil ? CatchUpTunables.layoutSnapshot() : CatchUpLayoutTuning(),
           onArrived: {
-            if !$0 { pinDrag.cancelDrag() }
+            if !$0 { pinDrag.cancelDrag(immediate: true) }
             // The Archived page belongs to one visit too: once the drawer is
             // shut, it opens on the inbox again.
             if !$0, store.inboxSidebarStatus.archived.isShown { store.send(.inboxSidebar(.archived(.pageShown(false)))) }
@@ -226,30 +228,36 @@ struct HomeView: View {
     // Search belongs to one visit to the drawer on one server.
     .onChange(of: isSessionDrawerPresented) { _, open in
       if !open {
-        pinDrag.cancelDrag()
+        pinDrag.cancelDrag(immediate: true)
         endSearch()
       }
       // A new visit to the drawer starts from the session on screen.
       if open { chosenSessionID = nil }
     }
     .onChange(of: isDrawerVisible) { _, visible in
-      if !visible { shortcutMotion.drawerDidHide() }
+      if !visible {
+        pinDrag.cancelDrag(immediate: true)
+        shortcutMotion.drawerDidHide()
+      }
     }
     .onChange(of: selectedSessionID) { _, shown in
       if shown == chosenSessionID { chosenSessionID = nil }
     }
     .onChange(of: store.server.persistenceID) {
-      pinDrag.cancelDrag()
+      pinDrag.cancelDrag(immediate: true)
       endSearch()
     }
     .onChange(of: store.isSettingsShown) { _, shown in
+      if shown { pinDrag.cancelDrag(immediate: true) }
       if !shown { settingsFocusesServers = false }
     }
     .onChange(of: store.drawerCloseRequests) { closeSessionDrawer() }
+#if !APP_STORE
     .onChange(of: composerPlaygroundBridge?.drawerRequestGeneration) { _, _ in
       guard let open = composerPlaygroundBridge?.requestedDrawerOpen else { return }
       setSessionDrawerPresented(open)
     }
+#endif
     // The tuning panel lists what's on screen.
     .tuningContext(tuningContext)
     .task(id: "\(store.server.persistenceID)|\(isVoiceAvailable)") {
@@ -279,13 +287,18 @@ struct HomeView: View {
     } message: {
       Text("This removes the session from the server for all clients.")
     }
+    .renameSessionAlert(
+      store.pendingRename,
+      onCancel: { store.send(.renameSessionCancelled) },
+      onRename: { store.send(.renameSessionSubmitted(sessionID: $0, title: $1)) }
+    )
     .onChange(of: scenePhase) { oldPhase, phase in
       DiagnosticsRecorder.shared.recordMark("app_\(String(describing: phase))", sessionID: nil)
       if phase == .active {
         store.send(.sceneBecameActive)
         store.send(.notificationSettingsRequested)
       } else {
-        pinDrag.cancelDrag()
+        pinDrag.cancelDrag(immediate: true)
         if oldPhase == .background, phase == .inactive {
           // Coming back: iOS shows the app's last snapshot until its next
           // frame, so what the 30-minute rule chooses is on that frame,
@@ -352,7 +365,10 @@ struct HomeView: View {
           view: AnyView(
             SessionView(
               store: child,
-              listContext: SessionListContext(project: SessionListContext.project(for: session, in: store.projects)),
+              listContext: SessionListContext(
+                project: SessionListContext.project(for: session, in: store.projects),
+                defaultDirectory: store.defaultDirectory
+              ),
               sidebarShown: sidebarShown,
               onBack: { store.send(.subagentsPopped(toDepth: index)) },
               hostedCall: call
@@ -380,7 +396,8 @@ struct HomeView: View {
       isOpenAtLaunch: listed.map { store.state.isOpenAtLaunch($0.id) } ?? false,
       elsewhere: isCatchUp ? nil : store.state.drawerBadge(excluding: session?.id),
       notice: isCatchUp ? nil : store.inAppNotice,
-      connection: isCatchUp ? nil : serverConnectionNotice
+      connection: isCatchUp ? nil : serverConnectionNotice,
+      defaultDirectory: store.defaultDirectory
     )
   }
 

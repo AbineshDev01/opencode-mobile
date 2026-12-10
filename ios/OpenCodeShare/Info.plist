@@ -32,6 +32,8 @@
 	The share extension sends to the same servers, so it keeps an identical copy
 	(ShareCredentialsTests.extensionTransportSecurityMatchesTheApp).
 	-->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Dictate messages on device, and talk with OpenCode in voice calls. Call audio goes to the voice provider your calls use, such as OpenAI or Google.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Send shared items to the OpenCode server running on a computer on your network.</string>
 	<key>NSAppTransportSecurity</key>

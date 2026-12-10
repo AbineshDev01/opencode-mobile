@@ -117,7 +117,7 @@ extension HomeFeature.State {
     @Dependency(\.composerPersistence) var composerPersistence
     let composer = detail.sessionComposer
     if composer.isEmpty {
-      composerPersistence.clearDraft(server.persistenceID, detail.session?.id, false)
+      composerPersistence.clearDraft(server.persistenceID, detail.session?.id)
     } else {
       composerPersistence.scheduleDraft(
         server.persistenceID,
@@ -137,7 +137,7 @@ extension HomeFeature.State {
     }
     @Dependency(\.composerPersistence) var composerPersistence
     if targetIsDraft, old.isDraft {
-      composerPersistence.clearDraft(server.persistenceID, nil, false)
+      composerPersistence.clearDraft(server.persistenceID, nil)
       return
     }
     guard !old.sessionComposer.isEmpty else { return }
@@ -212,18 +212,12 @@ extension HomeFeature.State {
             sessions.insert(created, at: 0)
           }
           $lastViewedSessionIDs.withLock { $0[server.persistenceID] = created.id }
-          detail.draftBecameSessionID = created.id
-          detail.session = created
-          detail.familySessions = [created]
-          detail.familyRootID = created.id
-          detail.outboxDraftID = nil
-          composerPersistence.promoteDraftOutboxToSession(server.persistenceID, entry.draftID, created.id)
-          if let nilDraft = composerPersistence.loadDraft(server.persistenceID, nil) {
-            composerPersistence.clearDraft(server.persistenceID, nil, false)
-            if composerPersistence.loadDraft(server.persistenceID, created.id) == nil {
-              composerPersistence.scheduleDraft(server.persistenceID, created.id, nil, nilDraft.draft)
-            }
-          }
+          detail.adoptCreatedSession(
+            created,
+            draftID: entry.draftID,
+            serverID: server.persistenceID,
+            composerPersistence: composerPersistence
+          )
         } else if !preservesExplicitProject, let directory = entry.directory, !directory.isEmpty {
           detail.draftProject = OpenCodeProject.folder(directory, among: detail.projects)
         }

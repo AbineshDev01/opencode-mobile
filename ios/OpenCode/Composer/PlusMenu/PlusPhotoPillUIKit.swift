@@ -206,7 +206,7 @@ final class PhotoPillView: UIView, UIContextMenuInteractionDelegate {
       self.layoutPill()
     }
     measure()
-    #if DEBUG || MOTION_PROBE
+    #if DEBUG
     MotionProbe.register("photoPill.uikit", view: self) { view in
       guard let pill = view as? PhotoPillView, let window = pill.window else { return [] }
       return pill.probeSamples(in: window)
@@ -249,7 +249,7 @@ final class PhotoPillView: UIView, UIContextMenuInteractionDelegate {
       }
       return
     }
-    #if DEBUG || MOTION_PROBE
+    #if DEBUG
     MotionProbe.burst("photoPill.uikit", event: "\(old)->\(newValue)")
     #endif
     let reduceMotion = MotionReduce.isEnabled
@@ -407,7 +407,7 @@ final class PhotoPillView: UIView, UIContextMenuInteractionDelegate {
     return UIContextMenuConfiguration(actionProvider: { _ in UIMenu(children: items) })
   }
 
-  #if DEBUG || MOTION_PROBE
+  #if DEBUG
   /// The capsule and the label, as drawn, plus every layer inside the glass
   /// (its backdrop and shape layers are what the eye sees).
   private func probeSamples(in window: UIWindow) -> [MotionProbe.Sample] {

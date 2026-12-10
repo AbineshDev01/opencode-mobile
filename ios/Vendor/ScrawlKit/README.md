@@ -6,7 +6,7 @@ Source commit: `7ff7ca5` (OC-492 startup performance and OC-491 team endpoint ho
 
 ```sh
 rm -rf Vendor/ScrawlKit/Sources Vendor/ScrawlKit/Tests Vendor/ScrawlKit/Package.swift
-(cd ~/code/open-source/scrawl && git archive <commit> Package.swift Sources/ScrawlKit Tests/ScrawlKitTests) | tar -x -C Vendor/ScrawlKit
+(cd ~/code/open-source/scrawl && git archive <commit> Package.swift Sources/ScrawlKit Sources/ScrawlAudioException Tests/ScrawlKitTests) | tar -x -C Vendor/ScrawlKit
 ```
 
 Then restore the two local additions (App Store privacy manifest, checked by `PrivacyManifestTests`):

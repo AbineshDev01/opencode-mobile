@@ -91,19 +91,8 @@ existing primitives instead of duplicating them.
 
 ## Server contract
 
-Detail: [OpenCode/Server/AGENTS.md](OpenCode/Server/AGENTS.md).
-
-- Current V2 only, no fallbacks for older routes: `/api/info`, `/api/form` (questions are
-  forms), session `/inbox`, experimental `/wait`, DELETE to cancel a form, `opencode pair`
-  codes (JSON `{"code","urls"}` or one https link).
-- REST snapshots are authoritative; SSE invalidates and projects. Keep SSE-only rows a REST
-  window omits until a durable settlement; never re-append text deltas when reconciling.
-- Never turn a failed request snapshot into empty attention state.
-- For compatibility bugs compare the running server's `/openapi.json` with client routes;
-  run the opt-in `liveServerReadContract()` test when changing connection or request routes.
-- A `location[directory]`-scoped read (and session `permission`/`form` routes) boots
-  that location's whole service graph, MCP processes included. Never fan them out over
-  history; bound them to a small hot set (`HomeFeature.attentionDirectories`).
+One V2 contract, no legacy fallbacks: routes, REST-authoritative SSE, request snapshots and
+the `location[directory]` fan-out rule live in [OpenCode/Server/AGENTS.md](OpenCode/Server/AGENTS.md).
 
 ## Network retries
 
@@ -115,26 +104,18 @@ runs its calls under `NetworkRetry.$policy.withValue(.once)`. What the person se
 
 ## Logging
 
-- Log only through `AppLog` (categories `send`, `network`, `stream`, `voice`, `app`;
-  `AppLog.perf` for gauntlet timing marks): sends, retry decisions, reconnects, failures.
-  Never add another `Logger`; `NSLog` only in DEBUG lab traces.
-- Log IDs, counts, lengths, statuses, timings. Never tokens, credentials, server
-  addresses, pairing codes, message text, or file contents (`logSummary`, `logDescription`).
+`AppLog` only (`send`, `network`, `stream`, `voice`, `app`; `AppLog.perf` for gauntlet
+marks), with IDs, counts, lengths, statuses and timings; never tokens, credentials, server
+addresses, pairing codes, message text or file contents (`logSummary`, `logDescription`).
+Never add another `Logger`; `NSLog` only in DEBUG lab traces.
 
 ## Haptics
 
-- One vocabulary (`Haptic`, `HapticsClient.swift`): `.tap` control acted, `.lightTap`
-  the + menu or its recent photos opening and their rows chosen (as light as a pick),
-  `.selection` choice changed, `.confirm` firm commit (start a call, confirmed delete, Stop
-  Shell), `.cancel` backing out (End, Close, cancel dictation, Stop), `.threshold` drag
-  crossed its act point, `.snap` drawer committed, `.attention` request docked (top screen
-  only, not during a call), `.success`, `.warning`, `.error`.
-- Play through `@Dependency(\.haptics)` (`play`; `prepare` at touch-down) or
-  `.haptic(_:trigger:condition:)`. Never make a `UIFeedbackGenerator` or use
-  `.sensoryFeedback` (the share extension is the one exception).
-- Answer the finger on the press, not the animation. Copies play `.tap`; navigation
-  (except opening the session sheet from the title, which taps) and closing stay quiet;
-  no-ops play nothing. Voice cues: docs/voice.md. `HapticsAuditTests` pins it.
+One vocabulary (`Haptic`, `HapticsClient.swift`) through `@Dependency(\.haptics)` or
+`.haptic(_:trigger:condition:)`; never `UIFeedbackGenerator` or `.sensoryFeedback` (the
+share extension is the one exception). Copies play `.tap`; navigation and closing stay
+quiet; no-ops play nothing. Values and voice cues: [OpenCode/Core/AGENTS.md](OpenCode/Core/AGENTS.md),
+docs/voice.md; `HapticsAuditTests` pins it.
 
 ## UI style
 
@@ -208,8 +189,8 @@ runs its calls under `NetworkRetry.$policy.withValue(.once)`. What the person se
 ## Testing and verification
 
 - Loop mode while Kit is trying a change on his phone: the smallest change for one note, an
-  incremental Debug build on the working branch, `scripts/phone-install.sh`, hand back. No
-  tests, smoke, proof or review until he says it feels right.
+  incremental Debug build on the working branch, install on Kit's phone in his session, hand
+  back. No tests, smoke, proof or review until he says it feels right.
 - Ship mode, once: the unit tests you touched, `ios-train check`, one review. The release
   train runs smoke; don't run it before hand-back. Other test tiers (TestPlans/README.md):
   `scripts/test-tier.sh smoke`, `area <name>`, or `changed`
@@ -236,8 +217,6 @@ runs its calls under `NetworkRetry.$policy.withValue(.once)`. What the person se
   block; an expired entry blocks again.
 - Proof: visible UI changes get 1–2 dark stills (lab-compare framing is fine); only motion
   gets a synced video. Mechanical, copy and test-only changes need none.
-- When one element replaces another, the new one enters on the same frame the old one starts to
-  leave; never sequence an exit before an enter.
 - Visible UI and motion changes: use `scripts/proof <scenario or lab link> --feature OC-x [--review R-y] [--before <ref>] [--slow 0.25] [--trim auto]`; for per-frame `CALayer` presentation-tree inspection, anomaly reports, and before/after layer diffs, use `bun scripts/xray.ts` (docs/motion-tooling.md).
 
 ## Adding common items (one new file each, so parallel branches don't collide)
@@ -262,10 +241,9 @@ runs its calls under `NetworkRetry.$policy.withValue(.once)`. What the person se
   erase others. Afterwards shut down what you booted and stop any lab server you started
   (`session-lab.py`, `live-lab.ts`, `serve-sim`) unless handed to Kit. Check a simulator
   is idle first (`pgrep -fl xcodebuild`); if another session owns it, ask that session.
-- Devbox (`ios-devbox`, Ryan's Mac mini): lanes via `scripts/lane` (docs/devbox.md),
-  preferred over booting simulators; `scripts/devbox-test.sh` for heavy runs. One slot for
-  Kit's agents: never bypass the queue or change anything outside your task folder.
-- Disk: `~/bin/mac-ios-clean` (dry run; `--apply`); it skips dirty worktrees and the devbox.
+- iOS work runs on `mini` (`hivemind run --kind xcode-test -- <cmd>`, without pinning a worker,
+  or a leased local simulator); `ios-devbox` retired 2026-11-29 (docs/devbox.md).
+- Disk: `~/bin/mac-ios-clean` (dry run; `--apply`); it skips dirty worktrees.
 - Give long foreground commands `timeout: 1800000` (or 0) so they aren't backgrounded.
 - Subagents only; never create top-level sessions (`opencode run`, the session API).
 - Never end a turn while something you started runs: block on it, never `sleep`-poll.
@@ -277,8 +255,8 @@ runs its calls under `NetworkRetry.$policy.withValue(.once)`. What the person se
   unit tests, build and lint, not on known-red or quarantined UI legs (say so); one
   different-model review before the first push; wait with `skulk`, never poll GitHub.
 - User-facing changes add a What’s New entry as one new file, nothing else, e.g.
-  `Entries/2026-10-31-01-mute-sessions.swift` with `nonisolated extension WhatsNewShipped
-  { static let muteSessions: WhatsNewEntry = .feature(id: "mute-sessions", day: "2026-10-31", …) }`
+  `Entries/2026-10-08-02-mute-sessions.swift` with `nonisolated extension WhatsNewShipped
+  { static let muteSessions: WhatsNewEntry = .feature(id: "mute-sessions", day: "2026-10-08", …) }`
   (docs/drawer-and-settings.md#whats-new).
   What's New top entries are user-facing features only; developer tooling entries are
   marked developer and shown only in Developer Mode.

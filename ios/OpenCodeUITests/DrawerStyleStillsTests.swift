@@ -67,7 +67,7 @@ final class DrawerStyleCompareTests: SessionLabUITestCase {
   }
 
   func testShippedListAtRest() async throws {
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 7])
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 3])
     _ = try await fixture(path: "/lab/other-session", body: ["action": "input"])

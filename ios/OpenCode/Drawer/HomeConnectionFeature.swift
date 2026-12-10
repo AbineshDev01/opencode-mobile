@@ -142,6 +142,7 @@ struct HomeConnectionFeature {
       case var .serverConnected(server):
         // The stream started before any rename since; the name on screen wins.
         server.name = state.server.name
+        server.reportedHostname = server.reportedHostname ?? state.server.reportedHostname
         state.server = server
         // Offline no longer holds; the snapshot that follows says connected.
         if state.connectionStatus == .disconnected { state.connectionStatus = .reconnecting }

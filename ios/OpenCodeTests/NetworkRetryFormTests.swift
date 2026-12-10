@@ -117,4 +117,63 @@ extension NetworkRetryWireTests {
     try await retrying { try await OpenCodeClient.liveValue.cancelForm(fixture.server, "ses_1", "frm_1", nil) }
     #expect(fixture.requests.map(\.route) == ["DELETE /api/session/ses_1/form/frm_1", "GET /api/session/ses_1/form/frm_1"])
   }
+  @Test func aPermissionReplyThatReturns404OrDeadConnectionSettlesCleanly() async throws {
+    // 404 PermissionNotFoundError settles immediately with 1 POST and no read-back.
+    let gone = WireFixture { _ in .json(status: 404, body: #"{"_tag":"PermissionNotFoundError"}"#) }
+    defer { gone.close() }
+    do {
+      try await retrying { try await OpenCodeClient.liveValue.replyPermission(gone.server, "ses_1", "per_1", .once, nil) }
+      Issue.record("Expected settled 404 error")
+    } catch let error as OpenCodeClientError {
+      #expect(error.requestSettled)
+      #expect(error.message == "No longer waiting")
+    }
+    #expect(gone.requests.map(\.method) == ["POST"])
+
+    // LocationNotFoundError stays unsettled so folder-gone handling stays intact.
+    let folderGone = WireFixture { _ in .json(status: 404, body: #"{"_tag":"LocationNotFoundError"}"#) }
+    defer { folderGone.close() }
+    do {
+      try await retrying { try await OpenCodeClient.liveValue.replyPermission(folderGone.server, "ses_1", "per_1", .once, nil) }
+      Issue.record("Expected folder-gone error")
+    } catch let error as OpenCodeClientError {
+      #expect(!error.requestSettled)
+      #expect(error.isLocationMissing)
+    }
+
+    // Dead connection reads back GET /api/session/ses_1/permission/per_1 and resends once while pending.
+    let posts = LockIsolated(0)
+    let deadThenPending = WireFixture { request in
+      switch request.route {
+      case "POST /api/session/ses_1/permission/per_1/reply":
+        return posts.withValue({ $0 += 1; return $0 }) == 1 ? .failure(.networkConnectionLost) : .status(204)
+      case "GET /api/session/ses_1/permission/per_1":
+        return .json(status: 200, body: #"{"data":{"id":"per_1","sessionID":"ses_1","action":"bash","resources":["ls"]}}"#)
+      default:
+        return .status(404)
+      }
+    }
+    defer { deadThenPending.close() }
+    try await retrying { try await OpenCodeClient.liveValue.replyPermission(deadThenPending.server, "ses_1", "per_1", .once, nil) }
+    #expect(deadThenPending.requests.map(\.route) == [
+      "POST /api/session/ses_1/permission/per_1/reply",
+      "GET /api/session/ses_1/permission/per_1",
+      "POST /api/session/ses_1/permission/per_1/reply",
+    ])
+
+    // Global MCP form stamps authoritative location.directory from GET /api/form.
+    let globalFixture = WireFixture { request in
+      switch request.path {
+      case "/api/permission/request":
+        return .json(status: 200, body: #"{"data":[]}"#)
+      case "/api/form":
+        return .json(status: 200, body: #"{"location":{"directory":"/private/work/real"},"data":[{"id":"frm_mcp","sessionID":"global","title":"Sign in","fields":[]}]}"#)
+      default:
+        return .status(404)
+      }
+    }
+    defer { globalFixture.close() }
+    let fetched = try await OpenCodeClient.liveValue.familyPendingRequests(globalFixture.server, ["ses_1"], "/work/symlink")
+    #expect(fetched.forms.first?.locationDirectory == "/private/work/real")
+  }
 }

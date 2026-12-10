@@ -37,41 +37,6 @@ nonisolated struct ModelPickerSection: Equatable, Identifiable, Sendable {
     case let .provider(id): ModelProviderGroup.title(for: id)
     }
   }
-
-  /// `recents` (most recent first) adds a Recent section of up to
-  /// `recentLimit` models after Favorites, leaving out favorites (New Model
-  /// Picker, OC-469). Searching drops both.
-  static func sections(
-    models: [OpenCodeModel],
-    favorites: Set<String>,
-    filter: String = "",
-    recents: [String] = [],
-    recentLimit: Int = 0
-  ) -> [ModelPickerSection] {
-    let needle = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-    // Searching, providers come in the order of their best match.
-    let shown = ModelSearch.rank(models, query: needle, favorites: favorites)
-    var sections: [ModelPickerSection] = []
-    if needle.isEmpty {
-      let favored = shown.filter { favorites.contains($0.id) }
-      if !favored.isEmpty { sections.append(ModelPickerSection(kind: .favorites, models: favored)) }
-      let byID = Dictionary(models.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-      let recent = recents.lazy
-        .filter { !favorites.contains($0) }
-        .compactMap { byID[$0] }
-        .prefix(max(recentLimit, 0))
-      if !recent.isEmpty { sections.append(ModelPickerSection(kind: .recent, models: Array(recent))) }
-    }
-    // Providers in the order the server lists them.
-    var order: [String] = []
-    var byProvider: [String: [OpenCodeModel]] = [:]
-    for model in shown {
-      if byProvider[model.providerID] == nil { order.append(model.providerID) }
-      byProvider[model.providerID, default: []].append(model)
-    }
-    sections += order.map { ModelPickerSection(kind: .provider($0), models: byProvider[$0] ?? []) }
-    return sections
-  }
 }
 
 /// How both model pickers search (OC-331), like the TUI's: the query's words,
@@ -312,11 +277,6 @@ extension SessionFeature.State {
   var currentModelLabel: String {
     guard let variant = currentModel?.variant, variant != "default" else { return currentModelName }
     return "\(currentModelName) · \(ModelVariant.label(variant))"
-  }
-
-  /// The model list as the picker shows it.
-  var modelSections: [ModelPickerSection] {
-    ModelPickerSection.sections(models: models, favorites: favoriteModelIDs, filter: modelFilter)
   }
 
   /// The current model's levels, when it has any to choose between.

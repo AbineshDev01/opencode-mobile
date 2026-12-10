@@ -22,9 +22,24 @@ enum ShareMotion {
     reduceMotion ? reduced : animation(Roles.layout)
   }
 
+  /// `Motion.layout` leaving: a fold closing (`Motion.collapse`).
+  static func collapse(reduceMotion: Bool) -> Animation {
+    reduceMotion ? reduced : animation(Roles.collapse)
+  }
+
   /// `Motion.microOut`: something small leaving.
   static func microOut(reduceMotion: Bool) -> Animation {
     reduceMotion ? reduced : animation(Roles.microOut)
+  }
+
+  /// `Motion.microIn.animation(phase)`: in on `microIn`, out on `microOut`.
+  static func microIn(_ phase: Phase, reduceMotion: Bool) -> Animation {
+    reduceMotion ? reduced : animation(phase == .enter ? Roles.microIn : Roles.microOut)
+  }
+
+  /// `Motion.swapScale`: what a leaving view shrinks to (1 under Reduce Motion).
+  static func swapScale(reduceMotion: Bool) -> CGFloat {
+    reduceMotion ? 1 : Roles.swapScale
   }
 
   /// `Motion.swap`: a state changing in place, out quicker than in.

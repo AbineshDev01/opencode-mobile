@@ -64,7 +64,16 @@ struct SessionHeaderStyleTests {
         let ios27 = preset.style.resolved(for: Environment(osVersion: "27.2.0", isDark: isDark))
         let forced = preset.style.resolved(for: Environment(osVersion: "27.2.0", forceAppBlur: true, isDark: isDark))
         #expect(ios26 == forced, "Force App Blur shows iOS 26's header")
-        #expect(ios26.backdrop == ios27.backdrop && ios26.contentTop == ios27.contentTop, "The wash is the same everywhere")
+        #expect(ios26.contentTop == ios27.contentTop)
+        #if APP_STORE
+        if case let .app(app) = ios26.blur, ios27.backdrop == nil {
+          #expect(ios26.backdrop == Style.appBlurFallbackWash(for: app))
+        } else {
+          #expect(ios26.backdrop == ios27.backdrop, "Explicit washes stay the same everywhere")
+        }
+        #else
+        #expect(ios26.backdrop == ios27.backdrop, "The wash is the same everywhere")
+        #endif
         switch (ios27.blur, ios26.blur) {
         case let (.system(edge), .app(app)):
           // The app's blur covers the same pocket, softly past its end.
@@ -84,6 +93,17 @@ struct SessionHeaderStyleTests {
     #expect(top.systemEdge == nil)
     #expect(top.revealDistance == 24)
     #expect(top.contentTop == 60)
+  }
+
+  @Test func appBlurFallbackWashIsSmoothstepAndBelowIncreaseContrast() {
+    let appBlur = Style.Resolved.AppBlur(fadeStart: 40, fadeEnd: 68, fadeIn: 24, radius: 8)
+    let wash = Style.appBlurFallbackWash(for: appBlur)
+    #expect(wash.curve == .smoothstep)
+    #expect(wash.opacity == 0.88)
+    #expect(wash.opacity > 0 && wash.opacity < 0.9)
+    #expect(wash.fadeStart == 40 && wash.fadeEnd == 68)
+    #expect(wash.fadeIn == 24)
+    #expect(wash.blur == nil)
   }
 
   @Test func reduceTransparencyHasNoBlurOnAnyOS() {
@@ -368,6 +388,19 @@ struct SessionHeaderStyleTests {
     #expect(view.isHidden)
     #expect(view.appliedFilter == nil)
     #expect(view.subviews.first?.layer.filters?.isEmpty ?? true)
+
+    // iOS 26 resolves a smoothstep canvas gradient wash instead of an empty backdrop,
+    // while iOS 27 keeps its native soft top edge with no extra wash.
+    let ios26 = Style.shipped.resolved(for: Environment(osVersion: "26.6.1", isDark: true))
+    #expect(ios26.backdrop?.opacity == 0.88)
+    #expect(ios26.backdrop?.curve == .smoothstep)
+    #expect(ios26.backdrop?.fadeStart == 40 && ios26.backdrop?.fadeEnd == 68)
+    #expect(ios26.backdrop?.fadeIn == 24)
+    let ios26Contrast = Style.shipped.resolved(for: Environment(osVersion: "26.6.1", increaseContrast: true))
+    #expect(ios26Contrast.backdrop?.opacity == 0.9)
+    let ios27 = Style.shipped.resolved(for: Environment(osVersion: "27.0", isDark: true))
+    #expect(ios27.systemEdge == .init(pocket: 52, isHard: false))
+    #expect(ios27.backdrop == nil)
   }
 #else
   /// Core Animation sends a layer's filters only when the array changes, and
@@ -962,6 +995,7 @@ struct SessionHeaderStyleTests {
     #expect(list.bottomEdgeEffect.isHidden == hidesBottomEdge)
   }
 
+#if !APP_STORE
   @Test func tuningTabsKeepTheirWholeHitTargetOnScreen() {
     let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
     let layout = TuningPlacementLayout(safeArea: screen, screen: screen)
@@ -973,6 +1007,7 @@ struct SessionHeaderStyleTests {
       #expect(side == .leading ? target.minX == 2 : target.maxX == screen.maxX - 2)
     }
   }
+#endif
 }
 
 /// The header styles from `prototypes/header-blur`, kept as fixtures.

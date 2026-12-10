@@ -20,8 +20,8 @@ struct AppFeature {
     var returnServer: OpenCodeServer?
     /// Why the welcome's Paste didn't pair, shown beside it.
     var pasteError: String?
-    /// The first-run welcome, with no saved server (Welcome Preview).
-    var welcome = WelcomeFeature.State()
+    /// The first-run Resonance onboarding (`ResonanceFeature`).
+    var resonance = ResonanceFeature.State()
     /// Share Screen with Agents' socket (experimental).
     var clientTools = ClientToolsFeature.State()
     /// Its second socket, for a call's delegator session in another directory.
@@ -108,19 +108,31 @@ struct AppFeature {
 #endif
       migrateBeforeRestore()
       guard let saved = savedServer else { return }
-      let cache = cachedHomeSnapshots[saved.persistenceID]
-      load(saved)
-      home = HomeFeature.State(
-        server: saved,
+      @Dependency(\.homeSnapshotDate) var snapshotDate
+      restoreCachedHome(for: saved, status: .reconnecting, now: snapshotDate.now)
+    }
+
+    mutating func restoreCachedHome(
+      for server: OpenCodeServer,
+      status: HomeConnectionFeature.State.ConnectionStatus,
+      now: Date
+    ) {
+      let cache = cachedHomeSnapshots[server.persistenceID]
+      load(server)
+      var restored = HomeFeature.State(
+        server: server,
         snapshot: cache?.snapshot ?? .init(projects: [], sessions: [], activeSessionIDs: []),
         loaded: cache != nil
       )
-      home?.connectionStatus = .reconnecting
-      @Dependency(\.homeSnapshotDate) var snapshotDate
-      home?.lastKnownActivityDeadline = HomeFeature.lastKnownActivityDeadline(capturedAt: cache?.capturedAt, now: snapshotDate.now)
+      restored.connectionStatus = status
+      restored.lastKnownActivityDeadline = HomeFeature.lastKnownActivityDeadline(
+        capturedAt: cache?.capturedAt,
+        now: now
+      )
       // The restored session must not report request-load failures before
       // Home has heard from the server once; its first snapshot re-enables them.
-      home?.sessionDetail?.requestsConnectionIsAvailable = false
+      restored.sessionDetail?.requestsConnectionIsAvailable = false
+      home = restored
     }
 
     enum Connection: Equatable {
@@ -157,6 +169,20 @@ struct AppFeature {
 
     /// Addresses discovered from a pairing code, tried alongside `serverURL`.
     var alternateURLs: [String] = []
+    /// Cleaned display label reported by `GET /api/info`'s `hostname`, kept separate from `serverName`.
+    var reportedHostname: String?
+
+    /// Name typed for a pairing link entered in the manual form, ignoring a
+    /// leftover name pre-filled from an earlier failed plain-address attempt.
+    var manualPairingName: String? {
+      let trimmed = serverName.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else { return nil }
+      if let draftName = manualEntryDraft?.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+         draftName == trimmed {
+        return nil
+      }
+      return trimmed
+    }
 
     /// A blank username field means the server's default user, like the web app.
     var server: OpenCodeServer {
@@ -167,6 +193,7 @@ struct AppFeature {
         password: password,
         alternateURLs: alternateURLs,
         name: name.isEmpty ? nil : name,
+        reportedHostname: reportedHostname,
         headers: headers.compactMap { header in
           let name = header.name.trimmingCharacters(in: .whitespaces)
           return name.isEmpty ? nil : .init(name: name, value: header.value.trimmingCharacters(in: .whitespaces))
@@ -195,6 +222,7 @@ struct AppFeature {
       target.url = address
       if let original = editingSavedServer, address != original.url {
         target.alternateURLs = []
+        target.reportedHostname = nil
       }
       return target.friendlyName
     }
@@ -206,6 +234,7 @@ struct AppFeature {
       password = server.password
       alternateURLs = server.alternateURLs
       serverName = server.name ?? ""
+      reportedHostname = server.reportedHostname
       headers = server.headers
     }
 
@@ -331,7 +360,7 @@ struct AppFeature {
     case runActiveConnectionTestTapped
     case loadInstantDiagnosis
     case copyTextTapped(String)
-    case welcome(WelcomeFeature.Action)
+    case resonance(ResonanceFeature.Action)
     case clientTools(ClientToolsFeature.Action)
     case voiceOpenSession(VoiceOpenSessionFeature.Action)
     case delegatorClientTools(ClientToolsFeature.Action)
@@ -362,6 +391,7 @@ struct AppFeature {
     }
 
     let phase: Phase
+    let serverPersistenceID: String
     let target: String
     let attempt: Int
     /// The server's name, when it says more than the address does.
@@ -377,6 +407,7 @@ struct AppFeature {
 
     init(server: OpenCodeServer, phase: Phase, attempt: Int, details: [ConnectionFailureDetail] = []) {
       self.phase = phase
+      self.serverPersistenceID = server.persistenceID
       self.target = Self.safeTarget(server.url)
       self.attempt = attempt
       let chosen = server.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -431,90 +462,107 @@ struct AppFeature {
   @Dependency(\.continuousClock) var clock
   @Dependency(\.experimentalFeatures) var experimentalFeatures
 
-  final class BodyCache: @unchecked Sendable {
-    var reduce: ((inout State, Action) -> Effect<Action>)?
-    let home = HomeFeature.BodyCache()
-    private(set) var buildCount = 0
-
-    func noteBuilt() {
-      buildCount += 1
-    }
+  struct ChildBodyCaches {
+    let home = HomeFeature.BodyCache(HomeFeature.ChildBodyCaches())
   }
 
-  let bodyCache = BodyCache()
+  typealias BodyCache = ReducerBodyCache<State, Action, ChildBodyCaches>
+
+  let bodyCache = BodyCache(ChildBodyCaches())
 
   var body: some Reducer<State, Action> {
     Reduce { state, action in
-      if let reduce = bodyCache.reduce {
-        return reduce(&state, action)
-      }
-      let built = builtBody
-      let reduce: (inout State, Action) -> Effect<Action> = { state, action in
-        built._reduce(into: &state, action: action)
-      }
-      bodyCache.reduce = reduce
+      let reduce = bodyCache.reduce ?? bodyCache.install { builtBody }
       return reduce(&state, action)
     }
   }
 
   private var builtBody: some Reducer<State, Action> {
-    bodyCache.noteBuilt()
     let home = homeChain
-    let full = fullBody(home: home)
+    let full = watchingResonance(
+      CombineReducers { fullBody(home: home) }.boxed()
+    )
     return Reduce { state, action in
-      switch action {
-      case .home(.serverEvent(.contentBatch)),
-           .home(.serverEvent(.messageInvalidated)),
-           .home(.transcriptPrefetched),
-           .home(.cachedTranscriptRefreshed),
-           .home(.sessionDetail(.presented(.contentBatch))),
-           .home(.sessionDetail(.presented(.familyRunStateChanged))):
-        guard state.home != nil else { return .none }
+      switch Self.classifyAppStreamAction(&state, action) {
+      case .drop:
+        return .none
+      case .fastHome:
         return home._reduce(into: &state, action: action)
-      default:
+      case .full:
         return full._reduce(into: &state, action: action)
       }
     }
   }
 
+  private enum AppStreamRoute { case drop, fastHome, full }
+
+  @inline(never)
+  private static func classifyAppStreamAction(_ state: inout State, _ action: Action) -> AppStreamRoute {
+    switch action {
+    case .home(.serverEvent(.contentBatch)),
+         .home(.serverEvent(.messageInvalidated)),
+         .home(.transcriptPrefetched),
+         .home(.cachedTranscriptRefreshed),
+         .home(.sessionDetail(.presented(.contentBatch))),
+         .home(.sessionDetail(.presented(.familyRunStateChanged))):
+      return state.home == nil ? .drop : .fastHome
+    default:
+      return .full
+    }
+  }
+
+  @inline(never)
+  private static func dropsNilHomeAction(_ state: inout State, _ action: Action) -> Bool {
+    if case .home = action, state.home == nil { return true }
+    return false
+  }
+
+  @inline(never)
+  private func reduceServerBinding<B: Reducer<State, Action>>(
+    with binding: B,
+    into state: inout State,
+    action: Action
+  ) -> Effect<Action> {
+    let oldServer = state.server
+    let oldURL = state.serverURL
+    let oldName = state.serverName
+    let effect = binding._reduce(into: &state, action: action)
+    if oldURL != state.serverURL || oldName != state.serverName {
+      state.resonance.manualProblem = nil
+    }
+    guard oldServer != state.server else { return effect }
+    // Dismissing the credential sheet can send unchanged field bindings.
+    // Only an actual edit invalidates the in-flight connection attempt.
+    guard state.connectionAttempt != nil else { return effect }
+    // While connecting a manual entry, a text field flushing its final
+    // value after Connect (the keyboard was still up) retries with the
+    // completed entry instead of silently abandoning the attempt.
+    if state.manualEntryDraft != nil {
+      state.manualEntryDraft = state.server
+      return .merge(effect, connect(&state))
+    }
+    return .merge(effect, cancelConnection(&state))
+  }
+
+  private func serverBinding<B: Reducer<State, Action>>(_ binding: B) -> some Reducer<State, Action> {
+    Reduce { state, action in
+      guard case .binding = action else { return .none }
+      return reduceServerBinding(with: binding, into: &state, action: action)
+    }
+  }
+
   @ReducerBuilder<State, Action>
   private func fullBody<Home: Reducer<State, Action>>(home: Home) -> some Reducer<State, Action> {
-    BindingReducer()
-      .onChange(of: \.server) { _, state in
-        // Dismissing the credential sheet can send unchanged field bindings.
-        // Only an actual edit invalidates the in-flight connection attempt.
-        guard state.connectionAttempt != nil else { return .none }
-        // While connecting a manual entry, a text field flushing its final
-        // value after Connect (the keyboard was still up) retries with the
-        // completed entry instead of silently abandoning the attempt.
-        if state.manualEntryDraft != nil {
-          state.manualEntryDraft = state.server
-          return connect(&state)
-        }
-        return cancelConnection(&state)
-      }
+    serverBinding(BindingReducer())
 
-    sharingScreenWithAgents(endingLiveActivitiesWithHome(Reduce { state, action in
-      if case .home = action, state.home == nil { return .none }
-      return home._reduce(into: &state, action: action)
-    }))
-    // Watched from here, not Home, so leaving Home mid-call lets the screen
-    // sleep again too.
-    .onChange(of: \.keepsScreenAwake) { _, state in
-      // Set at once rather than from an effect, so a quick on-then-off (a
-      // call that fails as it starts) can't land out of order.
-      screenAwake.set(state.keepsScreenAwake)
-      return .none
-    }
-    // The call's delegator hears whether the user can see the app: only on
-    // a change, and for a call started in the background too.
-    .onChange(of: \.callIsOutOfSight) { _, state in
-      guard state.home?.sessionDetail?.voice != nil else { return .none }
-      return .send(.home(.sessionDetail(.presented(.voice(.presented(.appVisibilityChanged(state.isInForeground)))))))
-    }
-    .keepingWhatsNewAcrossHomes()
-    Scope(state: \.welcome, action: \.welcome) { WelcomeFeature() }
-    welcomeRequests
+    watchingHomePresentation(
+      sharingScreenWithAgents(endingLiveActivitiesWithHome(Reduce { state, action in
+        if Self.dropsNilHomeAction(&state, action) { return .none }
+        return home._reduce(into: &state, action: action)
+      }).boxed())
+    )
+    Scope(state: \.resonance, action: \.resonance) { ResonanceFeature() }
+    resonanceRequests
     // The pairing's drawer never opens under anything the app presents.
     Reduce { state, _ in
       guard state.home?.drawerOpenRequest != nil, state.isPresentingAnything else { return .none }
@@ -524,11 +572,21 @@ struct AppFeature {
     }
   }
 
-  private var homeChain: some Reducer<State, Action> {
+  private var homeChain: Reduce<State, Action> {
     let homeFeature = HomeFeature(bodyCache: bodyCache.home)
     return Reduce { state, action in
-      switch action {
-      case .binding, .welcome, .clientTools, .delegatorClientTools, .voiceDelegatorLocated, .voiceOpenSession:
+      reduceAppCore(into: &state, action: action)
+    }
+    .ifLet(\.home, action: \.home) {
+      homeFeature.boxed()
+    }
+    .boxed()
+  }
+
+  @inline(never)
+  private func reduceAppCore(into state: inout State, action: Action) -> Effect<Action> {
+    switch action {
+      case .binding, .resonance, .clientTools, .delegatorClientTools, .voiceDelegatorLocated, .voiceOpenSession:
         return .none
 
       case let .copyTextTapped(text):
@@ -667,16 +725,18 @@ struct AppFeature {
         let typed = state.serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
         if state.editingSavedServer == nil,
            OpenCodePairingLink.decode(typed) != nil || OpenCodePairingLink.isPairingEndpoint(typed) {
+          let name = state.manualPairingName
           state.serverURL = ""
-          return .send(.pairingCodeScanned(typed))
+          return pair(withCode: typed, tap: true, naming: name, &state)
         }
         // Opened over Home from the drawer: a failure offers the way back.
         if let current = state.home?.server { state.returnServer = current }
         state.serverURL = Self.withDefaultScheme(state.serverURL.trimmingCharacters(in: .whitespacesAndNewlines))
         if let original = state.editingSavedServer, state.serverURL != original.url {
           // A changed address replaces the old one; stale pairing alternates
-          // must not silently reconnect to the address the user just edited.
+          // and reported hostname must not stick to a different server.
           state.alternateURLs = []
+          state.reportedHostname = nil
         }
         state.manualEntryDraft = state.server
         // A server added from the drawer is switched to like a saved one; an
@@ -713,25 +773,7 @@ struct AppFeature {
         return pastePairingCode(&state)
 
       case let .pairingCodeScanned(text):
-        LaunchBloomController.completeColdLaunch()
-        state.pasteError = nil
-        state.pendingPairing = nil
-        state.ignoredPendingPairingCount = 0
-        state.pairingError = nil
-        state.isScanningPairingCode = false
-        state.isEditingServer = false
-        state.editingSavedServer = nil
-        state.manualEntryDraft = nil
-        leaveHome(&state)
-        switch validatePairing(text) {
-        case let .success(link):
-          // The code was read; `.success` waits for the pairing to land.
-          haptics.play(.tap)
-          return redeem(link, &state)
-        case let .failure(error):
-          haptics.play(.error)
-          return cancelConnection(&state, connection: .failed(message: error.message, phase: .pair))
-        }
+        return pair(withCode: text, tap: true, &state)
 
       case let .pairingURLOpened(url):
         LaunchBloomController.completeColdLaunch()
@@ -760,8 +802,7 @@ struct AppFeature {
         return cancelConnection(&state)
 
       case .returnToServerTapped:
-        guard let server = state.returnServer else { return .none }
-        return selectServer(server, &state)
+        return returnToPreviousServer(&state)
 
       case let .serverTapped(server):
         return selectServer(server, &state)
@@ -782,6 +823,16 @@ struct AppFeature {
         state.pendingShares.removeAll { $0.handoff.serverID == server.persistenceID }
         shareInbox.removeTargets(server.persistenceID)
         let forgetNotifications = forgetIdentity(server.persistenceID, &state)
+        if state.savedServers.isEmpty {
+          state.pairingError = nil
+          state.pasteError = nil
+          state.resonance.retryLink = nil
+          state.resonance.retryArrival = nil
+          state.resonance.manualAttempt = false
+          if case .failed = state.connection {
+            return .merge(cancelConnection(&state), forgetNotifications)
+          }
+        }
         if wasEditingServer || state.connectingServerID == server.id {
           return .merge(cancelConnection(&state), forgetNotifications)
         }
@@ -834,6 +885,7 @@ struct AppFeature {
         guard state.connectionAttempt?.id == attemptID, state.connection == .pairing else { return .none }
         @Shared(.installHistory) var history
         let arrival = PairingArrival(server, among: state.knownServers, history: history)
+        if state.resonance.isShowing { state.resonance.retryArrival = arrival }
         state.load(server.keepingLocalSettings(of: state.knownServers))
         return connect(&state, pairing: arrival)
 
@@ -841,6 +893,11 @@ struct AppFeature {
         guard let attempt = state.connectionAttempt,
               attempt.id == attemptID, state.connection == .pairing else { return .none }
         state.connectionAttempt = nil
+        if Self.isTerminalPairingStatus(error.statusCode) {
+          // Non-retryable 4xx (excluding 408/429): dead code or unsupported endpoint; don't retry it.
+          state.resonance.retryLink = nil
+          state.resonance.retryArrival = nil
+        }
         state.connection = .failed(
           message: error.message,
           context: .init(server: attempt.server, phase: .pair, attempt: attemptID, details: error.connectionFailures)
@@ -862,6 +919,9 @@ struct AppFeature {
           // sessions' read does.
           let superseded = Set(state.knownServers.filter { server.supersedes($0) && $0.persistenceID != server.persistenceID }.map(\.persistenceID))
           forgotten = superseded.sorted().map { forgetIdentity($0, &state) }
+          if let currentReturn = state.returnServer, saved.supersedes(currentReturn) {
+            state.returnServer = saved
+          }
           saved.remember()
         }
         return .merge(forgotten + [.run { send in
@@ -926,7 +986,8 @@ struct AppFeature {
         if let action = state.pendingSystemAction, action.serverKey == SessionDirectory.serverKey(for: server.persistenceID) {
           system = routeSystemAction(action, &state)
         }
-        let landing = landPairing(pairing, server: server, asked: asked)
+        // The onboarding plays the handshake itself, when its Connected appears.
+        let landing = landPairing(pairing, server: server, asked: asked, handshake: state.resonance.landing == .none)
         if let destination = state.pendingNotification, destination.serverKey == server.persistenceID {
           return .merge(forgotten, shares, system, landing, loadNotificationSession(destination, server: server))
         }
@@ -955,10 +1016,6 @@ struct AppFeature {
       case .home:
         return .none
       }
-    }
-    .ifLet(\.home, action: \.home) {
-      homeFeature
-    }
   }
 
   /// Forgets what the system, notifications, and the icon's badge keep for
@@ -981,13 +1038,14 @@ struct AppFeature {
     _ server: OpenCodeServer,
     _ state: inout State,
     preservingPending: Bool = false,
-    keepingHome: Bool = false
+    keepingHome: Bool = false,
+    pairing: PairingArrival? = nil
   ) -> Effect<Action> {
     state.isScanningPairingCode = false
     state.isEditingServer = false
     state.editingSavedServer = nil
     state.load(server)
-    return connect(&state, preservingPending: preservingPending, keepingHome: keepingHome)
+    return connect(&state, preservingPending: preservingPending, keepingHome: keepingHome, pairing: pairing)
   }
 
   /// Hands an action to the open server's home once its list has loaded

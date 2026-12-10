@@ -15,8 +15,6 @@ extension LabCompareTests {
     ].joined(separator: ",")
     try await start(
       mode: "intro",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
       launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"),
       environment: env
     )
@@ -53,12 +51,7 @@ extension LabCompareTests {
     addTeardownBlock { @MainActor in
       _ = try? await self.fixture(path: "/lab/latency", body: ["ms": 0])
     }
-    try await start(
-      mode: "intro",
-      expectsReview: false,
-      sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark")
-    )
+    try await start(mode: "intro", launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"))
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     try await waitUntilStill([transcriptList])
     _ = try await fixture(path: "/lab/latency", body: ["ms": 500])

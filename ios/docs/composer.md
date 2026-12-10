@@ -132,9 +132,11 @@ extra attempts; the identity is observational only (network-resilience.md).
     chips) and nothing changed since the last pass (font, appearance, text set in code);
     typed text takes the typing attributes. A trigger or chip, or the pass after one, still
     rewrites the whole draft once.
-  - `ImagePasteTextView.sizeThatFits` keeps its answer for the text, width, insets, font and
-    styling generation, so a keystroke runs TextKit once however many callers ask (line
-    growth, the layout, the tail). `configure` invalidates the field's size only when its
+  - `ImagePasteTextView` stays on TextKit 2 throughout styling, inline autocomplete chips
+    (`NSTextLayoutManagerDelegate`), and send snapshots (`ComposerSendTransition`), never
+    touching `.layoutManager`. `sizeThatFits` keeps its answer for the text, width, insets,
+    font and styling generation, so a keystroke runs TextKit once however many callers ask
+    (line growth, the layout, the tail). `configure` invalidates the field's size only when its
     fitted height or overflow changed.
   - The composer's frame and readable column for the resting orb's room live in
     `OrbClearanceGeometry`, read only by the `OrbClearancePadding` and `OrbClearanceLift`
@@ -504,7 +506,7 @@ extra attempts; the identity is observational only (network-resilience.md).
   thumbnails off the main actor and delivers an opportunistic preview followed by the
   full thumbnail, and `PlusPhotoLibrary` keeps a bounded cache keyed by pixel size and
   modification date (using the active window scene's screen scale so background-warmed
-  thumbnails hit on Frame 0). Taps pick up to 8 in order (`maxPhotoSelection(plusMenu:)`; the system picker with the flag off stays at 4); at the limit
+  thumbnails hit on Frame 0). Taps pick up to 8 in order (`AttachmentPickerButton.maxPhotoSelection`); at the limit
   the unpicked tiles wash out (`composer.plusMenu.limitDim`) and a tap past it plays
   `.warning`. Denied access shows Open Settings. A sheet folding into the composer keeps
   its glass until `photoGlassOut` (0.35) of the fold; pulled down past compact, the composer
@@ -601,9 +603,10 @@ extra attempts; the identity is observational only (network-resilience.md).
   readable; otherwise the hold opens the menu as before. Sliding reads the finger's x and
   ticks `.selection` per photo; letting go on one adds it, back on + adds nothing.
 - Reduce Motion: the sheet fades where it rests; the strip's tiles fade in place.
-- Add, hold-release, and inline camera capture give each photo its attachment ID before
-  import and call `PhotoFlights.reserve` on Frame 0 so the composer expands its 76×76
-  attachment slots in sync with the folding sheet rather than jumping after JPEG encode.
+- Add, hold-release, inline camera, and full-screen `+` → Camera capture give each photo
+  its attachment ID before import and call `PhotoFlights.reserve` on Frame 0 (with
+  `holdingRow` + `revealHeldRow` when mounting a new row) so the composer expands its 76×76
+  attachment slots in sync with the closing surface rather than jumping after JPEG encode.
   A row that isn't showing yet mounts collapsed (`holdsReservedRow`) and opens on the
   next display frame (`revealHeldRow`): mounting it stalls the main thread, and a spring
   started inside that stall would be drawn most of the way along in its first frame.
@@ -644,8 +647,11 @@ extra attempts; the identity is observational only (network-resilience.md).
 ### Camera (`AttachmentCameraView`)
 
 - Full-screen AVFoundation still camera; session, zoom, focus, and capture stay on its
-  session queue. Back camera is the best virtual device (triple → dual wide → dual →
-  wide).
+  session queue. Capturing from `+` → Camera flies the shot down into its reserved
+  composer slot via `PhotoFlights` (using the active scene window when `.fullScreenCover`
+  temporarily detaches the presenting anchor), matching the inline sheet camera; dismissing
+  without capturing leaves no overlay. Back camera is the best virtual device
+  (triple → dual wide → dual → wide).
 - `CameraZoomModel` (pure, unit-tested) labels lenses relative to the wide lens, adds
   native crops (2×), caps zoom at 10× (front 2×). Pinch and VoiceOver set zoom directly;
   lens buttons ramp. `CameraZoomState` accepts device zoom reports only for the current
@@ -745,8 +751,16 @@ extra attempts; the identity is observational only (network-resilience.md).
   free): `dictation_route` (output and input port types, `other=0/1`),
   `dictation_session_held` and `dictation_session_released` with end, reason and duration,
   `dictation_session_reset`, and the milliseconds from the touch to `session_active` and
-  `mic_live` (`DictationLatency`).
-  `DictationAudioTests`, `DictationHoldReportingTests`.
+  `mic_live` (`DictationLatency`). A new press stops any outgoing engine synchronously
+  before starting its own; `AVAudioEngine` setup and start run under `OCCatchException`
+  and `DictationAudio.withActive(recording:)` (serialized against `AudioSessionOwner`
+  release), and a transient startup failure (including `com.apple.coreaudio.avfaudio`
+  `1852797029` / `'nope'`, `0 Hz` mid-route change, or media-services reset) deactivates
+  synchronously, settles 150 ms, and retries once with a forced category reconfiguration and
+  cleared sample-rate/buffer preferences. Raw `NSError` / OSStatus text is logged via
+  `AppLog.voice` (`DictationError.diagnosticSummary`) and mapped to plain-English copy
+  (`DictationError.userMessage`); typing clears any stale composer error.
+  `DictationAudioTests`, `DictationHoldReportingTests`, `LiveDictationTests`.
 - A recording survives backgrounding and session switches but never sends on its own:
   a pending send lands in the draft; a held touch ending while inactive locks instead.
   An audio interruption finalizes into the draft, unsent. On a switch the new detail
@@ -1038,10 +1052,9 @@ extra attempts; the identity is observational only (network-resilience.md).
   file and `+N −M`); tapping it (`request-summary`) shows the whole command or diff, which
   resets with each request. Allow Once (secondary) and Always Allow (primary) sit side by
   side at one regular size with 14 pt corners (`RequestTunables`), stacking when they
-  don't fit. Tapping Always Allow opens a popover listing, whole and selectable, what won't
-  ask again (a long list scrolls within `requests.permission.scopeMaxHeight`), with its
-  own Always Allow that gives it (`request-always-confirm`, D-130); the scope is also the
-  button's accessibility value. Deny (`RequestBar.decline(.deny)`) sits
+  don't fit. Tapping Always Allow sends `decision: "always"` immediately with no second
+  confirmation popover; the scope remains the button's accessibility value
+  (`request-always`). Deny (`RequestBar.decline(.deny)`) sits
   beside “Tell it what to do instead” and stays `Deny` when a reason is typed or
   dictated, sending `decision: "reject"` with the bar's text as `message` (since
   `Allow Once` and `Always Allow` sit in the panel above and the V2 permission reply
@@ -1118,12 +1131,15 @@ extra attempts; the identity is observational only (network-resilience.md).
   Denied/Dismissed in secondary, never red Failed. A failed × reads “Couldn’t dismiss
   request” (`failedDismissalIDs`) and leaves Send as it was. A folded question unfolds to
   show any failure, a validation one included.
-- A form reply or dismissal that failed after it may have reached the server, or got a
-  409, reads the form back (`requestFormState`): settled with the same answer (or the same
-  reason) is success, still pending is sent once more, and settled otherwise or gone (404)
-  is final (`requestSettled`, “Already answered elsewhere”): no Retry, Send disabled, and the
-  request stays docked with its error and words (`settledRequestIDs`) until × clears it
-  locally, with no DELETE (docs/network-resilience.md).
+- A form or permission reply (or dismissal) that failed after it may have reached the
+  server, or got 404/409, reads the request back (`requestFormState`,
+  `requestPermissionIsPending`): settled with the same answer is success, still pending is
+  sent once more, and settled otherwise or gone (404, excluding `LocationNotFoundError`)
+  is final (`requestSettled`, “No longer waiting” / “Already answered elsewhere”): no Retry,
+  Allow/Send disabled, and the request stays docked until × or Dismiss clears it locally
+  with no network call (docs/network-resilience.md). A single reply answering HTTP 401
+  while the session stream or request reads succeed reads “The server refused this reply”
+  instead of bad credentials.
 - `.attention` haptic when a request docks, only on the top screen and not during a
   call.
 - `ApprovalFlowTests` (`scripts/approval-fixture.py`), `RequestAnswerTests`.
@@ -1185,8 +1201,11 @@ extra attempts; the identity is observational only (network-resilience.md).
   client-minted `ses_` ID, so a retried create can't duplicate).
 - Retryable failures retry silently under the same ID on `RetryPolicy.send`; the
   message reads as sent and retries go to `AppLog` only. Any other failure, or the end
-  of the window, is a failed send (Retry, Edit, Delete) that holds its lane; later
-  sends read “Waiting to send”. Retry resends from its own place.
+  of the window, is a failed send (Retry, Edit, Delete) that stays held without
+  blocking later sends: waiting sends continue delivering in FIFO order, and Retry
+  re-enqueues the failed send at the end of its lane under its original ID (reconciling
+  first so it can't duplicate). Reconnecting the stream or returning to the foreground
+  starts any idle lane with waiting sends.
 - A send whose folder is gone (404 `LocationNotFoundError`, “The folder is gone”) offers
   **Move to <project>** in Retry's place when the session's project lives elsewhere
   (`missingFolderMoveTarget`, resolved from `State.projects`): `POST /api/session/{id}/move`
@@ -1264,9 +1283,15 @@ extra attempts; the identity is observational only (network-resilience.md).
 
 ## Pasted text (`PastedText`, `PastedTextViews.swift`)
 
-- A paste over 12 lines or 1,000 characters never enters the field: it becomes a
+- A paste over 12 lines or 1,000 characters never enters the field (across `paste(_:)`,
+  `pasteAndMatchStyle(_:)`, `paste(itemProviders:)`, and `shouldChangeTextIn`): it becomes a
   **Pasted Text** card attachment (name, “N lines”, two-line mono preview). Shorter
-  pastes stay inline. No undo back to text.
+  pastes stay inline. No undo back to text. When large text is inserted directly (while
+  answering a request), `ComposerAutocompleteTextBridge` keeps TextKit 2 active, `ComposerTextInput` bounds measurement past 4,000 characters
+  (`ComposerTextInput+Safety.swift`), and `AutocompleteTrigger.detect` scans at most 512
+  UTF-16 code units. On explicit user send/dismiss actions before clearing `draft`,
+  `finishInputSessionForProgrammaticSend` ends any active inline keyboard dictation or
+  marked composition while ranges are still valid (#186).
 - Wire format: an inline `file` part, `data:text/plain;base64,…` named “Pasted Text”,
   never inlined into `text`. Read any inline `text/plain` file back as the card.
 - It rides the outbox like any attachment. Never rescan a paste: read bounded prefixes
@@ -1372,9 +1397,6 @@ extra attempts; the identity is observational only (network-resilience.md).
   lapse. Queued sends never move work; moved work isn't moved again; a failed call is
   silent and not retried. Voice steers do the same via
   `OpenCodeClient.moveToBackgroundBeforeSteer`.
-- The manual Move to Background action is hidden (`MoveToBackground.showsManualAction`
-  off; no 3 s timer runs). Turned on, it sits at the Working line's trailing end after a
-  foreground shell has run 3 s, with a VoiceOver action; no pill.
 
 ## Hide Unused Models (experimental `hideModels`, OC-510)
 

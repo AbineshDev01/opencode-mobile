@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import Foundation
 import Observation
@@ -333,3 +334,4 @@ extension PlaygroundFixtureEngine {
     )
   }
 }
+#endif

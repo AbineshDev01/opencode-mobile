@@ -195,7 +195,9 @@ struct SessionViewInvalidationTests {
     }
     run(view, 0.5)
     store.send(.micPressLocked)
-    run(view, 0.6)
+    // Let the fold spring and its completion (settledRecording) finish
+    // before counting evaluations across heard words.
+    run(view, 0.85)
 
     startWatching()
     var words = ""

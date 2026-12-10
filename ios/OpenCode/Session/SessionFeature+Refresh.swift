@@ -156,11 +156,12 @@ extension SessionFeature {
     state.pendingWorkPollSeconds = repeats ? seconds : nil
     let server = state.server
     let family = state.familySessions.map(\.id)
+    let extraDirectories = Self.activeChildDirectories(in: state, rootDirectory: session.directory)
     // Tests that drive the watchdog's TestClock drive these sleeps too.
     let clock = watchdogClock ?? AnyClock(ContinuousClock())
     let requests = Effect<Action>.run { send in
       while !Task.isCancelled {
-        await readPendingRequests(server: server, session: session, family: family, send: send)
+        await readPendingRequests(server: server, session: session, family: family, extraDirectories: extraDirectories, send: send)
         guard repeats else { return }
         try await clock.sleep(for: .seconds(seconds))
       }
@@ -213,23 +214,58 @@ extension SessionFeature {
     state.pendingWorkPollSeconds == State.settledPendingWorkSeconds ? pollPendingWork(&state) : retunePendingWork(&state)
   }
 
+  private static func activeChildDirectories(in state: State, rootDirectory: String) -> [String] {
+    let hotIDs = state.activeFamilySessionIDs.union(state.waitingSessionIDs)
+    var seen: Set<String> = [rootDirectory]
+    var result: [String] = []
+    for member in state.familySessions where hotIDs.contains(member.id) {
+      if !member.directory.isEmpty, seen.insert(member.directory).inserted {
+        result.append(member.directory)
+      }
+    }
+    for dir in state.formRequests.compactMap(\.locationDirectory) where !dir.isEmpty {
+      if seen.insert(dir).inserted {
+        result.append(dir)
+      }
+    }
+    return result
+  }
+
   func refreshRequests(_ state: State) -> Effect<Action> {
     guard let session = state.session else { return .none }
     let server = state.server
     let family = state.familySessions.map(\.id)
-    return .run { send in await readPendingRequests(server: server, session: session, family: family, send: send) }
+    let extraDirectories = Self.activeChildDirectories(in: state, rootDirectory: session.directory)
+    return .run { send in await readPendingRequests(server: server, session: session, family: family, extraDirectories: extraDirectories, send: send) }
       .cancellable(id: CancelID.requestsChanged, cancelInFlight: true)
   }
 
-  /// Reads the requests pending anywhere in the selected session's family.
+  /// Reads the requests pending anywhere in the selected session's family,
+  /// including active subagents running in a secondary worktree directory.
   private func readPendingRequests(
     server: OpenCodeServer,
     session: OpenCodeSession,
     family: [String],
+    extraDirectories: [String] = [],
     send: Send<Action>
   ) async {
     do throws(OpenCodeClientError) {
-      let requests = try await openCodeClient.familyPendingRequests(server, family, session.directory)
+      var requests = try await openCodeClient.familyPendingRequests(server, family, session.directory)
+      for dir in extraDirectories {
+        let extra: OpenCodePendingRequests
+        do throws(OpenCodeClientError) {
+          extra = try await openCodeClient.familyPendingRequests(server, family, dir)
+        } catch {
+          if error.isLocationMissing { continue }
+          throw error
+        }
+        for perm in extra.permissions where !requests.permissions.contains(where: { $0.id == perm.id }) {
+          requests.permissions.append(perm)
+        }
+        for form in extra.forms where !requests.forms.contains(where: { $0.id == form.id }) {
+          requests.forms.append(form)
+        }
+      }
       await send(.pendingRequestsResponse(sessionID: session.id, .success(requests)))
     } catch {
       await send(.pendingRequestsResponse(sessionID: session.id, .failure(error)))
@@ -241,6 +277,7 @@ extension SessionFeature {
   /// Center, it waits for the return (`glanceReceipt`).
   func acknowledgeViewed(_ observed: OpenCodeSession, in state: inout State) -> Effect<Action> {
     guard state.readsOnView,
+          !state.awaitsInitialViewReceipt,
           let idle = observed.idleMilliseconds,
           idle > (observed.viewedMilliseconds ?? -1) else { return .none }
     let receipt = State.ViewReceipt(sessionID: observed.id, idle: idle)
@@ -275,6 +312,70 @@ extension SessionFeature {
     .cancellable(id: CancelID.viewReceipt, cancelInFlight: true)
   }
 
+  private enum RefreshTarget: Sendable {
+    case message(String)
+    case page(OpenCodeClient.PreflightTranscript?)
+  }
+
+  @concurrent
+  nonisolated private static func fetchAuthoritativeRefresh(
+    client: OpenCodeClient,
+    clock: any Clock<Duration>,
+    server: OpenCodeServer,
+    session: OpenCodeSession,
+    target: RefreshTarget,
+    readsContext: Bool
+  ) async throws(OpenCodeClientError) -> AuthoritativeRefresh? {
+    switch target {
+    case let .message(messageID):
+      // A short trailing coalescing window absorbs text/tool/step endings
+      // for the same durable assistant message into one authoritative GET.
+      do { try await clock.sleep(for: .milliseconds(200)) }
+      catch { return nil }
+      // A settled message changes the context only when its step ended.
+      async let reading: OpenCodeContextReading = readsContext
+        ? ((try? await client.contextUsage(server, session.id)) ?? .inconclusive)
+        : .inconclusive
+      let items = try await client.message(server, session.id, messageID)
+      let context = await reading
+      return .init(
+        observed: session,
+        items: items,
+        scope: .message(messageID),
+        context: context,
+        observedIsRead: false,
+        pageCursor: nil
+      )
+    case let .page(preflight):
+      let read: OpenCodeSession?
+      let items: [OpenCodeTranscriptItem]
+      let context: OpenCodeContextReading
+      let pageCursor: AuthoritativeRefresh.PageCursor?
+      if let preflight {
+        let outcome = await preflight.value()
+        items = try outcome.result.get()
+        context = outcome.context
+        pageCursor = outcome.pageCursor
+        read = outcome.observedSession
+      } else {
+        async let sessionRead: OpenCodeSession? = try? await client.getSession(server, session.id)
+        let loaded = try await client.transcriptWithContextUsageAndCursor(server, session.id, Self.initialFetchLimit)
+        read = await sessionRead
+        items = loaded.items
+        context = loaded.context
+        pageCursor = loaded.pageCursor
+      }
+      return .init(
+        observed: read ?? session,
+        items: items,
+        scope: .page,
+        context: context,
+        observedIsRead: read != nil,
+        pageCursor: pageCursor
+      )
+    }
+  }
+
   func authoritativeRefresh(
     server: OpenCodeServer,
     session: OpenCodeSession,
@@ -284,54 +385,26 @@ extension SessionFeature {
     readsContext: Bool
   ) -> Effect<Action> {
     let client = openCodeClient
-    @Sendable func readContext() async -> OpenCodeContextReading {
-      (try? await client.contextUsage(server, session.id)) ?? .inconclusive
+    let clock = clock
+    let target: RefreshTarget = if let messageID = reason.messageID, messageIsInWindow {
+      .message(messageID)
+    } else {
+      .page(client.beginTranscript(server, session.id, Self.initialFetchLimit, true))
     }
-    @Sendable func readSession() async -> OpenCodeSession? {
-      try? await client.getSession(server, session.id)
-    }
-    return .run { send in
+    return .run(priority: .userInitiated) { send in
       do throws(OpenCodeClientError) {
-        let observed: OpenCodeSession
-        var observedIsRead = false
-        let items: [OpenCodeTranscriptItem]
-        let scope: AuthoritativeRefresh.Scope
-        let context: OpenCodeContextReading
-        var pageCursor: AuthoritativeRefresh.PageCursor?
-        if let messageID = reason.messageID, messageIsInWindow {
-          // A short trailing coalescing window absorbs text/tool/step endings
-          // for the same durable assistant message into one authoritative GET.
-          do { try await clock.sleep(for: .milliseconds(200)) }
-          catch { return }
-          observed = session
-          // A settled message changes the context only when its step ended.
-          async let reading = readsContext ? readContext() : .inconclusive
-          items = try await openCodeClient.message(server, session.id, messageID)
-          context = await reading
-          scope = .message(messageID)
-        } else {
-          async let sessionRead = readSession()
-          let loaded = try await openCodeClient.transcriptWithContextUsageAndCursor(server, session.id, Self.initialFetchLimit)
-          let read = await sessionRead
-          observed = read ?? session
-          observedIsRead = read != nil
-          items = loaded.items
-          context = loaded.context
-          pageCursor = loaded.pageCursor
-          scope = .page
-        }
-        guard !Task.isCancelled else { return }
+        guard let refresh = try await Self.fetchAuthoritativeRefresh(
+          client: client,
+          clock: clock,
+          server: server,
+          session: session,
+          target: target,
+          readsContext: readsContext
+        ), !Task.isCancelled else { return }
         await send(.refreshResponse(
           sessionID: session.id,
           requestID: requestID,
-          .success(.init(
-            observed: observed,
-            items: items,
-            scope: scope,
-            context: context,
-            observedIsRead: observedIsRead,
-            pageCursor: pageCursor
-          ))
+          .success(refresh)
         ))
       } catch {
         guard !Task.isCancelled else { return }
@@ -453,7 +526,7 @@ extension SessionFeature {
     for id in messageIDs where state.failedSends[id: id] != nil {
       state.failedSends.remove(id: id)
     }
-    // A failed send the server had after all no longer holds back the rest.
+    // Settle any failed send the server turned out to have after all.
     promptOutbox.settle(messageIDs)
   }
 

@@ -57,12 +57,31 @@ struct SessionTranscriptView: View {
     }
 
     struct StructuralInputs: Equatable {
-      var visibleItems: [OpenCodeTranscriptItem]
-      /// All the entries read from rows outside the window.
-      var sessionStartModels: Set<String>
       var showsWorking: Bool
       var failedFinale: Bool
+      var itemsRevision: UInt64?
+      var allItemsCount: Int
+      /// All the entries read from rows outside the window.
+      var sessionStartModels: Set<String>
       var models: [OpenCodeModel]
+      var visibleItems: [OpenCodeTranscriptItem]
+
+      static func == (lhs: Self, rhs: Self) -> Bool {
+        guard lhs.showsWorking == rhs.showsWorking,
+              lhs.failedFinale == rhs.failedFinale,
+              lhs.visibleItems.count == rhs.visibleItems.count,
+              lhs.sessionStartModels == rhs.sessionStartModels,
+              lhs.models == rhs.models
+        else { return false }
+        if let lRev = lhs.itemsRevision,
+           lRev == rhs.itemsRevision,
+           lhs.allItemsCount == rhs.allItemsCount,
+           lhs.visibleItems.first?.id == rhs.visibleItems.first?.id,
+           lhs.visibleItems.last == rhs.visibleItems.last {
+          return true
+        }
+        return lhs.visibleItems == rhs.visibleItems
+      }
     }
 
     struct StampInputs: Equatable {
@@ -138,6 +157,34 @@ struct SessionTranscriptView: View {
           return visibleItems
         }
       }
+      // Single tail append (e.g. optimistic user message on Send) while showing from index 0
+      // or keeping the same rendered start after `retainRenderedWindowStart` grew `visibleLimit` by 1.
+      if revertMessageID == nil,
+         browsingWindowStartID == nil,
+         let prevInputs = windowInputs,
+         prevInputs.revertMessageID == nil,
+         prevInputs.browsingWindowStartID == nil,
+         let prev = windowRows,
+         items.count == prev.items.count + 1,
+         let appended = items.last {
+        let sameFullWindow = inputs.visibleLimit == prevInputs.visibleLimit
+          && visibleItems.count == prev.items.count
+          && items.count <= inputs.visibleLimit
+        let retainedStartOnUserAppend: Bool = {
+          guard inputs.visibleLimit == prevInputs.visibleLimit + 1,
+                !visibleItems.isEmpty,
+                case .userText = appended else { return false }
+          let newPrompt = TranscriptEntry.promptID(for: appended) ?? appended.id
+          return TranscriptEntry.promptID(for: visibleItems[0]) != newPrompt
+        }()
+        if (sameFullWindow || retainedStartOnUserAppend),
+           items[..<prev.items.count] == prev.items[...] {
+          windowInputs = inputs
+          windowRows = rows
+          visibleItems.append(appended)
+          return visibleItems
+        }
+      }
       windowInputs = inputs
       windowRows = rows
       visibleItems = compute()
@@ -209,12 +256,100 @@ struct SessionTranscriptView: View {
           return (entries, newMessages)
         }
       }
+      let sessionStartModels = TranscriptEntry.sessionStartModelIDs(in: allItems)
+      // Single user-message tail append (optimistic Send tap): when the previous
+      // turn was already closed (`!prev.showsWorking`, so `.replyEnd` and trailing
+      // `.modelSwitch` endings are final) or ended in a user group while staying running,
+      // append the new `.userGroup` without rebuilding every earlier entry.
+      if !failedFinale,
+         let prevStructural = structuralInputs,
+         !prevStructural.failedFinale,
+         prevStructural.models == models,
+         prevStructural.sessionStartModels == sessionStartModels,
+         !prevStructural.visibleItems.isEmpty,
+         visibleItems.count == prevStructural.visibleItems.count + 1,
+         let appended = visibleItems.last,
+         case .userText = appended {
+        let canAppendStructurally: Bool = if !prevStructural.showsWorking {
+          true
+        } else if showsWorking, case .userGroup? = structuralEntries.last {
+          true
+        } else {
+          false
+        }
+        let newPromptID = TranscriptEntry.promptID(for: appended) ?? appended.id
+        let previousEffectivePromptID = prevStructural.visibleItems.last(where: {
+          switch $0 {
+          case .sendFailure, .runRetry: false
+          default: true
+          }
+        }).flatMap(TranscriptEntry.promptID(for:))
+        if canAppendStructurally,
+           previousEffectivePromptID != newPromptID,
+           visibleItems[..<prevStructural.visibleItems.count] == prevStructural.visibleItems[...] {
+          let startsTurn = if case .userGroup? = structuralEntries.last { false } else { true }
+          let appendedEntry = TranscriptEntry.userGroup(id: appended.id, items: [appended], startsTurn: startsTurn)
+          structuralEntries.append(appendedEntry)
+          structuralInputs = StructuralInputs(
+            showsWorking: showsWorking,
+            failedFinale: failedFinale,
+            itemsRevision: revision,
+            allItemsCount: allItems.count,
+            sessionStartModels: sessionStartModels,
+            models: models,
+            visibleItems: visibleItems
+          )
+          structuralGeneration &+= 1
+          let previousStamps = stamps
+          stampRows = rows
+          if !stampsHold {
+            stampInputs = stampKey
+            stamps = TranscriptTimeStamps.stamps(
+              in: allItems,
+              sentNow: sentNow,
+              now: now,
+              calendar: calendar,
+              locale: locale
+            )
+#if DEBUG
+            stampBuilds += 1
+#endif
+          }
+          if mark == nil,
+             finalInputs?.newMessages == nil,
+             stamps.count == previousStamps.count
+               || (stamps.count == previousStamps.count + 1 && stamps[newPromptID] != nil),
+             previousStamps.allSatisfy({ stamps[$0.key] == $0.value }) {
+            if let stampText = stamps[newPromptID] {
+              entries.append(.single(.info(id: TranscriptTimeStamps.prefix + newPromptID, text: stampText)))
+            }
+            entries.append(appendedEntry)
+            finalInputs = FinalInputs(
+              structuralGeneration: structuralGeneration,
+              stamps: stamps,
+              newMessages: mark
+            )
+            return (entries, nil)
+          }
+          finalInputs = FinalInputs(
+            structuralGeneration: structuralGeneration,
+            stamps: stamps,
+            newMessages: mark
+          )
+          let built = TranscriptTimeStamps.inserting(stamps, into: structuralEntries)
+          entries = built
+          newMessages = NewMessagesPlacement.resolve(mark, items: visibleItems, entries: built)
+          return (entries, newMessages)
+        }
+      }
       let structural = StructuralInputs(
-        visibleItems: visibleItems,
-        sessionStartModels: TranscriptEntry.sessionStartModelIDs(in: allItems),
         showsWorking: showsWorking,
         failedFinale: failedFinale,
-        models: models
+        itemsRevision: revision,
+        allItemsCount: allItems.count,
+        sessionStartModels: sessionStartModels,
+        models: models,
+        visibleItems: visibleItems
       )
       if structural != structuralInputs {
         structuralInputs = structural
@@ -299,6 +434,7 @@ struct SessionTranscriptView: View {
     return .init(
       server: store.server,
       sessionID: store.session?.id,
+      transcriptIdentity: store.transcriptIdentity,
       directory: store.session?.directory,
       historyGeneration: store.historyGeneration,
       entries: entries,
@@ -310,7 +446,6 @@ struct SessionTranscriptView: View {
       isRunning: showsWorking,
       hasPendingRequests: store.hasPendingRequests,
       working: working,
-      showsMoveToBackground: store.showsMoveToBackground,
       actionableRunErrorID: actionableErrorID,
       actionableRunErrorActions: actionableErrorID == nil ? [] : store.actionableRunErrorActions,
       subagents: store.transcriptSubagents,
@@ -392,15 +527,18 @@ struct SessionTranscriptView: View {
   private func token(_ id: Int) -> String { WorkingRun.token(navigationID: store.navigationID, id: id) }
 
   private struct TimedRunEvent: Equatable {
+    var navigationID: Int
     var id: Int
     var duration: TimeInterval
   }
 
   private var timedRunEvent: TimedRunEvent? {
     let run = store.workingRun
-    if let finale = run.finale { return TimedRunEvent(id: finale.id, duration: finale.duration) }
+    if let finale = run.finale {
+      return TimedRunEvent(navigationID: store.navigationID, id: finale.id, duration: finale.duration)
+    }
     guard store.isRunning else { return nil }
-    return run.startID.map { TimedRunEvent(id: $0, duration: WorkingActivity.startup) }
+    return run.startID.map { TimedRunEvent(navigationID: store.navigationID, id: $0, duration: WorkingActivity.startup) }
   }
 
   /// The Working line's orb, or nil when the line isn't shown: while the
@@ -544,7 +682,9 @@ struct CachedImage: View {
         .task(id: "\(server.persistenceID)|\(mediaHash)#\(retryState.attempt)") {
           retryState.beginLoad()
           let attachment = OpenCodeImageAttachment(id: id, data: data, mediaHash: mediaHash, name: name, isUnavailable: isUnavailable)
-          switch await MediaReferenceResolver.loadImage(server: server, attachment: attachment) {
+          let result = await MediaReferenceResolver.loadImage(server: server, attachment: attachment)
+          guard !Task.isCancelled else { return }
+          switch result {
           case let .success(image):
             loadedImage = image
           case let .failure(reason):
@@ -572,9 +712,19 @@ struct CachedImage: View {
 }
 
 /// What keeps a transcript's list: its visit and session (see `transcriptIdentity`).
-struct TranscriptIdentity: Hashable {
+nonisolated struct TranscriptIdentity: Hashable, Sendable {
+  var serverID: String
   var visit: Int
   var sessionID: String?
+}
+
+extension SessionFeature.State {
+  var transcriptIdentity: TranscriptIdentity {
+    let continuesDraft = session != nil && session?.id == draftBecameSessionID
+    return (session == nil || continuesDraft)
+      ? TranscriptIdentity(serverID: server.persistenceID, visit: visit, sessionID: nil)
+      : TranscriptIdentity(serverID: server.persistenceID, visit: 0, sessionID: session?.id)
+  }
 }
 
 struct SyncingSessionTitle: View {
@@ -641,23 +791,13 @@ struct WorkingIndicator: View {
 /// one height and the handoff moves nothing: after the Done or Failed flash
 /// the indicator blurs and shrinks into the copy glyph's centre while the
 /// glyph sharpens in where the reply's copy button then takes over.
-///
-/// Once a shell has blocked the run for three seconds, the
-/// line's trailing end offers Move to Background, like the TUI's hint, when
-/// `MoveToBackground.showsManualAction` is on (off for now).
 struct WorkingLineRow: View {
   var activity: WorkingActivity
-  var showsMoveToBackground = false
-  var onMoveToBackground: () -> Void = {}
   @Environment(\.accessibilityReduceMotion) var reduceMotion
-  @Environment(\.dynamicTypeSize) var dynamicTypeSize
   @Environment(\.scenePhase) var scenePhase
   @Environment(\.transcriptTimelineGate) private var timelineGate
-  /// The orb and its gap before Working's text, as `WorkingIndicator` scales them.
-  @ScaledMetric(relativeTo: .body) private var orbSlot: CGFloat = 26
 
   var body: some View {
-    let offersMove = activity.finaleStartedAt == nil && !activity.needsInput && showsMoveToBackground
     let hostPaused = timelineGate?.isPaused ?? (scenePhase != .active)
     // One timeline throughout, so the indicator keeps its identity (and its
     // orb its pose) when the finale starts it.
@@ -669,62 +809,14 @@ struct WorkingLineRow: View {
 #if DEBUG
       let _ = WorkingHandoffTrace.shared.observe(pose, finale: activity.finaleStartedAt)
 #endif
-      line(pose, offersMove: offersMove)
+      line(pose)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // An overlay, so offering it never changes the row's height.
-        .overlay(alignment: .trailing) {
-          if offersMove { moveToBackground.transition(moveTransition) }
-        }
     }
     .padding(.top, TranscriptMetrics.flowHalf)
     .padding(.bottom, TranscriptMetrics.turnHalf)
-    .animation(Motion.microIn.animation(offersMove ? .enter : .exit, reduceMotion: reduceMotion), value: offersMove)
   }
 
-  private func move() { onMoveToBackground() }
-
-  private var moveTransition: AnyTransition {
-    reduceMotion ? .opacity : .opacity.combined(with: .offset(x: 8))
-  }
-
-  /// A quiet text action at the Used N rows' size. It gives way to its
-  /// glyph alone before it would reach Working.
-  private var moveToBackground: some View {
-    HStack(spacing: 0) {
-      // Working's footprint, without a second animating orb.
-      Text(activity.needsInput ? "Needs your input" : "Working")
-        .font(TranscriptMetrics.metaFont(weight: .medium, dynamicTypeSize: dynamicTypeSize))
-        .padding(.leading, orbSlot)
-        .fixedSize()
-        .hidden()
-        .accessibilityHidden(true)
-      Spacer(minLength: 12)
-      Button(action: move) {
-        ViewThatFits(in: .horizontal) {
-          moveLabel(title: true)
-          moveLabel(title: false)
-        }
-        .foregroundStyle(.secondary)
-        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-        .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Move to Background")
-      .accessibilityIdentifier("move-to-background")
-      .accessibilityHint("Keeps the running work going in the background so the agent reads your next message")
-    }
-  }
-
-  private func moveLabel(title: Bool) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      Image(systemName: "tray.and.arrow.down")
-        .imageScale(.small)
-      if title { Text("Move to Background").lineLimit(1) }
-    }
-    .font(TranscriptMetrics.metaFont(dynamicTypeSize: dynamicTypeSize))
-  }
-
-  private func line(_ pose: WorkingHandoffPose, offersMove: Bool) -> some View {
+  private func line(_ pose: WorkingHandoffPose) -> some View {
     ReplyCopyGlyph()
       .opacity(pose.copyOpacity)
       .blur(radius: pose.copyBlur)
@@ -740,9 +832,6 @@ struct WorkingLineRow: View {
           .scaleEffect(scale, anchor: .leading)
           .offset(x: Self.copyCentre * (1 - scale))
           .opacity(pose.indicatorOpacity)
-          .accessibilityActions {
-            if offersMove { Button("Move to Background", action: move) }
-          }
       }
   }
 

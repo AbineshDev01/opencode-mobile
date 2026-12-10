@@ -20,8 +20,10 @@ nonisolated enum ImageLinkPolicy {
     return result
   }
 
+  private static let extensions = ["png", "jpg", "jpeg", "gif", "webp"]
+
   static func allows(_ url: URL) -> Bool {
-    ["png", "jpg", "jpeg", "gif", "webp"].contains(url.pathExtension.lowercased())
+    extensions.contains(url.pathExtension.lowercased())
       && LinkPreviewPolicy.isPublicWebURL(url, allowsTailnetImages: true)
   }
 
@@ -45,7 +47,9 @@ nonisolated enum ImageLinkPolicy {
         add(link, endsText: run.range.upperBound == text.endIndex)
       } else if run.inlinePresentationIntent?.contains(.code) != true {
         let plain = String(text[run.range].characters)
-        guard plain.contains("://") else { continue }
+        guard plain.contains("://"),
+              extensions.contains(where: { plain.range(of: $0, options: .caseInsensitive) != nil })
+        else { continue }
         for match in detector?.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) ?? [] {
           if let url = match.url, let range = Range(match.range, in: plain), plain[range].contains("://") {
             add(url, endsText: run.range.upperBound == text.endIndex && NSMaxRange(match.range) == plain.utf16.count)

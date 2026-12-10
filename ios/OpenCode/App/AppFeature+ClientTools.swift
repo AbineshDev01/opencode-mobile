@@ -113,7 +113,7 @@ extension AppFeature.State {
     guard isInForeground else { return .background }
     // Not `presentsOverHome`: a pushed subagent shows the call's card too.
     let coversHome = home.catchUp != nil || home.isSettingsShown || home.whatsNew.isPresented
-      || home.onboardingPlayground != nil || home.welcome != nil || home.pendingDeletion != nil
+      || home.presentsOnboardingPlayground || home.pendingDeletion != nil
       || home.isDrawerOpen
     // Not `presentsOverSession`: the call itself counts there.
     let top = home.topDetail ?? detail
@@ -130,81 +130,122 @@ extension AppFeature {
   /// `clientToolsTarget` (watched over Home and the foreground switch, which
   /// move it), a second follows `delegatorClientToolsTarget`, and a tool call
   /// on either goes to the call on screen, or is refused when there's none.
+  private struct ClientToolWatchedValues {
+    var observation: VoiceOpenSessionFeature.State.Observation
+    var clientToolsTarget: ClientToolsTarget?
+    var voiceDelegatorSessionID: String?
+    var delegatorClientToolsTarget: ClientToolsTarget?
+
+    init(_ state: inout State) {
+      observation = state.voiceOpenSession.observation
+      clientToolsTarget = state.clientToolsTarget
+      voiceDelegatorSessionID = state.voiceDelegatorSessionID
+      delegatorClientToolsTarget = state.delegatorClientToolsTarget
+    }
+  }
+
   func sharingScreenWithAgents<Base: Reducer<State, Action>>(_ base: Base) -> some Reducer<State, Action> {
-    CombineReducers {
-      // A lookup can arrive before a queued observation action. Always give
-      // the coordinator the current screen before it handles that lookup.
-      Reduce { state, action in
-        let startsOpen: Bool = switch action {
-        case .voiceOpenSession(.requested), .voiceOpenSession(.fallback): true
-        default: false
-        }
-        if startsOpen || state.voiceOpenSession.inFlight {
-          state.voiceOpenSession.observe(state.openSessionEnvironment)
-        }
-        let operation = state.voiceOpenSession.active
-        let requestedID: String? = if case let .home(.sessionDetail(.presented(.delegate(.openSession(_, id))))) = action { id } else { nil }
-        let permitted = operation?.authorized == true
-          && operation?.id == requestedID
-          && operation?.generation == state.voiceOpenSession.generation
-          && state.openSessionEnvironment.screen.live && state.isInForeground ? operation?.id : nil
-        // Nearly always nil already: an unguarded write notified Home's
-        // observers on every action.
-        if state.home?.voiceNavigationToolID != permitted { state.home?.voiceNavigationToolID = permitted }
-        return .none
-      }
+    let combined = CombineReducers {
+      Reduce(Self.prepareClientToolsBeforeBase)
       Scope(state: \.clientTools, action: \.clientTools) { ClientToolsFeature() }
       Scope(state: \.delegatorClientTools, action: \.delegatorClientTools) { ClientToolsFeature() }
       Scope(state: \.voiceOpenSession, action: \.voiceOpenSession) { VoiceOpenSessionFeature() }
       base
-      Reduce { state, action in
-        if state.voiceOpenSession.inFlight {
-          state.voiceOpenSession.observe(state.openSessionEnvironment)
-        }
-        switch action {
-        case let .voiceOpenSession(.delegate(id, session)):
-          guard let active = state.voiceOpenSession.active, active.id == id,
-                active.stage == .navigating, active.generation == state.voiceOpenSession.generation,
-                state.openSessionEnvironment.screen.live, state.isInForeground
-          else { return .send(.voiceOpenSession(.environmentChanged)) }
-          state.voiceOpenSession.active?.authorized = true
-          return .send(.home(.sessionDetail(.presented(.delegate(.openSession(session, toolID: id))))))
-        case let .home(.sessionDetail(.presented(.delegate(.openSession(_, toolID))))):
-          guard let toolID, state.home?.voiceNavigationToolID == toolID,
-                state.voiceOpenSession.active?.id == toolID else { return .none }
-          state.voiceOpenSession.active?.committed = true
-          let generation = state.voiceOpenSession.generation
-          state.voiceOpenSession.active?.generation = generation
-          return .send(.voiceOpenSession(.environmentChanged))
-        case let .home(.sessionDetail(.presented(.voice(.presented(.delegate(.openSessionRequested(id, targetID))))))):
-          guard let server = state.home?.server else { return .none }
-          return .send(.voiceOpenSession(.fallback(toolID: id, targetID: targetID, server: server)))
-        case let .clientTools(.delegate(delegate)):
-          return Self.route(delegate, state: state) { .clientTools(.refuse($0, $1)) }
-        case let .delegatorClientTools(.delegate(delegate)):
-          return Self.route(delegate, state: state) { .delegatorClientTools(.refuse($0, $1)) }
-        case let .voiceDelegatorLocated(location):
-          guard location.sessionID == state.voiceDelegatorSessionID else { return .none }
-          state.voiceDelegatorLocation = location
-          return .none
-        default:
-          return .none
-        }
-      }
+      Reduce(Self.settleClientToolsAfterBase)
     }
-    .onChange(of: \.voiceOpenSession.observation) { _, state in
-      guard state.voiceOpenSession.active != nil else { return .none }
+    .boxed()
+    return Reduce { state, action in
+      let old = Self.makeClientToolWatches(&state)
+      let effect = combined._reduce(into: &state, action: action)
+      return .merge(effect, applyClientToolWatches(from: old, into: &state))
+    }
+    .boxed()
+  }
+
+  @inline(never)
+  private static func prepareClientToolsBeforeBase(_ state: inout State, action: Action) -> Effect<Action> {
+    // A lookup can arrive before a queued observation action. Always give
+    // the coordinator the current screen before it handles that lookup.
+    let startsOpen: Bool = switch action {
+    case .voiceOpenSession(.requested), .voiceOpenSession(.fallback): true
+    default: false
+    }
+    if startsOpen || state.voiceOpenSession.inFlight {
+      state.voiceOpenSession.observe(state.openSessionEnvironment)
+    }
+    let operation = state.voiceOpenSession.active
+    let requestedID: String? = if case let .home(.sessionDetail(.presented(.delegate(.openSession(_, id))))) = action { id } else { nil }
+    let permitted = operation?.authorized == true
+      && operation?.id == requestedID
+      && operation?.generation == state.voiceOpenSession.generation
+      && state.openSessionEnvironment.screen.live && state.isInForeground ? operation?.id : nil
+    // Nearly always nil already: an unguarded write notified Home's
+    // observers on every action.
+    if state.home?.voiceNavigationToolID != permitted { state.home?.voiceNavigationToolID = permitted }
+    return .none
+  }
+
+  @inline(never)
+  private static func settleClientToolsAfterBase(_ state: inout State, action: Action) -> Effect<Action> {
+    if state.voiceOpenSession.inFlight {
+      state.voiceOpenSession.observe(state.openSessionEnvironment)
+    }
+    switch action {
+    case let .voiceOpenSession(.delegate(id, session)):
+      guard let active = state.voiceOpenSession.active, active.id == id,
+            active.stage == .navigating, active.generation == state.voiceOpenSession.generation,
+            state.openSessionEnvironment.screen.live, state.isInForeground
+      else { return .send(.voiceOpenSession(.environmentChanged)) }
+      state.voiceOpenSession.active?.authorized = true
+      return .send(.home(.sessionDetail(.presented(.delegate(.openSession(session, toolID: id))))))
+    case let .home(.sessionDetail(.presented(.delegate(.openSession(_, toolID))))):
+      guard let toolID, state.home?.voiceNavigationToolID == toolID,
+            state.voiceOpenSession.active?.id == toolID else { return .none }
+      state.voiceOpenSession.active?.committed = true
+      let generation = state.voiceOpenSession.generation
+      state.voiceOpenSession.active?.generation = generation
       return .send(.voiceOpenSession(.environmentChanged))
+    case let .home(.sessionDetail(.presented(.voice(.presented(.delegate(.openSessionRequested(id, targetID))))))):
+      guard let server = state.home?.server else { return .none }
+      return .send(.voiceOpenSession(.fallback(toolID: id, targetID: targetID, server: server)))
+    case let .clientTools(.delegate(delegate)):
+      return Self.route(delegate, state: state) { .clientTools(.refuse($0, $1)) }
+    case let .delegatorClientTools(.delegate(delegate)):
+      return Self.route(delegate, state: state) { .delegatorClientTools(.refuse($0, $1)) }
+    case let .voiceDelegatorLocated(location):
+      guard location.sessionID == state.voiceDelegatorSessionID else { return .none }
+      state.voiceDelegatorLocation = location
+      return .none
+    default:
+      return .none
     }
-    .onChange(of: \.clientToolsTarget) { _, state in
-      .send(.clientTools(.targetChanged(state.clientToolsTarget)))
+  }
+
+  @inline(never)
+  private static func makeClientToolWatches(_ state: inout State) -> ReducerWatchBox<ClientToolWatchedValues> {
+    ReducerWatchBox(ClientToolWatchedValues(&state))
+  }
+
+  @inline(never)
+  private func applyClientToolWatches(
+    from oldBox: ReducerWatchBox<ClientToolWatchedValues>,
+    into state: inout State
+  ) -> Effect<Action> {
+    let old = oldBox.value
+    var effects: [Effect<Action>] = []
+    if old.observation != state.voiceOpenSession.observation, state.voiceOpenSession.active != nil {
+      effects.append(.send(.voiceOpenSession(.environmentChanged)))
     }
-    .onChange(of: \.voiceDelegatorSessionID) { _, state in
-      locateVoiceDelegator(&state)
+    if old.clientToolsTarget != state.clientToolsTarget {
+      effects.append(.send(.clientTools(.targetChanged(state.clientToolsTarget))))
     }
-    .onChange(of: \.delegatorClientToolsTarget) { _, state in
-      .send(.delegatorClientTools(.targetChanged(state.delegatorClientToolsTarget)))
+    if old.voiceDelegatorSessionID != state.voiceDelegatorSessionID {
+      effects.append(locateVoiceDelegator(&state))
     }
+    if old.delegatorClientToolsTarget != state.delegatorClientToolsTarget {
+      effects.append(.send(.delegatorClientTools(.targetChanged(state.delegatorClientToolsTarget))))
+    }
+    return effects.isEmpty ? .none : .merge(effects)
   }
 
   private static func route(

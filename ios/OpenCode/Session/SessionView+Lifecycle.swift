@@ -50,12 +50,14 @@ extension SessionView {
       PickerTunables.register()
       ComposerMorphTunables.registerPlusMenuSheet()
     }
+#if !APP_STORE
     .onChange(of: composerPlaygroundBridge?.commandGeneration) { _, _ in
       guard let commands = composerPlaygroundBridge?.drain() else { return }
       for command in commands {
         handlePlaygroundCommand(command)
       }
     }
+#endif
     .onChange(of: store.session?.id) { _, _ in
       markVisibleSession(scenePhase == .active)
     }
@@ -68,13 +70,14 @@ extension SessionView {
       still.disablesAnimations = true
       withTransaction(still) {
         attachmentMenu = .closed
+        showsBackgroundWork = false
       }
       resetPhotoSheet()
       closeModelPanels()
       resetRequestPanel()
       resetDictationPresentation()
       resetLocationPresentation()
-      photoSelection = InlinePhotoSelection()
+      photoSelection.reset()
     }
   }
 }

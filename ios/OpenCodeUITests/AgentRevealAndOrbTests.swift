@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class AgentRevealAndOrbTests: SessionLabUITestCase {
   private func startPlayground(_ arguments: [String]) async throws {
-    try await start(mode: "playground", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments)
+    try await start(mode: "playground", launchArguments: arguments)
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
   }
 

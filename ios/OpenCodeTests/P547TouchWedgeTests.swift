@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import SwiftUI
 import Testing
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -105,5 +106,97 @@ import UIKit.UIGestureRecognizerSubclass
     #expect(safety.moved(to: CGPoint(x: point.x, y: point.y - 60), in: page.window, recognizers: [stuck]))
     safety.ended(at: CGPoint(x: point.x, y: point.y - 100), in: page.window, cancelled: false, time: 1)
     #expect(expedited.value == 1)
+  }
+  @Test func secondFingerDuringActiveBackSwipeDoesNotFailOrResetOrigin() throws {
+    let stage = try Stage()
+    defer { stage.close() }
+    let pan = BackPanGestureRecognizer(target: nil, action: nil)
+    stage.view.addGestureRecognizer(pan)
+    pan.isActive = { true }
+    pan.state = .began
+    pan.state = .changed
+    pan.touchesBegan([], with: UIEvent())
+    #expect(pan.state == .changed)
+  }
+
+  @Test func cancelledOrZeroWidthBackSwipeAndInterruptedDragCleanUpSessionPageStack() throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 440, height: 900)
+    let owner = UIViewController()
+    window.rootViewController = owner
+    window.isHidden = false
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+    }
+
+    let card = UIView(frame: window.bounds)
+    let root = UIView(frame: card.bounds)
+    let ceiling = UIView(frame: card.bounds)
+    owner.view.addSubview(card)
+    card.addSubview(root)
+    card.addSubview(ceiling)
+
+    let stack = SessionPageStack(owner: owner, card: card, root: root, ceiling: ceiling)
+    stack.reducedMotion = true
+    var poppedDepths: [Int] = []
+    stack.onPopped = { poppedDepths.append($0) }
+
+    stack.update([SessionStackPage(id: 1, view: AnyView(EmptyView()))])
+    stack.finishTransition()
+    #expect(stack.depth == 1)
+    #expect(root.isHidden)
+
+    // Mid-drag finishTransition() with landing == nil must settle cleanly.
+    stack.backPan(.began, translation: 80)
+    stack.backPan(.changed, translation: 120)
+    #expect(!root.isHidden)
+    stack.finishTransition()
+    #expect(root.isHidden)
+    #expect(stack.topView.transform == .identity)
+    #expect(card.subviews.allSatisfy { $0 === root || $0 === ceiling || $0 === stack.topView })
+
+    // Zero-width card during gesture cancellation must settle cleanly.
+    stack.backPan(.began, translation: 60)
+    card.bounds = CGRect(x: 0, y: 0, width: 0, height: 900)
+    stack.backPan(.cancelled, translation: 60)
+    card.bounds = window.bounds
+    #expect(root.isHidden)
+    #expect(stack.topView.transform == .identity)
+
+    // Superseding a drag without .cancelled must not swallow the next fresh .began.
+    stack.pan.state = .began
+    stack.update([SessionStackPage(id: 2, view: AnyView(EmptyView()))])
+    stack.finishTransition()
+    stack.pan.state = .possible
+    stack.backPan(.began, translation: 100)
+    stack.backPan(.changed, translation: 300)
+    stack.backPan(.ended, translation: 300, velocity: 900)
+    #expect(stack.depth == 0)
+    #expect(!root.isHidden)
+    #expect(!root.accessibilityElementsHidden)
+    #expect(poppedDepths == [0])
+
+    // Replacing stack during an in-flight pop must not fire stale onPopped(0).
+    poppedDepths.removeAll()
+    stack.reducedMotion = false
+    stack.update([SessionStackPage(id: 3, view: AnyView(EmptyView()))])
+    stack.finishTransition()
+    #expect(stack.popTop())
+    stack.update([SessionStackPage(id: 4, view: AnyView(EmptyView()))])
+    stack.finishTransition()
+    #expect(poppedDepths.isEmpty)
+    #expect(stack.depth == 1)
+  }
+
+  @Test func cancelledBorrowedDragSettlesOffsetAndClearsUserGesture() throws {
+    let page = try TranscriptPage()
+    defer { page.close() }
+    page.controller.handleBorrowedDrag(.changed(translation: 60))
+    #expect(page.controller.visit.isUserGestureActive)
+    page.controller.handleBorrowedDrag(.cancelled)
+    page.controller.cancelBorrowedDrag()
+    #expect(!page.controller.visit.isUserGestureActive)
   }
 }

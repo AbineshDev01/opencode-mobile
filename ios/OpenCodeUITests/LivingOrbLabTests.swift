@@ -16,8 +16,7 @@ final class LivingOrbLabTests: SessionLabUITestCase {
   /// Connecting (Wisp's Connecting state), for a frame strip: the orb's own
   /// screenshots from the break-out, through a 3 s connect, into the live orb.
   func testRimSpinnerConnects() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"))
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark"))
     startCallFromDrawer()
     let orb = app.buttons["floating-call-orb"]
     XCTAssertTrue(orb.waitForExistence(timeout: 8))
@@ -36,8 +35,10 @@ final class LivingOrbLabTests: SessionLabUITestCase {
 
   /// Wisp's orb through the playground scenes, one still per state.
   func testStateColourTour() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-floating-scenes", "YES"])
+    try await start(
+      mode: "markdown",
+      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-floating-scenes", "YES"]
+    )
     startCallFromDrawer()
     let orb = app.buttons["floating-call-orb"]
     XCTAssertTrue(orb.waitForExistence(timeout: 8))
@@ -61,8 +62,10 @@ final class LivingOrbLabTests: SessionLabUITestCase {
 
   /// The orb floats over Settings with both voices meeting in two colours.
   func testFloatsOverSettings() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-floating-scenes", "YES"])
+    try await start(
+      mode: "markdown",
+      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-floating-scenes", "YES"]
+    )
     startCallFromDrawer()
     let orb = app.buttons["floating-call-orb"]
     XCTAssertTrue(orb.waitForExistence(timeout: 8))
@@ -86,8 +89,7 @@ final class LivingOrbLabTests: SessionLabUITestCase {
   /// plays the tour in slow motion.
   func testOneShapeStages() async throws {
     let appearance = LabCompare.appearance ?? "dark"
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(appearance) + ["-lab-stage-trace"])
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments(appearance) + ["-lab-stage-trace"])
     let scale = max(0.1, LabCompare.configuredTimeScale)
     let beat: (Double) -> Duration = { .milliseconds(Int(($0 * 1000 / scale).rounded())) }
     tap(button("Open sessions"))
@@ -174,8 +176,7 @@ final class LivingOrbLabTests: SessionLabUITestCase {
   /// Grown with the keyboard up, the keyboard goes, so the card's and the
   /// sheet's Mute and End stay in reach.
   func testOneShapeControlsClearTheKeyboard() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"))
     startCallFromDrawer()
     let orb = app.buttons["floating-call-orb"]
     XCTAssertTrue(orb.waitForExistence(timeout: 8))
@@ -218,8 +219,10 @@ final class LivingOrbLabTests: SessionLabUITestCase {
     // Reduce Motion fades the orb in place (no lift to trace); simlanes' slim
     // simulators turn it on.
     if UIAccessibility.isReduceMotionEnabled { throw XCTSkip("Measures the lift, which Reduce Motion replaces with a fade") }
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-stage-trace"])
+    try await start(
+      mode: "markdown",
+      launchArguments: interfaceStyleArguments(LabCompare.appearance ?? "dark") + ["-lab-stage-trace"]
+    )
     let scale = max(0.1, LabCompare.configuredTimeScale)
     // The drawer stays open: each call lifts out of its Call button and
     // each hang-up lands back in it.
@@ -311,8 +314,7 @@ final class LivingOrbLabTests: SessionLabUITestCase {
   /// call lifts out of the drawer's Call button, and every hang-up gives
   /// the button back.
   func testRedialLoop() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: interfaceStyleArguments("dark"))
+    try await start(mode: "markdown", launchArguments: interfaceStyleArguments("dark"))
     // The drawer stays open: each call lifts out of its Call button and
     // each hang-up lands back in it.
     tap(self.button("Open sessions"))

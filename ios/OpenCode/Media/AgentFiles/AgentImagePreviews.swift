@@ -860,14 +860,21 @@ final class AgentImagePreviews {
 
   @concurrent
   static func decode(_ data: Data, maxPixelSize: Int) async -> UIImage? {
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    ImageDownsampling.decode(data, maxPixelSize: maxPixelSize).map(UIImage.init(cgImage:))
+  }
+}
+
+nonisolated extension ImageDownsampling {
+  static func decode(_ data: Data, maxPixelSize: Int) -> CGImage? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+      return nil
+    }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceShouldCacheImmediately: true,
       kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
     ]
-    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-    return UIImage(cgImage: image)
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
 }

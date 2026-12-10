@@ -42,7 +42,7 @@ nonisolated enum VoiceKeyStatus: Equatable, Sendable {
   case saved
   case checking
   case verified
-  case invalid(String)
+  case invalid
   case onServer(providerName: String)
 
   var badgeTitle: String {

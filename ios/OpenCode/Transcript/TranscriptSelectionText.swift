@@ -88,8 +88,8 @@ enum TranscriptSelectionText {
     decoratesLinks: Bool = true
   ) -> (text: AttributedString, hasIcons: Bool) {
     let text = SessionLinkText.present(styled, targets: sessionTargets)?.text ?? styled
-    guard decoratesLinks, linkStyle != .today, !InlineMath.contains(text),
-          let decorated = InlineLinkText.decorate(text, style: linkStyle, isGrowing: isGrowingTail)
+    guard decoratesLinks,
+          let decorated = PresentedMarkdownText.decorateLinks(text, style: linkStyle, isGrowing: isGrowingTail)
     else { return (text, false) }
     return (decorated.text, true)
   }
@@ -424,7 +424,7 @@ extension TranscriptSelectionDocument {
               ))
             }
           }
-        case .divider, .pullRequest, .files, .image, .mermaid:
+        case .divider, .pullRequest, .files, .image, .mermaid, .streamingMermaid:
           continue
         }
       }

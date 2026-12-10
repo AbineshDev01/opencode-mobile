@@ -44,7 +44,7 @@ extension SessionFeature {
     let current = state.persistedComposerWatch
     let composer = state.sessionComposer
     if old.serverID == current.serverID, old.sessionID == nil, let createdID = current.sessionID {
-      composerPersistence.clearDraft(current.serverID, nil, false)
+      composerPersistence.clearDraft(current.serverID, nil)
       if !composer.isEmpty {
         composerPersistence.scheduleDraft(current.serverID, createdID, nil, composer)
       }
@@ -54,7 +54,7 @@ extension SessionFeature {
       return .none
     }
     if composer.isEmpty {
-      composerPersistence.clearDraft(current.serverID, current.sessionID, false)
+      composerPersistence.clearDraft(current.serverID, current.sessionID)
     } else {
       composerPersistence.scheduleDraft(current.serverID, current.sessionID, current.project, composer)
     }
@@ -106,22 +106,14 @@ extension SessionFeature {
                updatedAt: entry.updatedAt
              )
            }) {
-          state.draftBecameSessionID = created.id
-          state.session = created
-          state.familySessions = [created]
-          state.familyRootID = created.id
-          state.outboxDraftID = nil
           state.pendingModel = state.currentModel
-          composerPersistence.promoteDraftOutboxToSession(serverID, entry.draftID, created.id)
-          if let nilDraft = composerPersistence.loadDraft(serverID, nil) {
-            composerPersistence.clearDraft(serverID, nil, false)
-            if composerPersistence.loadDraft(serverID, created.id) == nil {
-              composerPersistence.scheduleDraft(serverID, created.id, nil, nilDraft.draft)
-            }
-          } else if !state.sessionComposer.isEmpty {
-            composerPersistence.clearDraft(serverID, nil, false)
-            composerPersistence.scheduleDraft(serverID, created.id, nil, state.sessionComposer)
-          }
+          state.adoptCreatedSession(
+            created,
+            draftID: entry.draftID,
+            serverID: serverID,
+            composerPersistence: composerPersistence,
+            migratesInMemoryComposer: true
+          )
         } else {
           guard entry.createdSession == nil, entry.sessionID == nil else { continue }
           let draftID = entry.draftID ?? id
@@ -213,7 +205,7 @@ extension SessionFeature.State {
         if let newValue, !newValue.isEmpty {
           composerPersistence.scheduleDraft(serverID, sessionID, nil, newValue)
         } else {
-          composerPersistence.clearDraft(serverID, sessionID, false)
+          composerPersistence.clearDraft(serverID, sessionID)
         }
       }
     }
@@ -263,6 +255,30 @@ extension SessionFeature.State {
     restoreDraft(restored.draft)
     if session == nil, let project = restored.project {
       draftProject = projects.first(where: { $0.directory == project.directory }) ?? project
+    }
+  }
+
+  mutating func adoptCreatedSession(
+    _ created: OpenCodeSession,
+    draftID: String?,
+    serverID: String,
+    composerPersistence: ComposerPersistence,
+    migratesInMemoryComposer: Bool = false
+  ) {
+    draftBecameSessionID = created.id
+    session = created
+    familySessions = [created]
+    familyRootID = created.id
+    outboxDraftID = nil
+    composerPersistence.promoteDraftOutboxToSession(serverID, draftID, created.id)
+    if let nilDraft = composerPersistence.loadDraft(serverID, nil) {
+      composerPersistence.clearDraft(serverID, nil)
+      if composerPersistence.loadDraft(serverID, created.id) == nil {
+        composerPersistence.scheduleDraft(serverID, created.id, nil, nilDraft.draft)
+      }
+    } else if migratesInMemoryComposer, !sessionComposer.isEmpty {
+      composerPersistence.clearDraft(serverID, nil)
+      composerPersistence.scheduleDraft(serverID, created.id, nil, sessionComposer)
     }
   }
 }

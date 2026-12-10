@@ -120,6 +120,7 @@ extension TranscriptListViewController {
   enum BorrowedDragEvent {
     case changed(translation: CGFloat)
     case ended(velocity: CGFloat)
+    case cancelled
   }
 
   func handleBorrowedDrag(_ event: BorrowedDragEvent) {
@@ -153,6 +154,10 @@ extension TranscriptListViewController {
       borrowedDrag.watchdog?.invalidate()
       // A drag down moves the list toward its start: the offset falls.
       startBorrowedCoast(velocity: -velocity)
+    case .cancelled:
+      guard case .dragging? = borrowedDrag.phase else { return }
+      borrowedDrag.watchdog?.invalidate()
+      startBorrowedCoast(velocity: 0)
     }
   }
 
@@ -160,6 +165,9 @@ extension TranscriptListViewController {
   func cancelBorrowedDrag() {
     guard borrowedDrag.isActive else { return }
     borrowedDrag.invalidate()
+    if !collectionView.isTracking, !collectionView.isDragging, !collectionView.isDecelerating {
+      visit.isUserGestureActive = false
+    }
   }
 
   private func armBorrowedDragWatchdog() {
@@ -199,7 +207,7 @@ extension TranscriptListViewController {
         return
       }
       borrowedDrag.invalidate()
-      settleUserScroll(contentArrived: contentArrivedDuringDrag)
+      settleUserScroll(contentArrived: visit.contentArrivedDuringDrag)
       return
     }
     guard case .coasting(let velocity, let coasted)? = borrowedDrag.phase else {
@@ -224,7 +232,7 @@ extension TranscriptListViewController {
     if resting {
       moveBorrowedOffset(to: min(max(step.offset, bounds.lowerBound), bounds.upperBound))
       borrowedDrag.invalidate()
-      settleUserScroll(contentArrived: contentArrivedDuringDrag)
+      settleUserScroll(contentArrived: visit.contentArrivedDuringDrag)
       return
     }
     borrowedDrag.phase = .coasting(velocity: step.velocity, offset: step.offset)

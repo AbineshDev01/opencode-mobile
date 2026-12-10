@@ -72,21 +72,25 @@ struct MCPServersTray: View {
 private struct MCPServerRow: View {
   let mcp: OpenCodeMCPServer
   let action: () -> Void
-
   var body: some View {
     let brand = ServerBrand.mcp(mcp.name)
-    HStack(spacing: 12) {
+    ServerDetailsAdaptiveRow(trailingIndent: 54) {
       StatusRingTile(brand: brand, status: mcp.status)
+    } summary: {
       VStack(alignment: .leading, spacing: 1) {
         Text(brand.name)
           .font(.body.weight(.semibold))
+          .lineLimit(2)
+          .truncationMode(.middle)
         Text(mcp.status.title)
           .font(.subheadline)
           .foregroundStyle(mcp.status.tint)
+          .lineLimit(1)
           .contentTransition(.interpolate)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .combine)
+    } trailing: {
       if case .pending = mcp.status {
         ProgressView()
           .controlSize(.small)
@@ -151,6 +155,7 @@ struct MCPServerTray: View {
               .foregroundStyle(mcp.status.tint)
               .contentTransition(.interpolate)
           }
+          .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
 
@@ -174,18 +179,25 @@ struct MCPServerTray: View {
           Text("Its tools work once you sign in. Sign In opens \(brand.name) in Safari.")
             .font(.body)
             .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         default:
           EmptyView()
         }
 
-        LabeledContent("Config Name") {
-          Text(mcp.name).font(.subheadline.monospaced())
+        LabeledContent {
+          Text(mcp.name)
+            .font(.subheadline.monospaced())
+            .multilineTextAlignment(.trailing)
+        } label: {
+          Text("Config Name")
+            .fixedSize(horizontal: true, vertical: false)
         }
         .font(.subheadline)
         .foregroundStyle(.secondary)
 
         action(mcp)
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, 20)
       .padding(.top, 4)
       .padding(.bottom, 24)
@@ -232,21 +244,27 @@ struct AccountsTray: View {
   var body: some View {
     List(accounts) { account in
       let brand = ServerBrand.account(account)
-      HStack(spacing: 12) {
+      ServerDetailsAdaptiveRow(trailingIndent: 48) {
         BrandTile(brand: brand, size: 36, round: true)
+      } summary: {
         VStack(alignment: .leading, spacing: 1) {
           Text(account.provider)
             .font(.body.weight(.semibold))
+            .lineLimit(2)
           if let subtitle = account.subtitle {
             Text(subtitle)
               .font(.subheadline)
               .foregroundStyle(.secondary)
               .lineLimit(1)
+              .truncationMode(.middle)
           }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+      } trailing: {
         Text(account.methodTitle)
           .font(.caption.weight(.semibold))
+          .lineLimit(1)
+          .minimumScaleFactor(0.75)
           .foregroundStyle(.secondary)
           .padding(.horizontal, 8)
           .padding(.vertical, 4)

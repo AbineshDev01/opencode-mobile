@@ -26,10 +26,5 @@ let package = Package(
             dependencies: ["Keel", "KeelCore"],
             path: "Sources/keel-cli"
         ),
-        .testTarget(
-            name: "KeelTests",
-            dependencies: ["Keel", "KeelCore"],
-            path: "Tests/KeelTests"
-        ),
     ]
 )

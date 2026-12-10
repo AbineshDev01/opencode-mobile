@@ -36,12 +36,44 @@ nonisolated struct CachedTranscriptSnapshots: Codable, Equatable, Sendable {
   }
 
   struct Entry: Codable, Equatable, Sendable {
-    var serverID: String
-    var sessionID: String
-    var updatedAt: Date
-    var items: [OpenCodeTranscriptItem]
-    var lastAccessedAt: Date? = nil
-    var priority: Priority? = nil
+    var serverID: String { didSet { encodingToken = EncodingToken() } }
+    var sessionID: String { didSet { encodingToken = EncodingToken() } }
+    var updatedAt: Date { didSet { encodingToken = EncodingToken() } }
+    var items: [OpenCodeTranscriptItem] { didSet { encodingToken = EncodingToken() } }
+    var lastAccessedAt: Date? = nil { didSet { encodingToken = EncodingToken() } }
+    var priority: Priority? = nil { didSet { encodingToken = EncodingToken() } }
+    var encodingToken = EncodingToken()
+
+    init(
+      serverID: String,
+      sessionID: String,
+      updatedAt: Date,
+      items: [OpenCodeTranscriptItem],
+      lastAccessedAt: Date? = nil,
+      priority: Priority? = nil
+    ) {
+      self.serverID = serverID
+      self.sessionID = sessionID
+      self.updatedAt = updatedAt
+      self.items = items
+      self.lastAccessedAt = lastAccessedAt
+      self.priority = priority
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case serverID, sessionID, updatedAt, items, lastAccessedAt, priority
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+      if lhs.encodingToken === rhs.encodingToken { return true }
+      return lhs.serverID == rhs.serverID
+        && lhs.sessionID == rhs.sessionID
+        && lhs.updatedAt == rhs.updatedAt
+        && lhs.lastAccessedAt == rhs.lastAccessedAt
+        && lhs.priority == rhs.priority
+        && lhs.items.count == rhs.items.count
+        && lhs.items == rhs.items
+    }
 
     var recencyDate: Date { lastAccessedAt ?? updatedAt }
     var effectivePriority: Priority { priority ?? Priority() }
@@ -50,37 +82,54 @@ nonisolated struct CachedTranscriptSnapshots: Codable, Equatable, Sendable {
   var version = Self.currentVersion
   var entries: [Entry] = []
 
+  @discardableResult
   mutating func upsertEntries(
     for serverID: String,
     with updates: [Entry],
     validUpdatedAt: [String: Date]? = nil,
     priorities: [String: Priority] = [:],
     now: Date? = nil
-  ) {
+  ) -> Bool {
     guard version == Self.currentVersion else {
       self = Self()
-      return upsertEntries(for: serverID, with: updates, validUpdatedAt: validUpdatedAt, priorities: priorities, now: now)
+      _ = upsertEntries(for: serverID, with: updates, validUpdatedAt: validUpdatedAt, priorities: priorities, now: now)
+      return true
     }
+    var didChange = false
     for var entry in updates where entry.serverID == serverID {
       entry.priority = (priorities[entry.sessionID] ?? entry.priority)?.nonEmpty
       if let index = entries.firstIndex(where: { $0.serverID == serverID && $0.sessionID == entry.sessionID }) {
         entry.lastAccessedAt = entry.lastAccessedAt ?? entries[index].lastAccessedAt
-        entries[index] = entry
+        if entries[index] != entry {
+          entries[index] = entry
+          didChange = true
+        }
       } else {
         entries.append(entry)
+        didChange = true
       }
     }
     if let validUpdatedAt {
+      let beforeCount = entries.count
       entries.removeAll { entry in
         entry.serverID == serverID && (validUpdatedAt[entry.sessionID].map { $0 < entry.updatedAt } ?? true)
       }
+      if entries.count != beforeCount { didChange = true }
     }
     for index in entries.indices where entries[index].serverID == serverID {
       if let priority = priorities[entries[index].sessionID] {
-        entries[index].priority = priority.nonEmpty
+        let next = priority.nonEmpty
+        if entries[index].priority != next {
+          entries[index].priority = next
+          didChange = true
+        }
       }
     }
+    let previousCount = entries.count
+    let previousOrder = didChange ? [] : entries.map { ($0.serverID, $0.sessionID) }
     evict(now: now)
+    if didChange || entries.count != previousCount { return true }
+    return !entries.elementsEqual(previousOrder) { $0.serverID == $1.0 && $0.sessionID == $1.1 }
   }
 
   mutating func replaceEntries(for serverID: String, with replacements: [Entry], now: Date? = nil) {
@@ -92,13 +141,20 @@ nonisolated struct CachedTranscriptSnapshots: Codable, Equatable, Sendable {
     upsertEntries(for: serverID, with: replacements, now: now)
   }
 
-  mutating func touch(serverID: String, sessionID: String, priority: Priority? = nil, at now: Date) {
+  @discardableResult
+  mutating func touch(serverID: String, sessionID: String, priority: Priority? = nil, at now: Date) -> Bool {
     guard version == Self.currentVersion,
           let index = entries.firstIndex(where: { $0.serverID == serverID && $0.sessionID == sessionID })
-    else { return }
+    else { return false }
+    let nextPriority = priority.map(\.nonEmpty) ?? entries[index].priority
+    let metadataChanged = entries[index].lastAccessedAt != now || entries[index].priority != nextPriority
     entries[index].lastAccessedAt = now
-    if let priority { entries[index].priority = priority.nonEmpty }
+    entries[index].priority = nextPriority
+    let previousCount = entries.count
+    let previousOrder = metadataChanged ? [] : entries.map { ($0.serverID, $0.sessionID) }
     evict(now: now)
+    if metadataChanged || entries.count != previousCount { return true }
+    return !entries.elementsEqual(previousOrder) { $0.serverID == $1.0 && $0.sessionID == $1.1 }
   }
 
   mutating func evict(now: Date? = nil) {
@@ -135,9 +191,11 @@ nonisolated struct CachedTranscriptSnapshots: Codable, Equatable, Sendable {
     var bytes = empty.count
     var retained: [Data] = []
     for entry in entries.prefix(Self.maximumEntries) {
-      guard let encodedEntry = try? encoder.encode(entry) else { continue }
+      guard case let .encoded(encodedEntry)? = Self.encodingCache.encoded(entry) else { continue }
       let separator = retained.isEmpty ? 0 : 1
-      guard bytes + encodedEntry.count + separator <= Self.maximumBytes else { break }
+      // Skip oversized entries instead of stopping so 1–2 giant sessions never
+      // evict all remaining smaller sessions from the on-disk cache.
+      guard bytes + encodedEntry.count + separator <= Self.maximumBytes else { continue }
       retained.append(encodedEntry)
       bytes += encodedEntry.count + separator
     }
@@ -173,8 +231,8 @@ nonisolated struct CachedTranscriptSnapshots: Codable, Equatable, Sendable {
       entries.compactMap { entry in
         guard entry.serverID == serverID,
               let sessionUpdatedAt = updated[entry.sessionID],
-              sessionUpdatedAt >= entry.updatedAt,
-              cutoff.map({ entry.recencyDate >= $0 }) ?? true
+              !(sessionUpdatedAt < entry.updatedAt),
+              cutoff.map({ !(entry.recencyDate < $0) }) ?? true
         else { return nil }
         return (entry.sessionID, entry.items)
       },

@@ -6,6 +6,8 @@ Spec: [docs/system-integrations.md](../docs/system-integrations.md).
 
 - `ShareViewController.swift` (`UIViewController` entry point hosting `ShareView` and extracting `NSExtensionItem` attachments).
 - `ShareView.swift` & `ShareModel.swift` (Share Sheet UI and `@Observable` model).
+- `ShareDictationBar.swift` (the composer's dictation bar and hold layer, mirrored on `ShareMotion`: keep it in step with `OpenCode/Session/DictationViews.swift`).
+- `ShareDictationEngine.swift` & `ShareAudioCapture.swift` (on-device `SpeechAnalyzer` dictation in the share sheet: `AVAudioEngine` capture with automatic lazy `WKWebView` `getUserMedia` fallback and `os_proc_available_memory()` guards).
 - `ShareMotion.swift` (the app's motion roles for the sheet, built from `ShareComposition.Roles`, a unit-tested copy of `Motion`'s defaults: the extension can't compile `Motion`, which reads `TuningStore`). Animate through it, never with literal curves.
 - `ShareNotifier.swift` (local notification posting when a background send from the sheet fails or completes).
 - `Info.plist` & `OpenCodeShare.entitlements`.
@@ -24,16 +26,18 @@ Spec: [docs/system-integrations.md](../docs/system-integrations.md).
 - `System/Share/SharedItemLoader.swift` (`NSItemProvider` staging: images, files, links, text)
 - `System/Share/ShareCredentials.swift` (App Group keychain credentials)
 - `System/Share/ShareSender.swift` (`ShareSendRequest`, direct V2 prompt sending from the sheet)
-- `System/Share/ShareConversation.swift`, `ShareComposition.swift`, `ShareSuggestion.swift`
+- `System/Share/ShareConversation.swift`, `ShareComposition.swift`, `ShareDictation.swift`, `ShareSuggestion.swift`
+- Dictation, the composer's own: `Composer/MicPressGesture.swift` (`HoldToDictateButton`), `Composer/DictationHoldTracker.swift` (tracker, `DictationHoldGeometry`, `DictationLevelFollower`), `Composer/DictationLevels.swift`, `Voice/DotScopeView.swift`, `DotScopeSimulation.swift`, `DotScopeBeamField.swift`, `DotScopeShaders.metal`, `Core/ScreenVisibility.swift`. The target sets `OPENCODE_SHARE`, which drops the scope's lab trace and `AnimationTimeScale`; anything else these files reach must stay TCA-free.
 
 ## Invariants & traps
 
-- **Never duplicate `OpenCodeServer` auth/header helpers:** `ShareSender` must call `OpenCodeServer`'s `basicAuthValue`, `resolvedCustomHeaders` and `addingConfiguredHeaders` rather than maintaining its own copy. It uses `URLSession.shared` because the extension links no `Dependencies` (and so no `OpenCodeTransport`, which owns the app's session configurations).
+- **Never duplicate `OpenCodeServer` auth/header helpers:** `ShareSender` must call `OpenCodeServer.authorize(_:)` (custom headers, then Basic Auth) rather than maintaining its own copy. It uses `URLSession.shared` because the extension links no `Dependencies` (and so no `OpenCodeTransport`, which owns the app's session configurations).
 - **Haptics exception:** Because `OpenCodeShare` does not link `Dependencies` or `HapticsClient`, `ShareView` is the **only** place in the repository permitted to use SwiftUI `.sensoryFeedback`.
 - **Never decode a shared image at full size:** the extension has a ~120 MB memory limit. Go through `SharedImageEncoder` (downsamples from the file, or draws an in-memory `UIImage` once at the sent size); never `jpegData` or `pngData` on an original.
+- **Dictation never writes the draft while recording:** `ShareDictationController` keeps the words until Stop or Send (Cancel leaves the draft as it was), like `SessionFeature+Dictation`. The bar's scope (`MTKView`) mounts only while the bar shows.
 - **Keep pure decision logic in `ShareComposition` / `ShareSender`:** Put testable state transitions in `System/Share/ShareComposition.swift` so `OpenCodeTests/ShareComposerTests.swift` can unit-test them directly in the main test target.
 
 ## Verification
 
-- Unit: `ShareComposerTests`, `ShareHandoffTests`.
+- Unit: `ShareComposerTests`, `ShareHandoffTests`, `ShareDictationTests`, `DictationHoldTrackerTests`.
 - UI: `ShareComposerUITests`, `ShareExtensionLabTests` (`~/bin/mac-sim-lease -- scripts/test-tier.sh area settings`).

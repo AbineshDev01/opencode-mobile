@@ -449,7 +449,7 @@ extension TranscriptCPUBenchmarkTests {
                   reducerOpenMs += ms(t0.duration(to: .now))
                 } else {
                   let t0 = ContinuousClock.now
-                  let wasRefreshing = appState.home!.refreshingTranscripts
+                  let wasRefreshing = Set(appState.home!.backgroundTranscriptReads.keys)
                   let evEffect = appFeature._reduce(into: &appState, action: .home(.serverEvent(ev)))
                   reducerBgMs += ms(t0.duration(to: .now))
                   bgActions += 1
@@ -495,11 +495,11 @@ extension TranscriptCPUBenchmarkTests {
                     // Track when HomeFeature starts or debounces a cached transcript refresh for bgSID:
                     let bgIdx = Int(bgSID.dropFirst(4)) ?? 1
                     if !wasRefreshing.contains(bgSID) || !isEffectNone(evEffect),
-                       appState.home!.refreshingTranscripts.contains(bgSID) {
+                       appState.home!.backgroundTranscriptReads[bgSID] != nil {
                       bgRefreshStartedStep[bgIdx] = step
                     }
                     if let startStep = bgRefreshStartedStep[bgIdx],
-                       appState.home!.refreshingTranscripts.contains(bgSID),
+                       appState.home!.backgroundTranscriptReads[bgSID] != nil,
                        step - startStep >= 16 {
                       bgRefreshStartedStep[bgIdx] = nil
                       transcriptGetsBg += 1
@@ -583,7 +583,6 @@ extension TranscriptCPUBenchmarkTests {
             config.showsEmptyState = d.showsEmptyState
             config.isRunning = d.isRunning
             config.hasPendingRequests = d.hasPendingRequests
-            config.showsMoveToBackground = d.showsMoveToBackground
             projectionMs += ms(tProj.duration(to: .now))
 
             // 5. Collection view update / diff / snapshot_apply

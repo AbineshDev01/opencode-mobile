@@ -72,7 +72,13 @@ nonisolated enum MermaidLayout {
   private static func compute(_ source: String) -> Outcome {
     dispatchPrecondition(condition: .onQueue(queue))
     if let cached = cached(source) { return cached }
-    let outcome = run(source)
+    var outcome = run(source)
+    if outcome == .failure(.invalidDiagram) {
+      let repaired = MermaidRepair.repair(source)
+      if repaired != source {
+        outcome = run(repaired)
+      }
+    }
     // Only a missing bundle or a context that wouldn't start is worth trying again.
     if outcome != .failure(.unavailable) { remember(outcome, for: source) }
     scheduleIdle()

@@ -42,7 +42,7 @@ final class ComposerBottomSpacingStillsTests: SessionLabUITestCase {
     for option in Self.options {
       let hex = Data(option.overrides.utf8).map { String(format: "%02x", $0) }.joined()
       try await start(
-        mode: "background-work", expectsReview: false, sessionTitle: "Session rendering lab",
+        mode: "background-work",
         launchArguments: interfaceStyleArguments("dark") + ["-tuning-enabled", "YES", "-tuning-overrides", "<\(hex)>"]
       )
       let capsule = app.buttons["background-activity"]

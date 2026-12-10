@@ -98,6 +98,36 @@ struct ProjectIconTests {
         canonical: "/Users/kit/code/open-source/scrawl"
       ) == "scrawl"
     )
+    // User home folders display "Home" instead of raw Unix usernames when unnamed and without a repo.
+    for home in ["/home/exedev", "/home/ubuntu/", "/Users/kit", "/root", "/var/root", "~", "C:\\Users\\kit"] {
+      #expect(ProjectMark.displayName(name: nil, repository: nil, canonical: home) == "Home", "\(home)")
+      #expect(OpenCodeProject.folder(home, among: []).name == "Home", "\(home)")
+    }
+    // Explicit names and git remotes still override "Home".
+    #expect(ProjectMark.displayName(name: "Sandbox", repository: nil, canonical: "/home/exedev") == "Sandbox")
+    #expect(ProjectMark.displayName(name: nil, repository: "dotfiles", canonical: "/home/exedev") == "dotfiles")
+    // Shared/system account directories under /Users or /home keep their real names.
+    for (path, expected) in [
+      ("/Users/Shared", "Shared"),
+      ("/Users/Guest", "Guest"),
+      ("/home/public", "public"),
+      ("C:\\Users\\Public", "Public"),
+      ("C:\\Users\\Default", "Default"),
+      ("C:\\Users\\All Users", "All Users"),
+    ] {
+      #expect(ProjectMark.displayName(name: nil, repository: nil, canonical: path) == expected, "\(path)")
+      #expect(!OpenCodeProject.isUserHomeFolder(path), "\(path)")
+    }
+    // Bare filesystem roots stay literal rather than claiming to be "Home".
+    #expect(ProjectMark.displayName(name: nil, repository: nil, canonical: "/") == "/")
+    #expect(OpenCodeProject.folder("/", among: []).name == "/")
+    #expect(ProjectMark.displayName(name: nil, repository: nil, canonical: "C:\\") == "C:")
+
+    // Unlisted session rows in a home folder also resolve to "Home".
+    let homeSession = OpenCodeSession(
+      id: "ses_home", title: "Hi", projectID: "global", directory: "/home/exedev", updatedAt: .init(timeIntervalSince1970: 1)
+    )
+    #expect(OpenCodeProject.resolved(for: homeSession, in: []).name == "Home")
 
     // Org prefixes (`opencode-`, `anomaly-`) strip only when followed by a disambiguating suffix.
     #expect(ProjectMark.initial(for: "opencode") == "O")

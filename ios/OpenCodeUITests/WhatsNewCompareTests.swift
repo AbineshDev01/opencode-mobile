@@ -32,7 +32,7 @@ final class WhatsNewCompareTests: SessionLabUITestCase {
   }
 
   func testFromTheDrawer() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "markdown")
     try await openDrawer()
     let row = app.buttons["drawer-whats-new"]
     XCTAssertTrue(row.waitForExistence(timeout: 5))

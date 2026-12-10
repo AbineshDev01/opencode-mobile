@@ -8,16 +8,16 @@ extension TranscriptListViewController {
     // Going to the end leaves a selection behind.
     if replySelection.hasSelection { clearReplySelection() }
     stopReveal()
-    isUserGestureActive = false
-    prependLayoutAnchor = nil
+    visit.isUserGestureActive = false
+    visit.prependLayoutAnchor = nil
     isHandlingExplicitJump = true
     defer { isHandlingExplicitJump = false }
     if TranscriptMotionTrace.isActive { TranscriptMotionTrace.shared.note("jump", [:]) }
-    let previousMode = fromBrowsing ? .browsing : behavior.mode
-    if fromBrowsing, behavior.mode != .browsing {
-      _ = behavior.handle(.userLeftBottom)
+    let previousMode = fromBrowsing ? .browsing : visit.behavior.mode
+    if fromBrowsing, visit.behavior.mode != .browsing {
+      _ = visit.behavior.handle(.userLeftBottom)
     }
-    execute(behavior.handle(event))
+    execute(visit.behavior.handle(event))
     notifyBrowsingChange(from: previousMode)
   }
 
@@ -27,7 +27,7 @@ extension TranscriptListViewController {
     if scrollView.isTracking { cancelBorrowedDrag() }
     replySelection.dismissMenu()
     // Where the reader takes the list, they stay.
-    selectionHoldsFollowing = false
+    visit.selectionHoldsFollowing = false
     // Send copies follow their live slots through a drag or keyboard dismissal.
     // Retiring them here would reveal the row before their shared clock lands.
     stopBottomSpring()
@@ -36,9 +36,9 @@ extension TranscriptListViewController {
     isHandlingExplicitJump = false
     // A finger catching a scroll to the top ends it: UIKit never reports it arrived.
     forgetScrollToTop(reason: "drag_began")
-    isUserGestureActive = true
-    prependLayoutAnchor = nil
-    contentArrivedDuringDrag = false
+    visit.isUserGestureActive = true
+    visit.prependLayoutAnchor = nil
+    visit.contentArrivedDuringDrag = false
     // The finger has the list now: a keyboard still moving lands what's
     // under it rather than pinning the end.
     keyboardMove?.follows = false
@@ -51,7 +51,7 @@ extension TranscriptListViewController {
   /// composer shrinking) lets go first, so a reader resting inside it is at
   /// the bottom and settles onto the end.
   func settleUserScroll(contentArrived: Bool) {
-    isUserGestureActive = false
+    visit.isUserGestureActive = false
     // The touch was a scroll: no leaf needs to report its layout. Let go at
     // rest, not as the scroll starts, so its first frames do no teardown.
     disarmTouchedSelection()
@@ -68,9 +68,9 @@ extension TranscriptListViewController {
     cancelBorrowedDrag()
     stopBottomSpring()
     stopReveal()
-    isUserGestureActive = false
-    prependLayoutAnchor = nil
-    isScrollingToTop = true
+    visit.isUserGestureActive = false
+    visit.prependLayoutAnchor = nil
+    visit.isScrollingToTop = true
     handleBehavior(.userLeftBottom)
     return true
   }
@@ -78,21 +78,21 @@ extension TranscriptListViewController {
   /// A scroll to the top that never reported it arrived (a finger caught
   /// it, the list left the screen) must not keep holding off following.
   func forgetScrollToTop(reason: String) {
-    guard isScrollingToTop else { return }
-    isScrollingToTop = false
+    guard visit.isScrollingToTop else { return }
+    visit.isScrollingToTop = false
     AppLog.app.notice("transcript_scroll_to_top_released owner=transcript_list reason=\(reason)")
   }
 
   /// The reader's hold on the list outlived its gesture (the list left the
   /// screen under a finger and no end was reported): nothing holds it now.
   func releaseStrandedGesture(reason: String) {
-    guard isUserGestureActive, !collectionView.isDragging, !collectionView.isDecelerating else { return }
-    isUserGestureActive = false
+    guard visit.isUserGestureActive, !collectionView.isDragging, !collectionView.isDecelerating else { return }
+    visit.isUserGestureActive = false
     AppLog.app.notice("transcript_gesture_released owner=transcript_list reason=\(reason)")
   }
 
   func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
-    isScrollingToTop = false
+    visit.isScrollingToTop = false
     handleBehavior(.userScrolled(viewport))
     settleUserScroll(contentArrived: false)
   }
@@ -112,12 +112,12 @@ extension TranscriptListViewController {
     // UIKit clamps a following reader down at once when the bottom inset
     // shrinks (the composer) or the end shrinks during layout. Undo it: ride
     // down with the viewport, or settle onto the new end.
-    if !isMovingOffset, !isExecutingCommands, !isAnimatingDisclosure, hasLaidOutContent, behavior.mode == .following,
+    if !isMovingOffset, !isExecutingCommands, !isAnimatingDisclosure, hasLaidOutContent, visit.behavior.mode == .following,
        !isUserScrolling, !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating,
        previousOffset > scrollView.contentOffset.y + 0.5,
        abs(scrollView.contentOffset.y - contentOffsetBounds.upperBound) < 0.5,
        previousOffset - scrollView.contentOffset.y <= collectionView.bounds.height {
-      let viewportChanged = currentPinGeometry != pinnedGeometry
+      let viewportChanged = currentPinGeometry != visit.pinnedGeometry
       if viewportChanged, reduceMotion { return }
       scrollTrace?.expectOffsetChange(viewportChanged ? "keyboard" : "hold")
       moveOffset(to: previousOffset)
@@ -132,7 +132,7 @@ extension TranscriptListViewController {
     // VoiceOver's three-finger scroll and focus moves scroll without a drag.
     // Anything that moves the list and isn't the list itself is the reader.
     // A jump's glide owns the list: rows sizing under it are not the reader.
-    if !isMovingOffset, !isExecutingCommands, !isApplyingSnapshot, !isInLayoutSubviews, !isAnimatingDisclosure, !isHandlingExplicitJump, !isScrollingToTop, !isJumpGliding,
+    if !isMovingOffset, !isExecutingCommands, !isApplyingSnapshot, !isInLayoutSubviews, !isAnimatingDisclosure, !isHandlingExplicitJump, !visit.isScrollingToTop, !isJumpGliding,
        hasLaidOutContent, !isUserScrolling, !scrollView.isDragging, !scrollView.isDecelerating, !resized,
        abs(scrollView.contentOffset.y - previousOffset) > 0.5, isAssistiveScrolling() {
       stopBottomSpring()
@@ -146,13 +146,13 @@ extension TranscriptListViewController {
     guard !isMovingOffset, !isExecutingCommands, !isApplyingSnapshot, !isInLayoutSubviews, !isHandlingExplicitJump,
           isUserScrolling || scrollView.isDragging || scrollView.isDecelerating else { return }
     handleBehavior(.userScrolled(viewport))
-    if var anchor = prependLayoutAnchor,
+    if var anchor = visit.prependLayoutAnchor,
        let frame = layoutFrame(for: .message(anchor.stableID)),
        frame.maxY > collectionView.contentOffset.y + collectionView.adjustedContentInset.top,
        frame.minY < collectionView.contentOffset.y + collectionView.bounds.height - collectionView.adjustedContentInset.bottom {
       anchor.minY = frame.minY
       anchor.screenY = frame.minY - collectionView.contentOffset.y
-      prependLayoutAnchor = anchor
+      visit.prependLayoutAnchor = anchor
     } else {
       captureBrowsingLayoutAnchor()
     }
@@ -162,15 +162,16 @@ extension TranscriptListViewController {
     // Halting inertia for an explicit jump ends deceleration too; that jump
     // animates on its own and must not be pre-empted by an instant pin.
     guard !isHandlingExplicitJump else { return }
-    settleUserScroll(contentArrived: contentArrivedDuringDrag)
+    settleUserScroll(contentArrived: visit.contentArrivedDuringDrag)
   }
 
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
     guard !decelerate else { return }
     // Still reported as dragging during this callback; settle once released.
+    let changeGeneration = sessionChangeGeneration
     DispatchQueue.main.async { [weak self] in
-      guard let self, !collectionView.isDragging, !collectionView.isDecelerating else { return }
-      settleUserScroll(contentArrived: contentArrivedDuringDrag)
+      guard let self, self.sessionChangeGeneration == changeGeneration, !collectionView.isDragging, !collectionView.isDecelerating else { return }
+      settleUserScroll(contentArrived: visit.contentArrivedDuringDrag)
     }
   }
 
@@ -186,12 +187,12 @@ extension TranscriptListViewController {
   func landArrivals() {
     if TranscriptMotionTrace.isActive { TranscriptMotionTrace.shared.note("land", [:]) }
     finishGrowths()
-    if let kind = bottomSpring?.kind, kind != .keyboard, kind != .jump { stopBottomSpring() }
+    if let kind = visit.bottomSpring?.kind, kind != .keyboard, kind != .jump { stopBottomSpring() }
     // Before the first layout, arrivalsGlideAfter is an infinite opening hold.
     // A catch-up has a finite lifetime of its own; copying that hold here would
     // disable changed-row growth for the rest of the session.
-    catchUpLandsUntil = CACurrentMediaTime() + BottomSpring.openingSettle
-    arrivalsGlideAfter = max(arrivalsGlideAfter, catchUpLandsUntil)
+    visit.catchUpLandsUntil = CACurrentMediaTime() + BottomSpring.openingSettle
+    visit.arrivalsGlideAfter = max(visit.arrivalsGlideAfter, visit.catchUpLandsUntil)
   }
 
   /// Whether the reader can watch the list move now: on screen, with the app
@@ -218,7 +219,7 @@ extension TranscriptListViewController {
       case let .adjustOffset(delta):
         guard delta != 0 else { continue }
         scrollTrace?.expectOffsetChange("prepend")
-        adjustOffsetWithoutAnimation(by: delta, pastTheEnd: behavior.mode == .following || isUserScrolling)
+        adjustOffsetWithoutAnimation(by: delta, pastTheEnd: visit.behavior.mode == .following || isUserScrolling)
 
       case let .scrollToBottom(animated):
         scrollTrace?.expectOffsetChange("follow")
@@ -256,7 +257,7 @@ extension TranscriptListViewController {
     guard hasLaidOutContent, collectionView.bounds.height > 0 else { return }
     // A running spring already lands on the live bottom.
     if springActive, !interruptingDeceleration { return }
-    if isScrollingToTop, !interruptingDeceleration { return }
+    if visit.isScrollingToTop, !interruptingDeceleration { return }
     if interruptingDeceleration {
       // A tap is a destination, not a best-effort animated offset. Stop the
       // old gesture, materialize the last self-sizing cell, then align the
@@ -283,7 +284,7 @@ extension TranscriptListViewController {
     // but an explicit jump halts the inertia and takes over.
     guard !isUserScrolling else { return }
     // Rows growing at the end are ridden there, at the glide's speed.
-    if !growths.isEmpty, ride.deficit > 0.5 { return }
+    if !visit.growths.isEmpty, visit.ride.deficit > 0.5 { return }
     collectionView.layoutIfNeeded()
     // A reader past the end settles onto it (after rows growing in fill what
     // they can); arrivals only ever move content up.
@@ -295,8 +296,8 @@ extension TranscriptListViewController {
     // The safe area or the composer resizing the viewport under a pinned
     // reader: ride along with it. (The keyboard moves the content in its own
     // animation, `KeyboardMove`.)
-    if !animated, !reduceMotion, hasLaidOutContent, CACurrentMediaTime() >= arrivalsGlideAfter,
-       let pinnedGeometry, pinnedGeometry != currentPinGeometry,
+    if !animated, !reduceMotion, hasLaidOutContent, CACurrentMediaTime() >= visit.arrivalsGlideAfter,
+       let previousGeometry = visit.pinnedGeometry, previousGeometry != currentPinGeometry,
        distance > 0.5, distance <= collectionView.bounds.height {
       springToBottom(kind: .keyboard)
       return
@@ -305,32 +306,34 @@ extension TranscriptListViewController {
     // them instead of snapping by their height in one frame. Rows in
     // `growths` start a pixel tall and are ridden by `stepGrowths`.
     let growthSliver = CGFloat(RowEntrance.maximumRows) * displayPixel + 0.5
-    if !animated, glidesArrivals, growths.isEmpty || distance > growthSliver,
+    if !animated, glidesArrivals, visit.growths.isEmpty || distance > growthSliver,
        distance > 0.5, distance <= collectionView.bounds.height * BottomSpring.arrivalReach {
       springToBottom(kind: .arrival)
-      if !growths.isEmpty {
-        let initialVelocity = bottomSpring?.speed ?? BottomSpring.arrivalSpeed
-        bottomSpring?.velocity = initialVelocity
+      if !visit.growths.isEmpty {
+        let initialVelocity = visit.bottomSpring?.speed ?? BottomSpring.arrivalSpeed
+        visit.bottomSpring?.velocity = initialVelocity
       }
       return
     }
     // Landing without a spring (the opening settle, a catch-up, Reduce Motion,
     // or off screen): size the rows at the end first, as the jump does, so
     // their self-sizing doesn't leave a remainder to snap on the next frame.
-    let needsEndSizing = !animated && growths.isEmpty && (
+    let needsEndSizing = !animated && visit.growths.isEmpty && (
       distance > 0.5
         || dataSource.snapshot().itemIdentifiers.last.map { visibleCell(for: $0) == nil } == true
     )
     if needsEndSizing {
-      landOnLastItem()
-      settleAtEnd()
+      UIView.performWithoutAnimation {
+        landOnLastItem()
+        settleAtEnd()
+      }
       return
     }
-    if !growths.isEmpty, distance > 0.01 {
+    if !visit.growths.isEmpty, distance > 0.01 {
       scrollTrace?.expectOffsetChange("grow")
     }
     setContentOffsetY(contentOffsetBounds.upperBound, animated: animated)
-    if !animated { pinnedGeometry = currentPinGeometry }
+    if !animated { visit.pinnedGeometry = currentPinGeometry }
   }
 
   func landOnLastItem() {
@@ -379,7 +382,7 @@ extension TranscriptListViewController {
     let remaining = contentOffsetBounds.upperBound - collectionView.contentOffset.y
     guard abs(remaining) > 1 else { return false }
     scrollTrace?.beginJump(from: start)
-    jumpGlide = JumpGlide(distance: remaining, curve: curve)
+    visit.jumpGlide = JumpGlide(distance: remaining, curve: curve)
     springToBottom(kind: .jump)
     return true
   }
@@ -397,8 +400,8 @@ extension TranscriptListViewController {
     collectionView.layoutIfNeeded()
   }
 
-  var springActive: Bool { bottomSpring != nil }
-  var isJumpGliding: Bool { bottomSpring?.kind == .jump }
+  var springActive: Bool { visit.bottomSpring != nil }
+  var isJumpGliding: Bool { visit.bottomSpring?.kind == .jump }
 
   /// One frame of the jump's glide. Each frame covers the curve's share of
   /// what remains to the live end, so it only moves toward the end and its
@@ -410,13 +413,13 @@ extension TranscriptListViewController {
     let current = collectionView.contentOffset.y
     let remaining = contentOffsetBounds.upperBound - current
     scrollTrace?.expectOffsetChange(SpringKind.jump.rawValue)
-    guard var glide = jumpGlide,
+    guard var glide = visit.jumpGlide,
           let share = glide.step(dt: dt, remaining: remaining, pixel: displayPixel, expired: motionClock.now() > deadline)
     else {
       finishJumpGlide()
       return
     }
-    jumpGlide = glide
+    visit.jumpGlide = glide
     moveOffset(to: current + remaining * share)
   }
 
@@ -427,7 +430,7 @@ extension TranscriptListViewController {
     stopBottomSpring()
     let end = contentOffsetBounds.upperBound
     if collectionView.contentOffset.y > end + 0.5 {
-      pinnedGeometry = currentPinGeometry
+      visit.pinnedGeometry = currentPinGeometry
       settleShrunkEnd()
       return
     }
@@ -440,8 +443,8 @@ extension TranscriptListViewController {
   /// Whether a following reader's bottom moving now is content arriving
   /// (glide) rather than the viewport changing or a session opening (land).
   var glidesArrivals: Bool {
-    !reduceMotion && hasLaidOutContent && CACurrentMediaTime() >= arrivalsGlideAfter
-      && currentPinGeometry == pinnedGeometry
+    !reduceMotion && hasLaidOutContent && CACurrentMediaTime() >= visit.arrivalsGlideAfter
+      && currentPinGeometry == visit.pinnedGeometry
       && !isUserScrolling
       && !timelineGate.isPaused
   }
@@ -454,9 +457,9 @@ extension TranscriptListViewController {
   /// (`landOnNewMessagesIfBack`). The phone's open drawer leaves the card in
   /// view, so its motion carries on.
   func landOffscreenMotion() {
-    let followed = bottomSpring != nil || !growths.isEmpty
+    let followed = visit.bottomSpring != nil || !visit.growths.isEmpty
     // A slide that can't finish on screen lands where it was going.
-    if revealGlide != nil {
+    if visit.revealGlide != nil {
       if let target = newMessagesTarget() { moveOffset(to: target) }
       finishReveal()
     }
@@ -469,7 +472,7 @@ extension TranscriptListViewController {
     finishDividerMotion()
     motionLink?.invalidate()
     motionLink = nil
-    if followed, behavior.mode == .following, !isUserScrolling, configuration.newMessages == nil { settleAtEnd() }
+    if followed, visit.behavior.mode == .following, !isUserScrolling, configuration.newMessages == nil { settleAtEnd() }
   }
 
   /// A critically damped spring toward the bottom, retargeted every frame so
@@ -490,7 +493,7 @@ extension TranscriptListViewController {
     let target = contentOffsetBounds.upperBound
     // Already running: it reads the live bottom on its next frame, now at
     // the keyboard's pace if it took over.
-    if var spring = bottomSpring {
+    if var spring = visit.bottomSpring {
       // A jump's glide already ends on the live bottom, on time. Settling
       // onto an end that moved behind the reader takes over too.
       if spring.kind != .jump, kind == .keyboard || kind == .settle {
@@ -502,10 +505,10 @@ extension TranscriptListViewController {
         if spring.velocity * Double(toward) < 0 { spring.velocity = 0 }
       }
       spring.deadline = BottomSpring.deadline(from: current, to: target, kind: spring.kind, now: now)
-      bottomSpring = spring
+      visit.bottomSpring = spring
       return
     }
-    bottomSpring = BottomSpring(kind: kind, current: current, target: target, now: now)
+    visit.bottomSpring = BottomSpring(kind: kind, current: current, target: target, now: now)
     startMotionLink()
   }
 
@@ -531,7 +534,7 @@ extension TranscriptListViewController {
     motionLink = nil
     let active = stepMotion(timestamp: timestamp, targetTimestamp: targetTimestamp)
     collectionView.layoutIfNeeded()
-    return active || springActive || !sendFlights.isEmpty || !growths.isEmpty || revealGlide != nil || trailingSpace > 0 || keyboardLandingTime != nil
+    return active || springActive || !sendFlights.isEmpty || !visit.growths.isEmpty || visit.revealGlide != nil || trailingSpace > 0 || keyboardLandingTime != nil
       || dividerMotion != nil
   }
 
@@ -540,15 +543,15 @@ extension TranscriptListViewController {
       landKeyboardMove(at: nil)
     }
     let springWasActive = springActive
-    if !growths.isEmpty { stepGrowths(timestamp: timestamp, targetTimestamp: targetTimestamp) }
+    if !visit.growths.isEmpty { stepGrowths(timestamp: timestamp, targetTimestamp: targetTimestamp) }
     // A follower growth handed its remainder to takes its first step on the
     // next frame: this frame's ride already moved.
     if springActive, springWasActive { stepBottomSpring(timestamp: timestamp, targetTimestamp: targetTimestamp) }
-    if revealGlide != nil { stepReveal(timestamp: timestamp, targetTimestamp: targetTimestamp) }
+    if visit.revealGlide != nil { stepReveal(timestamp: timestamp, targetTimestamp: targetTimestamp) }
     if trailingSpace > 0 { stepHeldSpace(timestamp: timestamp, targetTimestamp: targetTimestamp) }
     if !sendFlights.isEmpty { stepSendFlights(timestamp: timestamp, targetTimestamp: targetTimestamp) }
     if dividerMotion != nil { stepDividerMotion(timestamp: timestamp, targetTimestamp: targetTimestamp) }
-    return springActive || !sendFlights.isEmpty || !growths.isEmpty || revealGlide != nil || trailingSpace > 0 || keyboardLandingTime != nil
+    return springActive || !sendFlights.isEmpty || !visit.growths.isEmpty || visit.revealGlide != nil || trailingSpace > 0 || keyboardLandingTime != nil
       || dividerMotion != nil
   }
 
@@ -576,9 +579,9 @@ extension TranscriptListViewController {
       let before = collectionView.contentOffset.y
       moveOffset(to: offset - drained)
       let moved = collectionView.contentOffset.y - before
-      if var anchor = prependLayoutAnchor {
+      if var anchor = visit.prependLayoutAnchor {
         anchor.screenY -= moved
-        prependLayoutAnchor = anchor
+        visit.prependLayoutAnchor = anchor
       }
     }
   }
@@ -586,7 +589,7 @@ extension TranscriptListViewController {
 
   private func stepBottomSpring(timestamp: CFTimeInterval, targetTimestamp: CFTimeInterval) {
     // A reader who took over (browsing again) owns the offset now.
-    guard behavior.mode == .following, var spring = bottomSpring else {
+    guard visit.behavior.mode == .following, var spring = visit.bottomSpring else {
       stopBottomSpring()
       return
     }
@@ -595,13 +598,13 @@ extension TranscriptListViewController {
       // On the clock, so the glide keeps its length; a hitch catches up at
       // most one extra frame.
       let dt = spring.advanceClock(timestamp: timestamp, targetTimestamp: targetTimestamp, maxFrames: 2)
-      bottomSpring = spring
+      visit.bottomSpring = spring
       stepJumpGlide(dt: dt, deadline: spring.deadline)
       return
     }
     let dt = spring.advanceClock(timestamp: timestamp, targetTimestamp: targetTimestamp)
     let current = collectionView.contentOffset.y
-    let pendingGrowth = kind == .settle ? growths.values.reduce(CGFloat(0)) { $0 + ($1.target - $1.height) } : 0
+    let pendingGrowth = kind == .settle ? visit.growths.values.reduce(CGFloat(0)) { $0 + ($1.target - $1.height) } : 0
     let futureUpperBound = max(
       contentOffsetBounds.lowerBound,
       collectionView.contentSize.height + pendingGrowth + collectionView.adjustedContentInset.bottom - collectionView.bounds.height
@@ -611,7 +614,7 @@ extension TranscriptListViewController {
       : contentOffsetBounds.upperBound
     if kind == .settle, pendingGrowth > 0, target >= current - 0.5 {
       stopBottomSpring()
-      pinnedGeometry = currentPinGeometry
+      visit.pinnedGeometry = currentPinGeometry
       return
     }
     let result = spring.step(
@@ -621,11 +624,11 @@ extension TranscriptListViewController {
       pixel: Double(displayPixel),
       now: motionClock.now()
     )
-    bottomSpring = spring
+    visit.bottomSpring = spring
     switch result {
     case let .shrunkEnd(needsSettle):
       stopBottomSpring()
-      pinnedGeometry = currentPinGeometry
+      visit.pinnedGeometry = currentPinGeometry
       if needsSettle { settleShrunkEnd() }
     case .settled:
       stopBottomSpring()
@@ -633,7 +636,7 @@ extension TranscriptListViewController {
       moveOffset(to: target)
       collectionView.layoutIfNeeded()
       if abs(pendingGrowth) > 0.5 {
-        pinnedGeometry = currentPinGeometry
+        visit.pinnedGeometry = currentPinGeometry
       } else {
         pinToBottom()
       }
@@ -646,8 +649,8 @@ extension TranscriptListViewController {
   }
 
   func stopBottomSpring() {
-    bottomSpring = nil
-    jumpGlide = nil
+    visit.bottomSpring = nil
+    visit.jumpGlide = nil
   }
 
   /// What the follower is moving for: content arriving (gentle and capped),
@@ -687,7 +690,7 @@ extension TranscriptListViewController {
 
   func pinToBottom() {
     setContentOffsetY(contentOffsetBounds.upperBound, animated: false)
-    pinnedGeometry = currentPinGeometry
+    visit.pinnedGeometry = currentPinGeometry
   }
 
   /// `pastTheEnd`: a following reader the move leaves past the end stays
@@ -742,30 +745,30 @@ extension TranscriptListViewController {
   }
 
   var isUserScrolling: Bool {
-    isUserGestureActive || collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating
+    visit.isUserGestureActive || collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating
       || borrowedDrag.isActive
   }
 
 
   private func notifyBrowsingChange(from previousMode: TranscriptScrollBehavior.Mode) {
     let wasBrowsing = previousMode == .browsing
-    let isBrowsing = behavior.mode == .browsing
+    let isBrowsing = visit.behavior.mode == .browsing
     guard wasBrowsing != isBrowsing else { return }
     send(.transcriptBrowsingChanged(isBrowsing))
   }
 
   func handleBehavior(_ event: TranscriptScrollBehavior.Event) {
-    let previousMode = behavior.mode
-    execute(behavior.handle(event))
-    if behavior.mode == .following, replySelection.hasSelection, event != .userLeftBottom {
+    let previousMode = visit.behavior.mode
+    execute(visit.behavior.handle(event))
+    if visit.behavior.mode == .following, replySelection.hasSelection, event != .userLeftBottom {
       holdFollowingForSelection()
       return
     }
     // A browsing reader the end came up to follows again: no anchor to keep.
-    if behavior.mode != .browsing, !isUserScrolling {
-      prependLayoutAnchor = nil
-    } else if (previousMode != .browsing || prependLayoutAnchor == nil),
-              !isApplyingSnapshot, !isUserScrolling, !isStartingReveal, revealGlide == nil {
+    if visit.behavior.mode != .browsing, !isUserScrolling {
+      visit.prependLayoutAnchor = nil
+    } else if (previousMode != .browsing || visit.prependLayoutAnchor == nil),
+              !isApplyingSnapshot, !isUserScrolling, !visit.isStartingReveal, visit.revealGlide == nil {
       captureBrowsingLayoutAnchor()
     }
     notifyBrowsingChange(from: previousMode)

@@ -7,58 +7,46 @@ above is an earlier product snapshot; use the native review lab for current UI.
 
 ## Sessions
 
-The session drawer is the only session list. The app launches into the last
-session you viewed on the saved server (its persisted transcript draws the
-first frame while the server revalidates), or into a draft when nothing is
-remembered. The drawer button inside the session, or one horizontal drag, slides the
-session aside as a card and reveals the drawer:
-
-- **Pinned:** sessions you pinned on this phone, in the order you arranged them.
-  Long-press drag reorders; VoiceOver offers Move Up and Move Down actions.
-- **Recents:** every other session, newest server update first.
-
-Rows are one line with a quiet indicator: orange for a pending question, form or
-permission, blue for unread, and a running indicator while the agent works. Search
-filters both sections. Holding a row offers Pin/Unpin · Read/Unread · Mute/Unmute ·
-Delete; rows have no swipe actions (a leftward drag closes the drawer). Deletion asks
-first and removes the session from the server for every client. A glass **New Session**
-pill and a Settings cog float at the bottom; Settings holds the connection and servers,
-Notifications, Voice, Diagnostics, Experimental, and What’s New. Pins are phone-local
-and scoped to the saved server.
+The session drawer is the only session list. The app opens the last session you
+viewed on the saved server (its persisted transcript draws the first frame while
+the server revalidates), or a draft when nothing is remembered. A drawer button
+or one horizontal drag reveals the drawer: **Pinned** first, in your order, then
+**Recents**. Rows carry a quiet indicator (orange needs your input, blue unread,
+a running mark while the agent works); search filters both, and a hold offers
+Pin, Read, Mute and Delete. A **New Session** pill and Settings sit at the bottom.
+Details: [drawer-and-settings.md](docs/drawer-and-settings.md).
 
 Agent-facing specs for each area are indexed in [AGENTS.md](AGENTS.md).
 
 ## Build and test
 
-Use an **iPhone 17 Pro Max** simulator. The deployment target is iOS 26;
+Use a leased **iPhone 17 Pro Max** simulator. The deployment target is iOS 26;
 `Project.swift` is the source of truth, and `OpenCode.xcodeproj` is generated
 deterministically (and gitignored):
 
 ```sh
 scripts/ensure-project.sh
-xcodebuild test -project OpenCode.xcodeproj -scheme OpenCode \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
-  -derivedDataPath .lab-build CODE_SIGNING_ALLOWED=NO
+~/bin/mac-sim-lease -- scripts/test-tier.sh unit    # also smoke, area <name>, changed
 ```
 
-`OpenCode` runs unit tests. Native interaction tests use `OpenCodeApprovals` and
-their documented fixture/Drive servers. Keep `Package.resolved` committed.
-HotReloadKit is opt-in through `scripts/hotreload-local.sh`; the normal project
-does not require its checkout.
+`unit` and `smoke` run `OpenCodeTests`; add `--ui` for the UI tiers
+([TestPlans/README.md](TestPlans/README.md)). Native interaction tests use
+`OpenCodeApprovals` and their documented fixture/Drive servers. Keep
+`Package.resolved` committed. HotReloadKit is opt-in through
+`scripts/hotreload-local.sh`; the normal project does not require its checkout.
 
 ## Release through Xcode Cloud
 
-Builds come only from Xcode Cloud. An approved GitHub Release's `v*` tag starts
-the existing workflow, which archives, numbers and uploads the build and
-distributes it to external TestFlight; pushing `main` doesn't build. This app
-repository uses `main`; `v2` refers to the separate OpenCode server repository.
+Builds come only from Xcode Cloud. `.github/workflows/scheduled-release.yml`
+cuts a GitHub Release of `main` at noon and 6 p.m. Central when it has new
+commits; its `v*` tag starts the existing workflow, which archives, numbers and
+uploads the build and distributes it to external TestFlight. Pushing `main`
+doesn't build. This app repository uses `main`; `v2` refers to the separate
+OpenCode server repository.
 
-```sh
-gh release create "v$(scripts/version.sh <sha>)" --target "$(git rev-parse <sha>)" --generate-notes
-```
-
-Never archive or upload a build yourself or pick a build number: an outside
-upload takes Xcode Cloud's next number and fails its runs. A release is not
+Never cut a release by hand (no `gh release create`, release scripts or manual
+workflow runs). Never archive or upload a build yourself or pick a build number:
+an outside upload takes Xcode Cloud's next number and fails its runs. A release is not
 proof of a successful build or available beta: verify the cloud result,
 processing, assignment to **External**, and Beta App Review status. Missing
 local App Store Connect access can block verification, not an authorized

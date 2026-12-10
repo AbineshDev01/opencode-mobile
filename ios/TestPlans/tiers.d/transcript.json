@@ -124,8 +124,7 @@
         "SessionLabTests/testReturningAfterACatchUpLandsAtTheEnd",
         "SessionLabTests/testReturningWhileBrowsingKeepsThePlace",
         "SessionLabTests/testLoneJumpButtonKeepsInsets",
-        "SessionLabTests/testWorkingLineDoesNotOfferMoveToBackground",
-        "SessionLabTests/testSteeringMovesABlockingShellToTheBackgroundAndRuns",
+            "SessionLabTests/testSteeringMovesABlockingShellToTheBackgroundAndRuns",
         "SessionLabTests/testTranscriptPagingAndSendVideoJourney",
         "SessionLabTests/testVisibleSessionAcknowledgesServerIdle",
         "SessionLabTests/testSentUserMessageMenuCopiesItsText",
@@ -135,8 +134,7 @@
         "GauntletTests/testBackgroundShellsJoinSubagentsInTheActivityCapsule",
         "GauntletTests/testShellOutputTailsLiveAndStopsAfterConfirming",
         "GauntletTests/testShellOutputShowsTheExitStatus",
-        "GauntletTests/testMoveToBackgroundIsNotOfferedForABlockingShell",
-        "GauntletTests/testSnapshotRefreshDoesNotEraseRunStartedMidFlight",
+            "GauntletTests/testSnapshotRefreshDoesNotEraseRunStartedMidFlight",
         "GauntletTests/testSendShowsBubbleImmediatelyAndReplyArrivesOnce",
         "GauntletTests/testConsecutiveUserBubblesCluster"
       ]

@@ -1,3 +1,4 @@
+#if !APP_STORE
 import Foundation
 
 /// A deterministic, seeded scenario that replays an exact sequence of preset
@@ -44,3 +45,4 @@ nonisolated struct PlaygroundScenario: Codable, Equatable, Identifiable, Sendabl
     return Date(timeIntervalSince1970: 1_791_909_660 + offset)
   }
 }
+#endif

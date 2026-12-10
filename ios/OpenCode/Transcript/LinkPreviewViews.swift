@@ -293,11 +293,15 @@ struct LinkPreviewSummary {
   }
 
   private static func joined(_ parts: [Text]) -> Text? {
-    guard var result = parts.first else { return nil }
+    guard let first = parts.first else { return nil }
+    let separator = Text(verbatim: " · ").foregroundStyle(.tertiary)
+    var pieces = [first]
+    pieces.reserveCapacity(parts.count * 2 - 1)
     for part in parts.dropFirst() {
-      result = Text("\(result)\(Text(verbatim: " · ").foregroundStyle(.tertiary))\(part)")
+      pieces.append(separator)
+      pieces.append(part)
     }
-    return result
+    return Text.concatenated(pieces)
   }
 
   static func stateColor(_ state: GitHubPreview.State) -> Color {

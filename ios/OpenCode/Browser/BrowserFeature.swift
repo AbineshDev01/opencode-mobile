@@ -264,7 +264,7 @@ nonisolated enum BrowserReplyStatus: Equatable, Sendable {
 }
 
 /// What a send asks of the open page.
-nonisolated struct PageShareRequest: Equatable, Sendable {
+nonisolated struct PageShareRequest: Codable, Equatable, Sendable {
   var pageID: UUID
   var url: URL
   var title: String

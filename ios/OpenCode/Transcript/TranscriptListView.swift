@@ -152,11 +152,17 @@ struct TranscriptListView: UIViewControllerRepresentable {
   var layoutTuning = TranscriptTunables.layoutSnapshot()
 
   /// Deferred: the controller reports during layout, when SwiftUI state
-  /// must not change.
-  private var setShowsJumpButton: (Bool) -> Void {
-    let bridge = scrollEdgeBridge
-    return { value in
-      DispatchQueue.main.async {
+  /// must not change. Guarded by `sessionChangeGeneration` so a callback queued
+  /// for an outgoing session never lands on the incoming one.
+  static func jumpButtonUpdater(
+    for controller: TranscriptListViewController,
+    bridge: SessionScrollEdgeBridge
+  ) -> (Bool) -> Void {
+    { [weak controller] value in
+      guard let controller else { return }
+      let generation = controller.sessionChangeGeneration
+      DispatchQueue.main.async { [weak controller] in
+        guard controller?.sessionChangeGeneration == generation else { return }
         bridge.setShowsJumpButton(value)
       }
     }
@@ -170,18 +176,19 @@ struct TranscriptListView: UIViewControllerRepresentable {
       top: top,
       reduceMotion: context.environment.accessibilityReduceMotion,
       layoutTuning: layoutTuning,
-      setShowsJumpButton: setShowsJumpButton,
+      setShowsJumpButton: { _ in },
       dismissKeyboard: dismissKeyboard,
       onPreviewImage: onPreviewImage,
       send: send
     )
+    controller.setShowsJumpButton = Self.jumpButtonUpdater(for: controller, bridge: scrollEdgeBridge)
     controller.lastJumpRequest = jumpRequest
     controller.onOpenFile = onOpenFile
     return controller
   }
 
   func updateUIViewController(_ controller: TranscriptListViewController, context: Context) {
-    controller.setShowsJumpButton = setShowsJumpButton
+    controller.setShowsJumpButton = Self.jumpButtonUpdater(for: controller, bridge: scrollEdgeBridge)
     controller.onPreviewImage = onPreviewImage
     controller.onOpenFile = onOpenFile
     controller.send = send

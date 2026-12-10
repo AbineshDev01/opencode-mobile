@@ -38,6 +38,36 @@ struct ComposerPersistenceTests {
     return dir
   }
 
+  private func relaunchStore(
+    state: SessionFeature.State? = nil,
+    persistence: ComposerPersistence,
+    outbox: PromptOutbox = PromptOutbox(),
+    undelivered: UndeliveredPrompts = UndeliveredPrompts(),
+    configure: (inout DependencyValues) -> Void = { _ in }
+  ) -> TestStoreOf<SessionFeature> {
+    let resolvedState = state ?? SessionFeature.State(
+      server: server,
+      session: session,
+      cachedItems: [.userText(id: "msg_existing", text: "Earlier")],
+      initialTranscriptRequestIsExternal: true
+    )
+    return TestStore(initialState: resolvedState) {
+      SessionFeature()
+    } withDependencies: {
+      $0.uuid = .incrementing
+      $0.continuousClock = ImmediateClock()
+      $0.composerPersistence = persistence
+      $0.promptOutbox = outbox
+      $0.undeliveredPrompts = undelivered
+      if resolvedState.session == nil {
+        $0.dictation.prepare = {}
+      }
+      $0.sessionNotifications.callbackURL = { _ in nil }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNotUnderTest
+      configure(&$0)
+    }
+  }
+
   @Test
   func draftAttachmentsAndLocationSurviveTerminationAndRelaunchWithoutWritingStagedFiles() async throws {
     let tempDir = try makeTempDirectory()
@@ -412,21 +442,10 @@ struct ComposerPersistenceTests {
     )
     initialState.draft = "Ship durable outbox"
 
-    let firstStore = TestStore(initialState: initialState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = firstPersistence
-      $0.promptOutbox = PromptOutbox()
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let firstStore = relaunchStore(state: initialState, persistence: firstPersistence) {
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, id, _ throws(OpenCodeClientError) in
         postedIDs.withValue { $0.append(id) }
         await firstGate.wait()
-      }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
       }
     }
 
@@ -465,31 +484,13 @@ struct ComposerPersistenceTests {
     #expect(secondPersistence.loadDraft(server.persistenceID, session.id) == nil, "Sent draft was cleared on send")
 
     let relaunchedPosts = LockIsolated<[(id: String, text: String)]>([])
-    let secondState = SessionFeature.State(
-      server: server,
-      session: session,
-      cachedItems: [.userText(id: "msg_existing", text: "Earlier")],
-      initialTranscriptRequestIsExternal: true
-    )
-
-    let secondStore = TestStore(initialState: secondState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = secondPersistence
-      $0.promptOutbox = PromptOutbox()
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let secondStore = relaunchStore(persistence: secondPersistence) {
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
       $0.openCodeClient.sendPrompt = { _, _, text, _, _, id, _ throws(OpenCodeClientError) in
         relaunchedPosts.withValue { $0.append((id: id, text: text)) }
-      }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
       }
     }
 
@@ -546,29 +547,12 @@ struct ComposerPersistenceTests {
     let relaunchedPersistence = ComposerPersistence.make(storage: .live(tempDir), debounce: .seconds(60))
     let sendPromptCalls = LockIsolated(0)
 
-    let state = SessionFeature.State(
-      server: server,
-      session: session,
-      cachedItems: [.userText(id: "msg_existing", text: "Earlier")],
-      initialTranscriptRequestIsExternal: true
-    )
-
-    let store = TestStore(initialState: state) {
-      SessionFeature()
-    } withDependencies: {
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = relaunchedPersistence
-      $0.promptOutbox = PromptOutbox()
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let store = relaunchStore(persistence: relaunchedPersistence) {
       $0.openCodeClient.message = { _, _, id throws(OpenCodeClientError) in
         [.userText(id: id, text: "Already reached server")]
       }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ throws(OpenCodeClientError) in
         sendPromptCalls.withValue { $0 += 1 }
-      }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
       }
     }
 
@@ -592,28 +576,14 @@ struct ComposerPersistenceTests {
   }
 
   @Test
-  func failedPromptAndBlockedLaneSurviveRelaunchAndRetryInOrderWithSameIDs() async throws {
+  func failedPromptAndWaitingLaneSurviveRelaunchWithoutBlockingAndRetryWithSameIDs() async throws {
     let tempDir = try makeTempDirectory()
     defer { try? FileManager.default.removeItem(at: tempDir) }
 
+    let secondGate = AsyncStream<Void>.makeStream()
     let firstPersistence = ComposerPersistence.make(storage: .live(tempDir), debounce: .seconds(60))
     let firstOutbox = PromptOutbox()
-    let initialState = SessionFeature.State(
-      server: server,
-      session: session,
-      cachedItems: [.userText(id: "msg_existing", text: "Earlier")],
-      initialTranscriptRequestIsExternal: true
-    )
-
-    let firstStore = TestStore(initialState: initialState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = firstPersistence
-      $0.promptOutbox = firstOutbox
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let firstStore = relaunchStore(persistence: firstPersistence, outbox: firstOutbox) {
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
@@ -622,9 +592,10 @@ struct ComposerPersistenceTests {
         if id == firstID {
           throw OpenCodeClientError(message: "Bad request", statusCode: 400)
         }
-      }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
+        if id == secondID {
+          for await _ in secondGate.stream { break }
+          throw OpenCodeClientError(message: "Terminated", statusCode: 400)
+        }
       }
     }
 
@@ -681,19 +652,22 @@ struct ComposerPersistenceTests {
       )
     )
 
-    // Queue a second prompt behind the held failed prompt, then terminate in background.
-    await firstStore.send(\.binding.draft, "Second prompt waits behind first") {
-      $0.draft = "Second prompt waits behind first"
+    // Send a second prompt while the first is failed, then terminate before it finishes.
+    await firstStore.send(\.binding.draft, "Second prompt drains without waiting") {
+      $0.draft = "Second prompt drains without waiting"
     }
     await firstStore.send(.sendTapped) {
+      let oldSignal = $0.workingRunSignal
       $0.runWorkGeneration = 2
       $0.draft = ""
+      $0.isAwaitingReply = true
       $0.nextPromptRequestEpoch = 2
       $0.promptStates[secondID] = .init(requestEpoch: 2, admission: .sent)
       $0.optimisticPromptIDs = [firstID, secondID]
-      $0.items.append(.userText(id: secondID, text: "Second prompt waits behind first"))
+      $0.items.append(.userText(id: secondID, text: "Second prompt drains without waiting"))
       $0.lastSentItemID = secondID
       $0.sendGeneration = 2
+      $0.updateWorkingRun(from: oldSignal)
     }
     await firstStore.send(.sceneEnteredBackground) {
       $0.isBackgrounded = true
@@ -702,82 +676,80 @@ struct ComposerPersistenceTests {
     let stateFileURL = tempDir.appending(component: "composer-state.json")
     let frozenSnapshotData = try Data(contentsOf: stateFileURL)
 
-    // Withdraw the queued second prompt so firstStore finishes all effects cleanly, then restore the frozen snapshot.
+    // Withdraw the in-flight second prompt and release its gate so firstStore finishes cleanly, then restore snapshot.
     _ = firstOutbox.withdraw(secondID)
+    secondGate.continuation.yield()
+    secondGate.continuation.finish()
     await firstStore.finish()
     try frozenSnapshotData.write(to: stateFileURL, options: .atomic)
 
     // Relaunch with fresh dependencies reading from disk.
     let secondPersistence = ComposerPersistence.make(storage: .live(tempDir), debounce: .seconds(60))
     let relaunchedSent = LockIsolated<[String]>([])
-    let secondState = SessionFeature.State(
-      server: server,
-      session: session,
-      cachedItems: [.userText(id: "msg_existing", text: "Earlier")],
-      initialTranscriptRequestIsExternal: true
-    )
-
-    let secondStore = TestStore(initialState: secondState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = secondPersistence
-      $0.promptOutbox = PromptOutbox()
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let secondStore = relaunchStore(persistence: secondPersistence) {
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, id, _ throws(OpenCodeClientError) in
-        if id == secondID {
-          for _ in 0..<5 { await Task.yield() }
-        }
         relaunchedSent.withValue { $0.append(id) }
-      }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
       }
     }
 
     await secondStore.send(.task) {
+      let oldSignal = $0.workingRunSignal
       $0.optimisticPromptIDs = [firstID, secondID]
       $0.items.append(.userText(id: firstID, text: "First prompt fails"))
-      $0.items.append(.userText(id: secondID, text: "Second prompt waits behind first"))
+      $0.items.append(.userText(id: secondID, text: "Second prompt drains without waiting"))
       $0.failedSends = [
         SessionFeature.FailedSend(
           pending: expectedFailedPending,
           reason: "Bad request"
         )
       ]
+      $0.isAwaitingReply = true
       $0.nextPromptRequestEpoch = 1
       $0.promptStates[secondID] = .init(requestEpoch: 1, admission: .sent)
+      $0.updateWorkingRun(from: oldSignal)
     }
 
-    #expect(relaunchedSent.value.isEmpty, "Blocked second prompt waits until the failed first prompt is retried")
-    #expect(secondStore.state.deliveryNotes == [secondID: SessionFeature.DeliveryNote.waiting])
+    // Second prompt drains immediately on relaunch without waiting for the failed first prompt.
+    await secondStore.receive(.promptAdmitted(sessionID: session.id, messageID: secondID, requestEpoch: 1)) {
+      $0.promptStates[secondID]?.admission = .admitted
+    }
+    #expect(relaunchedSent.value == [secondID])
+    #expect(secondStore.state.deliveryNotes.isEmpty)
+    #expect(secondStore.state.failedSends.ids == [firstID])
 
-    // Tap Retry on the first prompt: both deliver in order under their original client IDs.
+    // Tap Retry on the first prompt: it delivers cleanly under its original client ID.
     await secondStore.send(.failedSendRetryTapped(firstID)) {
       let oldSignal = $0.workingRunSignal
       $0.runWorkGeneration = 1
       $0.failedSends = []
-      $0.isAwaitingReply = true
+      $0.items.removeAll { $0.id == firstID }
       $0.nextPromptRequestEpoch = 2
       $0.promptStates[firstID] = .init(requestEpoch: 2, admission: .sent)
+      $0.queuedInputs = [
+        OpenCodePendingInput(id: firstID, text: "First prompt fails", delivery: .steer, files: [], inlineFiles: [])
+      ]
+      $0.pendingPromptPositions[firstID] = .init(
+        precedingPromptIDs: ["msg_existing", secondID, firstID],
+        precedingMessageIDs: ["msg_existing", secondID],
+        requestEpoch: 2
+      )
+      $0.sentDeliveries[firstID] = .steer
       $0.updateWorkingRun(from: oldSignal)
     }
 
     await secondStore.receive(.promptAdmitted(sessionID: session.id, messageID: firstID, requestEpoch: 2)) {
       $0.promptStates[firstID]?.admission = .admitted
+      $0.sentDeliveries[firstID] = nil
     }
-    await secondStore.receive(.promptAdmitted(sessionID: session.id, messageID: secondID, requestEpoch: 1)) {
-      $0.promptStates[secondID]?.admission = .admitted
-    }
+    await secondStore.receive(.pendingInputsRequested(sessionID: session.id))
+    await secondStore.receive(.pendingInputsResponse(sessionID: session.id, []))
     await secondStore.finish()
 
-    #expect(relaunchedSent.value == [firstID, secondID])
+    #expect(relaunchedSent.value == [secondID, firstID])
     #expect(secondPersistence.loadOutbox(server.persistenceID, session.id).isEmpty)
     #expect(secondPersistence.loadUndelivered(server.persistenceID, session.id).isEmpty)
   }
@@ -809,16 +781,7 @@ struct ComposerPersistenceTests {
     draftState.models = [claudeModel]
     draftState.draft = "Start in second project"
 
-    let firstStore = TestStore(initialState: draftState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = persistence
-      $0.promptOutbox = sharedOutbox
-      $0.undeliveredPrompts = sharedUndelivered
-      $0.dictation.prepare = {}
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let firstStore = relaunchStore(state: draftState, persistence: persistence, outbox: sharedOutbox, undelivered: sharedUndelivered) {
       $0.openCodeClient.createSession = { _, directory, _ throws(OpenCodeClientError) in
         await firstGate.wait()
         return OpenCodeSession(
@@ -943,16 +906,7 @@ struct ComposerPersistenceTests {
     )
     relaunchedDraftState.models = [claudeModel]
 
-    let relaunchedStore = TestStore(initialState: relaunchedDraftState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = relaunchedPersistence
-      $0.promptOutbox = PromptOutbox()
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.dictation.prepare = {}
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let relaunchedStore = relaunchStore(state: relaunchedDraftState, persistence: relaunchedPersistence) {
       $0.openCodeClient.createSession = { _, directory, _ throws(OpenCodeClientError) in
         createdDirectories.withValue { $0.append(directory) }
         return createdSession
@@ -963,9 +917,6 @@ struct ComposerPersistenceTests {
       }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ throws(OpenCodeClientError) in
         sendPromptCalls.withValue { $0 += 1 }
-      }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
       }
       $0.openCodeClient.familyPendingRequests = { _, _, _ throws(OpenCodeClientError) in
         try? await Task.sleep(for: .seconds(60))
@@ -1040,16 +991,7 @@ struct ComposerPersistenceTests {
     initialDraftState.models = [claudeModel]
     initialDraftState.draft = "Created before crash"
 
-    let firstStore = TestStore(initialState: initialDraftState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = firstPersistence
-      $0.promptOutbox = PromptOutbox()
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.dictation.prepare = {}
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let firstStore = relaunchStore(state: initialDraftState, persistence: firstPersistence) {
       $0.openCodeClient.createSession = { _, _, _ throws(OpenCodeClientError) in
         createdSession
       }
@@ -1058,9 +1000,6 @@ struct ComposerPersistenceTests {
       }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ throws(OpenCodeClientError) in
         await sendGate.wait()
-      }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
       }
       $0.openCodeClient.familyPendingRequests = { _, _, _ throws(OpenCodeClientError) in
         try? await Task.sleep(for: .seconds(60))
@@ -1136,16 +1075,7 @@ struct ComposerPersistenceTests {
     relaunchedState.models = [claudeModel]
     relaunchedState.initialTranscriptRequestIsExternal = true
 
-    let secondStore = TestStore(initialState: relaunchedState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = secondPersistence
-      $0.promptOutbox = PromptOutbox()
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.dictation.prepare = {}
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let secondStore = relaunchStore(state: relaunchedState, persistence: secondPersistence) {
       $0.openCodeClient.createSession = { _, _, _ throws(OpenCodeClientError) in
         createSessionCalls.withValue { $0 += 1 }
         return createdSession
@@ -1156,9 +1086,6 @@ struct ComposerPersistenceTests {
       $0.openCodeClient.pendingInputs = { _, _ in [] }
       $0.openCodeClient.sendPrompt = { _, sessionID, _, _, _, _, _ throws(OpenCodeClientError) in
         postedSessions.withValue { $0.append(sessionID) }
-      }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
       }
     }
 
@@ -1360,19 +1287,8 @@ struct ComposerPersistenceTests {
     familyState.familyRootID = session.id
     familyState.familyTranscriptCache = [session.id: [], childSession.id: []]
 
-    let familyStore = TestStore(initialState: familyState) {
-      SessionFeature()
-    } withDependencies: {
-      $0.uuid = .incrementing
-      $0.continuousClock = ImmediateClock()
-      $0.composerPersistence = persistence
-      $0.promptOutbox = PromptOutbox()
-      $0.undeliveredPrompts = UndeliveredPrompts()
-      $0.sessionNotifications.callbackURL = { _ in nil }
+    let familyStore = relaunchStore(state: familyState, persistence: persistence) {
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ throws(OpenCodeClientError) in }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
-      }
       $0.openCodeClient.getSession = { [childSession] _, id throws(OpenCodeClientError) in
         let (stream, _) = AsyncStream<Void>.makeStream()
         for await _ in stream {}
@@ -1760,9 +1676,7 @@ struct ComposerPersistenceTests {
           throw OpenCodeClientError(message: "Second prompt failed on aliased draft lane", statusCode: 400)
         }
       }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
-      }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNotUnderTest
       $0.openCodeClient.transcript = { _, _, _ throws(OpenCodeClientError) in [] }
       $0.openCodeClient.sessionFamily = { _, root throws(OpenCodeClientError) in .init(sessions: [root], activeSessionIDs: []) }
       $0.openCodeClient.modelCatalog = { _, _ throws(OpenCodeClientError) in .init(models: [], defaultModel: nil) }

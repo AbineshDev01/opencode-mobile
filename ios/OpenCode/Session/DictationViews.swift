@@ -3,160 +3,6 @@ import HotReloadUI
 #endif
 import SwiftUI
 
-/// Where a held mic's finger has gone. Sliding up arms lock and sliding left
-/// arms cancel. Every move measures progress toward both from where the
-/// finger is now: its travel up over `lockDistance` and left over
-/// `cancelDistance`. Nothing latches onto an axis, so one drag can swing
-/// from cancel to lock and back. A target arms once its progress reaches 1
-/// and leads the other's; it stays armed until the finger is `hysteresis`
-/// short of its line or the other leads by `dominanceMargin`, so a finger
-/// resting on a boundary never flickers.
-struct DictationHoldTracker: Equatable {
-  typealias Arm = SessionFeature.State.DictationHold.Arm
-
-  static let lockDistance: CGFloat = 56
-  static let cancelDistance: CGFloat = 96
-  static let hysteresis: CGFloat = 9
-  /// How far an armed target's progress may trail the other's before it
-  /// hands over.
-  static let dominanceMargin: CGFloat = 0.15
-  /// Shorter, stiller presses are taps.
-  static let tapDuration: TimeInterval = 0.3
-  static let tapSlop: CGFloat = 10
-
-  /// Progress toward each target, 1 at its line.
-  struct Progress: Equatable {
-    var lock: CGFloat = 0
-    var cancel: CGFloat = 0
-
-    init(lock: CGFloat = 0, cancel: CGFloat = 0) {
-      self.lock = lock
-      self.cancel = cancel
-    }
-
-    init(_ translation: CGSize) {
-      lock = max(0, -translation.height) / DictationHoldTracker.lockDistance
-      cancel = max(0, -translation.width) / DictationHoldTracker.cancelDistance
-    }
-  }
-
-  private(set) var armed: Arm?
-  var progress = Progress()
-  private(set) var maxDistance: CGFloat = 0
-
-  mutating func update(_ translation: CGSize) {
-    maxDistance = max(maxDistance, hypot(translation.width, translation.height))
-    progress = Progress(translation)
-    if let armed, holds(armed) { return }
-    armed = [Arm.lock, .cancel].filter(arms).max { progress(of: $0) < progress(of: $1) }
-  }
-
-  private func progress(of arm: Arm) -> CGFloat {
-    arm == .lock ? progress.lock : progress.cancel
-  }
-
-  private func distance(of arm: Arm) -> CGFloat {
-    arm == .lock ? Self.lockDistance : Self.cancelDistance
-  }
-
-  private func other(_ arm: Arm) -> Arm { arm == .lock ? .cancel : .lock }
-
-  /// Reached its line and leads.
-  private func arms(_ arm: Arm) -> Bool {
-    progress(of: arm) >= 1 && progress(of: arm) > progress(of: other(arm))
-  }
-
-  /// Still near enough its line and not overtaken.
-  private func holds(_ arm: Arm) -> Bool {
-    progress(of: arm) * distance(of: arm) >= distance(of: arm) - Self.hysteresis
-      && progress(of: arm) + Self.dominanceMargin >= progress(of: other(arm))
-  }
-
-  /// How much each target's feedback shows for a finger at `translation`:
-  /// all lock straight up, all cancel straight left, blended between 30°
-  /// and 60° so a diagonal never switches the picture at once.
-  static func weights(_ translation: CGSize) -> Progress {
-    let up = max(0, -translation.height), left = max(0, -translation.width)
-    guard up + left > 0 else { return Progress(lock: 0.5, cancel: 0.5) }
-    let angle = atan2(up, left) * 180 / .pi
-    let t = min(1, max(0, (angle - 30) / 30))
-    let lock = t * t * (3 - 2 * t)
-    return Progress(lock: lock, cancel: 1 - lock)
-  }
-
-  func isTap(after duration: TimeInterval) -> Bool {
-    armed == nil && duration < Self.tapDuration && maxDistance < Self.tapSlop
-  }
-
-  enum Ending: Equatable {
-    /// Short and still: locks hands-free.
-    case tap
-    /// Let go: sends, or commits what's armed.
-    case release
-    /// The system took the touch: never a send.
-    case interrupted
-  }
-
-  func ending(after duration: TimeInterval, cancelled: Bool) -> Ending {
-    if cancelled { return .interrupted }
-    return isTap(after: duration) ? .tap : .release
-  }
-}
-
-/// The finger's travel while holding the mic, for the bar to follow.
-struct DictationDrag: Equatable {
-  var translation: CGSize = .zero
-}
-
-/// The mic, Telegram style: touch and hold to record and let go to send.
-/// Sliding up arms lock (keep recording hands-free) and sliding left arms
-/// cancel; letting go commits whichever is armed. A quick tap locks. The
-/// finger's travel goes to `onDrag` so the recording bar can follow it; this
-/// view only owns the touch.
-///
-/// The touch is UIKit's (`MicPressRecognizer`), which begins in
-/// `touchesBegan`, so recording starts the moment the finger lands whether
-/// it turns out to be a tap or a hold: which one it was is decided at the
-/// lift, from how long and how far it went. SwiftUI's gestures only reach a
-/// held finger once the gesture system has settled who owns it.
-struct HoldToDictateButton<Label: View>: View {
-  /// Off while the recording is hands-free (see `MicPressGesture`).
-  let isEnabled: Bool
-  let onBegan: () -> Void
-  let onDrag: (DictationDrag) -> Void
-  let onArmed: (SessionFeature.State.DictationHold.Arm?) -> Void
-  let onReleased: () -> Void
-  let onLocked: () -> Void
-  /// The system cancelled the touch (Control Center, a call banner, a
-  /// scroll view, the app leaving), or the mic left the screen mid-press.
-  let onInterrupted: () -> Void
-  @ViewBuilder let label: Label
-
-  var body: some View {
-    // A button that does nothing claims the mic's touches in SwiftUI's hit
-    // testing, which otherwise hands a touch on the mic's right side to the
-    // Send or Call button beside it, whose target reaches about 13 pt past
-    // its frame (OC-471). The press itself stays the recognizer's.
-    Button {} label: {
-      label.gesture(
-        MicPressGesture(
-          isEnabled: isEnabled,
-          callbacks: MicPressCallbacks(
-            onBegan: onBegan, onDrag: onDrag, onArmed: onArmed,
-            onReleased: onReleased, onLocked: onLocked, onInterrupted: onInterrupted
-          )
-        )
-      )
-    }
-    .buttonStyle(ClaimsTouch())
-  }
-}
-
-/// Draws the label as it is: no press highlight, no other look.
-private struct ClaimsTouch: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View { configuration.label }
-}
-
 /// The named space the mic, the dictation bar, and its hold layer share, so
 /// the hold circle can grow out of wherever the mic sits.
 let dictationRowSpace = "dictation-row"
@@ -244,10 +90,10 @@ struct DictationBarPose {
   /// Locked, it keeps its size while it fades out where it was.
   var showsGrownCircle: Bool { showsHoldGuides && !isLeaving }
 
-  static let holdDiameter: CGFloat = 68
-  static let targetDiameter: CGFloat = 38
+  static let holdDiameter = DictationHoldGeometry.holdDiameter
+  static let targetDiameter = DictationHoldGeometry.targetDiameter
   static let spacing: CGFloat = 4
-  static let slot: CGFloat = 44
+  static let slot = DictationHoldGeometry.slot
 
   var isLocked: Bool { hold.isLocked }
   /// Slid up and let go, rather than tapped.
@@ -266,30 +112,14 @@ struct DictationBarPose {
   var guidesShown: Bool { isHolding && (showsHoldGuides || hold.armed != nil) }
 
   /// Each target's feedback: its progress, blended by direction.
-  var lockProgress: CGFloat {
-    guard isHolding else { return 0 }
-    let progress = DictationHoldTracker.Progress(drag.translation)
-    return min(1, progress.lock) * DictationHoldTracker.weights(drag.translation).lock
-  }
-  var cancelProgress: CGFloat {
-    guard isHolding else { return 0 }
-    let progress = DictationHoldTracker.Progress(drag.translation)
-    return min(1, progress.cancel) * DictationHoldTracker.weights(drag.translation).cancel
-  }
+  var lockProgress: CGFloat { isHolding ? DictationHoldGeometry.lockProgress(drag.translation) : 0 }
+  var cancelProgress: CGFloat { isHolding ? DictationHoldGeometry.cancelProgress(drag.translation) : 0 }
 
-  /// How far the circle leans after the finger: toward lock or cancel as
-  /// the direction blends between them, a few points either way near the
-  /// start. Still under Reduce Motion.
+  /// How far the circle leans after the finger (`DictationHoldGeometry.follow`).
+  /// Still under Reduce Motion.
   var follow: CGSize {
     guard isHolding, !reducedMotion else { return .zero }
-    let t = drag.translation
-    let weights = DictationHoldTracker.weights(t)
-    let up = max(t.height * 0.3, -(DictationHoldTracker.lockDistance * 0.3 + 4))
-    let left = max(t.width * 0.3, -(DictationHoldTracker.cancelDistance * 0.42 + 6))
-    return CGSize(
-      width: min(4, left < 0 ? left * weights.cancel : left),
-      height: min(4, up < 0 ? up * weights.lock : up)
-    )
+    return DictationHoldGeometry.follow(drag.translation)
   }
 }
 
@@ -430,12 +260,12 @@ struct DictationScopeBar: View {
     action()
   }
 
-  private func leadingInset(_ p: DictationBarPose) -> Float { p.isHolding ? 84 : Float(6 + slot + 2) }
+  private func leadingInset(_ p: DictationBarPose) -> Float { DictationHoldGeometry.scopeLeadingInset(holding: p.isHolding) }
 
   private func trailingInset(_ p: DictationBarPose) -> Float {
-    guard p.isHolding, let micCenter, width > 0 else { return Float(6 + slot * 2 + DictationBarPose.spacing + 2) }
-    // Holding: the scope runs up to the circle, following it left.
-    return Float(max(6, width - micCenter.x + 48 - min(0, p.follow.width)))
+    DictationHoldGeometry.scopeTrailingInset(
+      holding: p.isHolding, micCenterX: micCenter?.x, barWidth: width, follow: p.follow, spacing: DictationBarPose.spacing
+    )
   }
 
   /// Send, drawn in the bar like ✕ and ■, inside the composer's glass. It
@@ -567,7 +397,7 @@ struct DictationHoldLayer: View {
   }
   /// Directly above the mic, where the finger goes to lock.
   private var lockCenter: CGPoint {
-    CGPoint(x: micCenter.x, y: micCenter.y - DictationBarPose.holdDiameter / 2 - 30 - DictationBarPose.targetDiameter / 2)
+    DictationHoldGeometry.lockCenter(aboveMic: micCenter)
   }
 
   var body: some View {
@@ -580,7 +410,7 @@ struct DictationHoldLayer: View {
           .foregroundStyle(.secondary)
           .opacity(Double(1 - p.lockProgress * 0.6))
           .accessibilityHidden(true)
-          .position(x: micCenter.x, y: micCenter.y - DictationBarPose.holdDiameter / 2 - 15 + p.follow.height * 0.5)
+          .position(DictationHoldGeometry.lockChevronCenter(aboveMic: micCenter, follow: p.follow))
           .transition(.opacity)
         lockTarget(p)
           .accessibilityElement()
@@ -762,26 +592,4 @@ struct DictationBarPresence: ViewModifier {
 
 private extension EnvironmentValues {
   @Entry var dictationBarIsLeaving = false
-}
-
-extension EnvironmentValues {
-  /// The meter the dictation bar's scope and hold circle follow: the mic's
-  /// unless a view scripts its own (the welcome's story).
-  @Entry var dictationLevels = DictationLevels.shared
-}
-
-/// The live input level, eased for the hold circle's swell: quick to rise,
-/// slower to fall, never the raw per-buffer value.
-final class DictationLevelFollower {
-  nonisolated deinit {}  // swiftlang/swift#88036; see ConnectionMonitor
-  private var value: Float = 0
-  private var last: Date?
-
-  func step(to target: Float, at date: Date) -> Float {
-    let elapsed = Float(min(0.1, date.timeIntervalSince(last ?? date)))
-    last = date
-    let rate: Float = target > value ? 18 : 6
-    value += (target - value) * min(1, elapsed * rate)
-    return value
-  }
 }

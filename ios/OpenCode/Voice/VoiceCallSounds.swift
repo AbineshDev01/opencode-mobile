@@ -66,8 +66,6 @@ nonisolated final class VoiceCallSounds: Sendable {
     var tappedAt: ContinuousClock.Instant?
     /// How long a cue buffer scheduled now takes to be heard.
     var cueLatency: Double = 0
-    /// The scope's width in points, for timing haptics to its wavefronts.
-    var scopeWidth: Float = 400
     /// The connecting pass whose tick is already scheduled.
     var scheduledTickPass: Int?
     var hangUpHapticAt: ContinuousClock.Instant?
@@ -97,6 +95,8 @@ nonisolated final class VoiceCallSounds: Sendable {
   static let tapWindow: Duration = .seconds(30)
   /// How long the connecting loop takes to let go; the connect cue plays after it.
   static let loopRelease: Double = 0.03
+  /// The scope's width in points, for timing haptics to its wavefronts.
+  private static let scopeWidth: Float = 400
 
   private let state = Mutex(State())
   private let ioQueue = DispatchQueue(label: "ai.opencode.voice.sound-telemetry", qos: .utility)
@@ -163,18 +163,11 @@ nonisolated final class VoiceCallSounds: Sendable {
     state.withLock { $0.callID != nil && $0.stage == .connecting && $0.hangUpHapticAt == nil }
   }
 
-  /// The bar's scope reports its width so wavefront haptics land where the picture does.
-  func noteScopeWidth(_ width: Float) {
-    guard width > 0 else { return }
-    state.withLock { $0.scopeWidth = width }
-  }
-
   /// What a hang-up now sweeps out: the braid, or the connecting beam from where it is.
   func endingShape() -> (drawn: Bool, origin: Float, overshoot: Float, width: Float) {
-    let width = state.withLock { $0.scopeWidth }
-    guard let elapsed = stageElapsed(for: .connecting) else { return (true, 0, 0, width) }
+    guard let elapsed = stageElapsed(for: .connecting) else { return (true, 0, 0, Self.scopeWidth) }
     let beam = DotScopeSimulation.Scan.connectingBeam(elapsed: Float(elapsed))
-    return (false, beam.progress, beam.overshoot, width)
+    return (false, beam.progress, beam.overshoot, Self.scopeWidth)
   }
 
   /// Elapsed seconds in `requestedStage` according to the call's shared clock,
@@ -340,7 +333,7 @@ nonisolated final class VoiceCallSounds: Sendable {
       // The bloom unfolds from wherever the connecting beam is now.
       let connecting = $0.stage == .connecting ? Float((now - $0.stageStartedAt).seconds) : 0
       let beam = DotScopeSimulation.Scan.connectingBeam(elapsed: connecting)
-      let bloom = (beam.progress, beam.overshoot, $0.scopeWidth, $0.cueLatency + ($0.loopHandler == nil ? 0 : Self.loopRelease))
+      let bloom = (beam.progress, beam.overshoot, Self.scopeWidth, $0.cueLatency + ($0.loopHandler == nil ? 0 : Self.loopRelease))
       if $0.stage != .live {
         $0.stage = .live
         $0.stageStartedAt = now
@@ -398,7 +391,7 @@ nonisolated final class VoiceCallSounds: Sendable {
       if polled.contains(.ended), $0.hangUpHapticAt.map({ now - $0 > .seconds(2) }) ?? true {
         $0.hangUpHapticAt = now
         $0.hapticEvents.append(RecordedHaptic(haptic: .ended, time: elapsed))
-        landing = $0.scopeWidth
+        landing = Self.scopeWidth
       }
       return (true, t, polled, landing, loop)
     }

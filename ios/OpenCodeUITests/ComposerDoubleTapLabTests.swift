@@ -28,7 +28,7 @@ final class ComposerDoubleTapLabTests: SessionLabUITestCase {
 
   private func start(typing text: String? = nil) async throws -> XCUIElement {
     try await start(
-      mode: "long", expectsReview: false, sessionTitle: "Session rendering lab",
+      mode: "long",
       launchArguments: interfaceStyleArguments("dark") + ["-lab-drawer-keyboard-trace"],
       environment: launchEnvironment
     )

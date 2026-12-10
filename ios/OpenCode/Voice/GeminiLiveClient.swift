@@ -480,7 +480,7 @@ private actor GeminiLiveSocket {
           )
         )
       } catch {
-        throw RealtimeClientError.closed(error.localizedDescription)
+        throw RealtimeClientError.closed(VoiceCallUserMessage.message(for: error))
       }
       guard case let .websocket(urlString, token, _) = transport,
             let resolvedURL = GeminiLiveSessionConfig.webSocketURL(baseURL: urlString, token: token)

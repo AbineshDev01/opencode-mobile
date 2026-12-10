@@ -73,15 +73,16 @@ extension InboxSidebarFeature {
   func reduceArchived(into state: inout State, action: ArchivedAction) -> Effect<Action> {
     switch action {
     case .listRequested:
-      guard !state.status.archived.isShown else { return .none }
+      guard !state.status.archived.isShown, !state.status.archived.page.isLoading else { return .none }
       return readArchivedList(&state)
 
     case let .pageShown(shown):
       guard state.status.archived.isShown != shown else { return .none }
       state.status.archived.isShown = shown
       if shown {
-        // The row only shows once a read landed; a later failure keeps it.
-        guard state.status.archived.sessions == nil, !state.status.archived.page.isLoading else { return .none }
+        // Refresh the first page when opening so stale cached rows catch up
+        // without wiping existing rows during reload (or on failure).
+        guard !state.status.archived.page.isLoading else { return .none }
         return readArchivedList(&state)
       }
       state.status.archived.query = ""
@@ -330,6 +331,26 @@ extension HomeFeature.State {
     return archivedRows(listed)
   }
 
+  /// IDs of non-archived sessions currently in Home's list.
+  private var liveSessionIDs: Set<String> {
+    Set(sessions.lazy.filter { !$0.isArchived }.map(\.id))
+  }
+
+  /// Whether a listed archived session is still visible as archived.
+  private func isVisibleArchivedSession(_ session: OpenCodeSession, liveIDs: Set<String>) -> Bool {
+    !inboxSidebarStatus.archived.unarchivingIDs.contains(session.id)
+      && !recentlyDeletedIDs.contains(session.id)
+      && !liveIDs.contains(session.id)
+  }
+
+  /// True once the first archived page has loaded and still holds at least one
+  /// visible archived session (matches `inboxSidebarArchivedCount != nil`).
+  var hasArchivedSessions: Bool {
+    guard let listed = inboxSidebarStatus.archived.sessions, !listed.isEmpty else { return false }
+    let live = liveSessionIDs
+    return listed.contains { isVisibleArchivedSession($0, liveIDs: live) }
+  }
+
   /// The Archived row's count, "+" while there are more to read; nil while
   /// the server has none (or none are known yet), so the row stays away.
   var inboxSidebarArchivedCount: String? {
@@ -340,12 +361,11 @@ extension HomeFeature.State {
   }
 
   private func archivedRows(_ listed: [OpenCodeSession]) -> [InboxSidebarRow] {
-    let archived = inboxSidebarStatus.archived
-    let live = Set(sessions.lazy.filter { !$0.isArchived }.map(\.id))
+    let live = liveSessionIDs
     var seen = Set<String>()
     return listed.compactMap { session in
-      guard !archived.unarchivingIDs.contains(session.id), !recentlyDeletedIDs.contains(session.id),
-            !live.contains(session.id), seen.insert(session.id).inserted else { return nil }
+      guard isVisibleArchivedSession(session, liveIDs: live),
+            seen.insert(session.id).inserted else { return nil }
       let project = OpenCodeProject.resolved(for: session, in: projects).name
       return InboxSidebarRow(
         id: session.id,

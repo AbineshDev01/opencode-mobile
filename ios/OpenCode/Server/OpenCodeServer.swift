@@ -14,6 +14,9 @@ nonisolated struct OpenCodeServer: Equatable, Codable, Sendable, Identifiable {
   var alternateURLs: [String] = []
   /// The name the user gave this server on this iPhone; nil shows `defaultName`.
   var name: String?
+  /// Cleaned display label reported by `GET /api/info`'s `hostname` during pairing.
+  /// Kept separate from `name` so it never masquerades as a user-chosen name.
+  var reportedHostname: String?
   /// Sent with every request to this server (a proxy in front of it, such as
   /// Cloudflare Access, may need them). Kept in the keychain with the password.
   var headers: [Header] = []
@@ -43,6 +46,7 @@ nonisolated struct OpenCodeServer: Equatable, Codable, Sendable, Identifiable {
     password: String,
     alternateURLs: [String] = [],
     name: String? = nil,
+    reportedHostname: String? = nil,
     headers: [Header] = []
   ) {
     self.url = url
@@ -50,11 +54,12 @@ nonisolated struct OpenCodeServer: Equatable, Codable, Sendable, Identifiable {
     self.password = password
     self.alternateURLs = alternateURLs
     self.name = name
+    self.reportedHostname = reportedHostname
     self.headers = headers
   }
 
-  /// `alternateURLs`, `name` and `headers` post-date the first saved servers,
-  /// so they must decode as absent rather than failing the whole record.
+  /// `alternateURLs`, `name`, `reportedHostname` and `headers` post-date the
+  /// first saved servers, so they must decode as absent rather than failing the whole record.
   init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     url = try container.decode(String.self, forKey: .url)
@@ -62,6 +67,7 @@ nonisolated struct OpenCodeServer: Equatable, Codable, Sendable, Identifiable {
     password = try container.decode(String.self, forKey: .password)
     alternateURLs = try container.decodeIfPresent([String].self, forKey: .alternateURLs) ?? []
     name = try container.decodeIfPresent(String.self, forKey: .name)
+    reportedHostname = try container.decodeIfPresent(String.self, forKey: .reportedHostname)
     headers = try container.decodeIfPresent([Header].self, forKey: .headers) ?? []
   }
 
@@ -112,6 +118,7 @@ nonisolated struct OpenCodeServer: Equatable, Codable, Sendable, Identifiable {
       password: password,
       alternateURLs: candidateURLs.filter { $0 != url },
       name: name,
+      reportedHostname: reportedHostname,
       headers: headers
     )
   }
@@ -129,21 +136,89 @@ nonisolated struct OpenCodeServer: Equatable, Codable, Sendable, Identifiable {
     return chosen.isEmpty ? defaultName : chosen
   }
 
-  /// The machine's name when an address carries one: the first label of a
-  /// tailnet (`basebook.tail1234.ts.net`) or Bonjour (`basebook.local`) name,
-  /// which a pairing code lists beside the address in use. Otherwise the
-  /// address in use, shortened the same way.
-  var defaultName: String {
-    let named = candidateURLs.lazy
+  /// Fallback label when only an ephemeral OpenTunnel host is known.
+  static let openTunnelFallbackName = "OpenCode Server"
+
+  /// Whether `host` (with or without a port) is an ephemeral OpenTunnel address
+  /// (`*.opentunnel.xyz`), whose random subdomain isn't a readable server name.
+  static func isOpenTunnelHost(_ host: String) -> Bool {
+    let stripped = host.trimmingCharacters(in: .whitespacesAndNewlines)
+    let withoutPort = stripped.hasPrefix("[")
+      ? stripped
+      : (stripped.split(separator: ":", maxSplits: 1).first.map(String.init) ?? stripped)
+    let lower = withoutPort.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    return lower == "opentunnel.xyz" || lower.hasSuffix(".opentunnel.xyz")
+  }
+
+  /// Best readable hostname across `candidateURLs`: tailnet (`.ts.net`) or
+  /// Bonjour (`.local`) first, then `.exe.xyz`, then any other named domain,
+  /// skipping IPs, `localhost`, and ephemeral OpenTunnel hosts.
+  var preferredHostname: String? {
+    let hosts = candidateURLs
       .compactMap { URLComponents(string: $0)?.host?.lowercased() }
-      .first { $0.hasSuffix(".ts.net") || $0.hasSuffix(".local") }
-    return Self.machineName(named ?? host)
+      .filter { !$0.isEmpty }
+    if let local = hosts.first(where: { $0.hasSuffix(".ts.net") || $0.hasSuffix(".local") }) {
+      return local
+    }
+    if let exe = hosts.first(where: { $0.hasSuffix(".exe.xyz") }) {
+      return exe
+    }
+    return hosts.first { host in
+      !Self.isOpenTunnelHost(host)
+        && host != "localhost"
+        && !(HostAddress(host: host)?.isIP ?? false)
+    }
+  }
+
+  /// A cleaned display label derived from `GET /api/info`'s `hostname`
+  /// (e.g. `"olive-box"` → `"Olive Box"`, `"my-mac.local"` → `"My Mac"`).
+  /// Returns nil for blank values, IP addresses, cloud default `ip-a-b-c-d`
+  /// names, `localhost`, and OpenTunnel hosts.
+  static func displayName(fromHostname raw: String) -> String? {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    guard !trimmed.isEmpty, !isOpenTunnelHost(trimmed) else { return nil }
+    if HostAddress(host: trimmed)?.isIP == true || trimmed.contains(":") { return nil }
+    guard let first = trimmed.split(separator: ".").first, !first.isEmpty else { return nil }
+    if first.lowercased() == "localhost" || isCloudDefaultIPHostname(first) { return nil }
+    let label = formattedHostLabel(first)
+    return label.isEmpty ? nil : label
+  }
+
+  /// Matches AWS/cloud auto-generated IP hostnames such as `ip-10-0-0-5` or `ip-172-31-42-9`.
+  private static func isCloudDefaultIPHostname<S: StringProtocol>(_ label: S) -> Bool {
+    let parts = label.split(separator: "-", omittingEmptySubsequences: false)
+    guard parts.count == 5, parts[0].lowercased() == "ip" else { return false }
+    return parts.dropFirst().allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+  }
+
+  /// Formats a hostname's first label into readable words (`"my-mac"` → `"My Mac"`).
+  static func formattedHostLabel<S: StringProtocol>(_ label: S) -> String {
+    label
+      .split(whereSeparator: { $0 == "-" || $0 == "_" })
+      .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+      .joined(separator: " ")
+  }
+
+  /// The machine's name: `reportedHostname` from `GET /api/info` when present,
+  /// else the first label of a tailnet (`basebook.tail1234.ts.net`), Bonjour
+  /// (`basebook.local`), `.exe.xyz`, or other readable domain listed among
+  /// `candidateURLs`. Otherwise the address in use, shortened the same way
+  /// (ephemeral OpenTunnel hosts fall back to `"OpenCode Server"`).
+  var defaultName: String {
+    if let reported = reportedHostname?.trimmingCharacters(in: .whitespacesAndNewlines), !reported.isEmpty {
+      return reported
+    }
+    return Self.machineName(preferredHostname ?? host)
   }
 
   /// A host name's first label ("basebook" of basebook.tail1234.ts.net:4443),
-  /// or the whole address for an IP.
+  /// `"OpenCode Server"` for ephemeral OpenTunnel hosts, or the whole address for an IP.
   static func machineName(_ host: String) -> String {
-    let address = host.split(separator: ":", maxSplits: 1).first.map(String.init) ?? host
+    let address = host.hasPrefix("[")
+      ? host
+      : (host.split(separator: ":", maxSplits: 1).first.map(String.init) ?? host)
+    if isOpenTunnelHost(address) { return openTunnelFallbackName }
     let labels = address.split(separator: ".")
     guard labels.count > 1, let first = labels.first,
           !address.allSatisfy({ $0.isNumber || $0 == "." })
@@ -209,8 +284,10 @@ nonisolated struct OpenCodeServer: Equatable, Codable, Sendable, Identifiable {
   func keepingLocalSettings(of saved: [OpenCodeServer]) -> Self {
     guard let old = saved.first(where: supersedes) else { return self }
     var server = self
-    // A name the user gave wins over the one the computer reports.
+    // A name the user gave wins over the one the computer reports; a freshly
+    // reported hostname updates an older one without masquerading as `name`.
     server.name = old.name ?? server.name
+    server.reportedHostname = server.reportedHostname ?? old.reportedHostname
     if server.headers.isEmpty { server.headers = old.headers }
     return server
   }
@@ -279,26 +356,22 @@ nonisolated struct OpenCodeServer: Equatable, Codable, Sendable, Identifiable {
     return request
   }
 
+  static let machineFileReadPath = "/api/experimental/machine/file/read"
+
+  /// `GET /api/experimental/machine/file/read?path=<machine>:<path>`, authenticated:
+  /// a file on a machine paired with the server, with ranges and validators
+  /// like `/api/fs/read`.
+  func machineFileReadRequest(path: String) -> URLRequest? {
+    guard let url = endpoint(path: Self.machineFileReadPath, query: [URLQueryItem(name: "path", value: path)]) else { return nil }
+    var request = URLRequest(url: url)
+    authorize(&request)
+    return request
+  }
+
   /// A server only reachable from the machine running it — the phone can never
   /// connect, so this is worth diagnosing before wasting a probe on it.
   static func isLoopback(_ url: String) -> Bool {
     HostAddress(url: url)?.isLoopback ?? false
-  }
-
-  /// Prefer addresses that remain reachable away from the server's local network.
-  static func reachabilityRank(_ url: String) -> Int {
-    guard let components = URLComponents(string: url),
-          components.host?.isEmpty == false
-    else { return 8 }
-
-    let scope = switch ConnectionRoute(url: url) {
-    case .internet: 0
-    case .tailscale: 1
-    case .localNetwork: 2
-    case .loopback: 3
-    }
-
-    return scope * 2 + (components.scheme?.lowercased() == "https" ? 0 : 1)
   }
 }
 

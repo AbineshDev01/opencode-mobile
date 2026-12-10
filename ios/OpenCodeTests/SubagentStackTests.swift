@@ -398,7 +398,6 @@ struct SubagentStackTests {
         : []
     }
     await deferredStore.send(.sessionTapped("other"))
-    await deferredStore.receive(\.sessionNavigationReady)
     await deferredStore.receive(\.selectedTranscriptResponse)
     await deferredStore.receive(\.sessionDetail.presented.transcriptResponse)
     await deferredStore.receive(\.sessionDetail.presented.voice.presented.compactionObserved)

@@ -20,8 +20,7 @@ final class ServerDetailsLabTests: SessionLabUITestCase {
   private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
 
   func testServerDetailsTour() async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: ["-tuning-enabled", "NO"])
+    try await start(mode: "markdown", launchArguments: ["-tuning-enabled", "NO"])
     try await openDrawer()
     tap(button("Settings"))
     XCTAssertTrue(settingsBar.waitForExistence(timeout: 5))

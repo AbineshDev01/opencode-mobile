@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import Dependencies
 import Foundation
@@ -680,3 +681,4 @@ extension SharedKey where Self == AppStorageKey<String?> {
     .appStorage("tuning-link")
   }
 }
+#endif

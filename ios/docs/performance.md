@@ -1,264 +1,38 @@
 # Performance baseline
 
-## Cold-launch presentation (OC-525)
+## What has landed
 
-`LaunchBloomController` now skips its cover when cached rows or home are ready.
-Waiting launches keep the system launch screen's plain `LaunchBackground` and cut to
-content when it's ready (`launch.fade.duration`, default 0). The old 620 ms radial blur,
-the wireframe wait and the synchronous `drawHierarchy` snapshot are removed.
+The measurements and change logs live in [`perf/`](../perf/). The rules they gave
+are still the standard:
 
-`scripts/capture-cold-launch.py <name>` runs inside a HiveMind session-lab lease
-after building/installing the app. It captures cached and 1.8 s delayed-network cold
-process launches, recording command timestamps, uncropped simulator video and lab
-marks. `launch_content_ready` and
-`launch_bloom_done` separate content readiness from cover removal; existing
-`perf_cold_first_timeline` still means the first REST-backed frame.
-
-`scripts/render-launch-proof.py <before> <after> <output>` reads actual VFR
-frame timestamps, aligns the first system-launch transition and produces normal,
-4× slow and 6×2 frame-strip comparisons. Its JSON records per-frame logo bounds,
-text edge energy (a sharpness signal, not an inferred blur radius) and error
-against settled content. Run on a render worker with Pillow and ffmpeg.
-
-## Transcript cache prefetch at launch (2026-11-09)
-
-`OpenCodeApp.init` calls `TranscriptCachePersistence.prefetch()`, which reads and
-decodes `transcript-snapshots.json` (up to 16 sessions, 4 MB) on a background
-queue while UIKit connects the scene, about 100 ms of main-thread work on the
-simulator before the store exists. The store's first `load` takes that result,
-waiting if the read is still running. The cold-storage invariant holds: a write or
-removal discards the prefetch first, a prefetch that read nothing (a missing or
-still-protected file) is never used, and only the first `load` is served from it.
-`TranscriptCachePersistenceTests` covers each case.
-
-Measured on adams-maxi (iPhone 17 Pro Max simulator, Release + PERF), interleaved
-against `112b615c`, 2 runs per side, n=5 launches per metric (7 for XCTest), medians:
-
-| Metric | Before (2 runs) | After (2 runs) |
-| --- | --- | --- |
-| `app_launch` → `app_store_ready`, cached / loopback / cellular | 107, 71 / 105, 82 / 69, 71 | 37, 38 / 48, 58 / 35, 35 |
-| `lab.cold_launch_rtt180` | 603, 603 | 574, 574 |
-| `lab.cold_launch_rtt500` | 598, 605 | 566, 571 |
-| `xctest…testRememberedLaunch.duration_applaunch` | 2,481, 2,489 | 2,467, 2,468 |
-| `lab.cold_launch_rtt0` | 900, 607 | 619, 588 |
-| `cold.loopback.cold_first_timeline` `sinceInitMs` | 1,581, 1,435 | 1,589, 1,698 |
-| `cold.cellular.cold_first_timeline` `sinceInitMs` | 1,339, 1,350 | 1,342, 1,319 |
-
-Cached launches gain about 30 ms. The uncached `cold.*` metrics, which decode the
-cache but don't show it, stay inside run-to-run noise. On the simulator about
-15 of the 24 ms that the decode took on the main thread were Swift conformance
-lookups, which a phone's dyld caches make cheaper; the rest scales with the
-cache's size, which on a phone in daily use is near the 4 MB cap.
-
-Tried and dropped: sending the open read from `SessionFeature`'s `.task`
-without concatenating it behind the dictation hand-off. The read started about
-400 ms sooner, but its response still waited for the main thread to finish the
-first frame's layout, so `refresh_end(open)` landed at the same time (loopback
-716 → 690 ms after `.task`, cellular 783 → 793) and no first-timeline metric moved.
-
-## REST sync reconciliation (2026-10-20)
-
-Audit findings 1, 7, and 10 were reverified at `ad7ada89` before changes:
-`SessionFeature+Refresh.swift:247–268,324–326`,
-`SessionFeature+Stream.swift:26–49,191–195`, and
-`SessionFeature+History.swift:114–137`. The unchanged-page case now returns
-the existing buffer, targeted equal spans skip mutation, history overlap uses
-one ID index and linked insertion pass, and content batches only move the
-watchdog's inactivity deadline.
-
-`hivemind run --worker mini --fetch -- scripts/sync-benchmark.sh --targeted`
-runs the focused guards, existing session regressions, and CPU benchmarks.
-The benchmark uses one warmup and seven samples, reporting median/MAD/min/max
-and checksums. These are **Debug CPU milliseconds per 100 operations**, not
-frame latency or end-to-end network timing. Both runs used the M4 Pro mini,
-iOS 27 simulator, and identical fixtures (30 fetched rows; 30 interior gaps
-among 30 overlapping anchors for paging).
-
-| Loaded rows | Unchanged window before → after | Equal message before → after | Overlapping page before → after |
-| --- | --- | --- | --- |
-| 40 | 2.524 → 1.142 | 4.117 → 2.411 | 37.515 → 6.522 |
-| 600 | 45.551 → 6.402 | 28.137 → 9.914 | 388.666 → 40.783 |
-| 6,000 | 451.487 → 57.892 | 256.349 → 80.947 | 3,677.860 → 366.634 |
-
-Baseline: `95376fa6`, run `20261020-005836-54804` (production code unchanged).
-After: run `20261020-012224-6228`; all existing session tests passed, and its
-new timer test exposed an unmocked first-frame hydration in the fixture. The
-fixture now starts after first render; the corrected timer test passed in
-`20261020-013125-23967`. In 60 seconds with 601 batches it recorded one cadence
-generation and five sleeper starts through the first idle refresh. Before,
-every batch constructed a cancelling watchdog effect. Synchronous effect
-construction alone did not improve: 28.897 → 30.212 ms per 1,000 batches; that
-benchmark does not execute the effects or count task cancellation.
-
-Guards: zero `items` observation notifications and identical buffer storage
-for unchanged snapshots; exactly `loaded + page` ID reads and 12,960
-reverse-scan equivalence cases for history merging; injected-clock sleeper
-counts and the exact inactivity deadline for the watchdog. `correct-check.py`
-rejects `.cancellable` and direct sleeper creation in `contentBatch` cases.
-This CPU measurement makes no redraw claim.
-
-Verification: one smoke run (`20261020-013437-28764`) reported 2,795 passed,
-17 skipped, and one failure: a carried draft with timers disabled unnecessarily
-advanced the watchdog generation. The reset now checks timer policy, and the
-exact failing `NewSessionDraftTests.keepsIdentityMovesAdvanceVisitAndRunTask`
-passed in `20261020-014101-39665`. Smoke was not repeated. The normal unit test
-isolation and network guards remained enabled throughout.
-
-## Image retention and covered scopes (audit #8, #9)
-
-Audit #6's deferred launch restoration was dropped after review: it allowed a
-refresh to overwrite unrestored disk entries, lost opening baselines, and exposed
-an empty first frame. Launch production code is restored to `ad7ada89`; no launch
-speedup is claimed. A cold-storage guard checks that rows and New
-baselines exist at construction, and the first accepted refresh preserves other
-sessions and servers on disk.
-
-Markdown and attachment images share `DecodedImageCache`'s **48 MiB hard retained
-pixel limit**, measured as `CGImage.bytesPerRow × height`. LRU eviction happens
-before insertion, and oversized originals are not cached. Keys are SHA-256 digests,
-not retained data URLs; data URLs have the same 25 MiB input bound as network images.
-Attachment rows cache eagerly decoded ImageIO thumbnails (≤ 1,600 px long edge, short
-edge kept ≥ 800 px; a 5K screenshot is 5.8 MB instead of 59 MB, which never fit) under
-`thumb:` keys; Markdown originals decode off the main actor. Original resolution remains
-available to the viewer (which opens on the thumbnail and swaps in the original decoded
-off the main actor) and export. `MediaDecodeTests` counts it. The budget covers
-cache retention, not images still held by visible rows/viewers or transient decoding.
-Application memory warnings purge every retained entry and reset byte accounting.
-
-Run `scripts/perf-run.sh --only cache --worker mini` through launchd for the targeted
-Debug component measurements and guards. Output: `.lab-output/perf-cache/tests.log`,
-`PERF_IMAGES` and `PERF_SCOPE`. These component measurements do not enter the
-Release baseline history. `DecodedImageCacheTests` guards the shared budget,
-eviction, oversized entries, memory-warning purge, and original export dimensions.
-`correct-check.py` rejects uncosted image caches (existing fixed-size icon/map
-caches are explicitly excepted).
-
-On the mini (iOS 27 simulator), a production scope behind a hidden ancestor drew
-61 times in the visible second, 7 in the first covered second and **54 in the next
-covered second**, with `isPaused=false`. `SessionView` now supplies `isCovered`
-through the `dotScopeCovered` environment to `DotScopeMetalView`. The Metal view
-also observes ancestor layers' hidden/opacity properties, so browser pages and
-Catch Up pause it without an explicit SwiftUI update. Settings and What’s New
-cover Home without UIKit hiding it; `DotScopeMTKView` reads `ScreenCoveredTrait`
-(registered for its changes), so Catch Up's drift field and any scope beneath stop
-drawing at rest under Settings and resume as it leaves
-(`DrawerPerfGateTests.metalFieldsStopBeneathSettings`). Unhiding requests a still
-frame under Reduce Motion. Removal pauses it; a draw guard precedes simulation
-and semaphore work. Integration tests use the production page stack and Catch Up
-container, without manually setting scope coverage. Call audio is untouched.
-
-Measured before/after on the mini, Debug, iOS 27 (Oct 20): covered/settled
-scope callbacks **7/54 → 0/0** per one-second window (visible **61** in both).
-Eight 2048-square image inputs total **128 MiB** of decoded pixels; retained cache
-cost plateaus at **48 MiB**. These are component timings/costs, not app RSS or
-whole-launch latency. HiveMind runs: baseline `20261020-005928-56682`, settled
-scope baseline `20261020-010534-68173`, after `20261020-011230-82446`, and smoke
-`20261020-012001-344` (result `unit-88050.xcresult`).
-
-A renderer whose frame holds until its state changes reports `isSettled`
-(`DotScopeMetalRenderer`): the scope then pauses like a still one and a state
-change draws on demand, waking the display link only if that frame moves. The
-onboarding's full-screen `SignalFieldRenderer` settles within a second of each
-phase (not while scan rings travel); `SignalFieldTests` counts zero draws at rest.
-
-Review-fix verification at `373bdba3`, on mini under one-shot launchd jobs:
-
-- Targeted run `20261020-015021-53094`: **33 tests passed**, including the cold-storage
-  first-refresh/baseline guard, memory-warning purge, and both moving/still browser
-  and Catch Up cases. The ancestor-only measurement reports visible **61**, covered
-  **0**, settled **0** callbacks per second, with the display link paused while hidden.
-- Smoke `20261020-015445-59752`, `unit-97012.xcresult`: passed; Swift Testing reports
-  **2,817 tests, eight known issues**. The result receipt reports **2,796 passed,
-  zero failed, 16 skipped**. `correct-check.py`, structure lint, shell syntax, and
-  `git diff --check` also passed. Both launchd registrations were removed.
-- The targeted runner rejects zero-test runs. Full logs are retained at
-  `~/code/home/artifacts/perf-review-{check,smoke}.{log,err}`.
-
-## New Messages Divider while streaming away (OC-486)
-
-A live `.contentBatch` no longer scans for an own prompt (live events never add
-one; the refresh path still checks), and while away it rebuilds the current
-turn's entries only when a delta adds a row: an unchanged mark and a span already
-folded into a group (`SessionFeature.State.newMessagesFolded`) skip the
-rebuild. The fold holds only across text and tool-input deltas
-(`NewMessagesFold.keepsShapes`); a tool's name or status change (a question
-answered joins the transcript) or a read rebuilds once. `NewMessagesTests.streamingWhileAwayReadsNoTurnPerDelta` counts the
-items read (DEBUG `NewMessagesMark.Tally`): one read when the mark lands, none
-per delta after.
-
-Measured on the mini (Debug, iOS 27 simulator, Oct 25), 1,000 away batches
-(200 new tools, four deltas each) on 400 earlier turns plus a 300-tool turn:
-**1,504 → 828 ms** with a trailing reply and **1,438 → 897 ms** folded, the
-whole `SessionFeature` reduce. A settled Live Activity run with its preview
-shown also skips its sync on every fast stream action.
-
-## A streamed batch costs the window, not the session (perf round 4)
-
-TCA copies the state for every action, so a streamed batch's write into
-`items` always copies the array's buffer; what mustn't follow is comparing
-every row. `SessionFeature.State.itemsRevision` names the rows above the last:
-`items`'s `didSet` mints a new one on any change, and `replaceItem(at:with:)`
-(every live text and tool update) keeps it when it only rewrites the last row.
-`SessionTranscriptView.ProjectionCache` keys on it, so a batch compares no row
-above the tail; without a revision (tests) it compares the rows. Time stamps
-read only IDs and rebuild when one changes or the minute turns (the second
-while the last prompt has no time), not per batch or per second. The window's
-edge (`retainRenderedWindowStart`, `browsingStartIndex`) is looked for outward
-from where the window's size puts it (`index(ofItemID:near:)`), not from row 0.
-
-Writes that change nothing are skipped, since TCA's `_modify` tells readers a
-property changed whether or not it did: a reasoning batch (`workingRun`,
-`refresh`), an empty request or inbox poll (the `requestDock` setters and
-`pruneChangesNothing`; an empty inbox with nothing queued returns before
-reading a row), a repeated view receipt, and a settlement's re-read of an
-unchanged session (`familySessions`). `TranscriptStreamWorkTests` counts it on
-6,000 rows: at most two rows read per batch (before, about 12,000 per reply
-batch), no window or stamp rebuild across 80 batches, stamps once a minute, and
-no redraw for reasoning, empty polls or unchanged reads. A new row still
-rebuilds the stamps over every loaded row, once per row.
-
-## Scrawl startup (OC-492)
-
-Scrawl shows its recording strip during startup rather than waiting for microphone
-permission, audio-session activation and encoder setup. Send and Discard are buffered
-until capture starts; drawing and touch timestamps are retained on the movie clock.
-Writer creation and pixel-pool allocation run off main in parallel with audio startup.
-UIKit frame capture remains on main. Audio-session start/restore operations share a
-serial queue, so a cancelled recorder cannot restore over its replacement.
-
-Scrawl microphone restarts remove the previous tap before reading the input format,
-reject zero-rate/channel input, and let AVFAudio choose the current hardware format
-when installing the replacement. `MicrophoneEngine` converts Objective-C AVFAudio
-exceptions to failures and removes partial taps; Swift `catch` alone cannot do this.
-Cancelled captures and active interruptions cannot restart, and media resets during
-an interruption defer engine replacement until it ends. Stale configuration-change
-callbacks from replaced engines are ignored. The host logs only operation names and
-numeric failure codes through `AppLog.app` via `microphoneFailureObserver`.
-`ScrawlMicrophoneTests` injects hardware failures without accessing a microphone.
-
-A potential three-finger trigger prepares a transparent, noninteractive hosting view.
-Mounting the strip during the hold prepares its SwiftUI/glass layout before recognition.
-It starts no audio,
-capture or permission request, runs no launch warm-up, and expires after two seconds
-if the hold is abandoned. The existing 500 ms recognition threshold is unchanged.
-
-With `OPENCODE_PERF_SIGNPOSTS=1` (or lab marks enabled), `Scrawl.startupObserver`
-forwards fixed stage names, elapsed milliseconds and thread attribution to
-`AppLog.perf`. The SDK emits corresponding `ScrawlStartup` OSSignposter events.
-Stages include recognition, scene/window, permission, audio session/engine,
-writer/pixel pool, first captured frame, strip layout, the next display tick and
-recording ready. The strip’s display-tick mark bounds a presentation opportunity;
-it does not claim render-server pixel evidence. Instrumentation is opt-in.
-
-The isolated simulator benchmark and hosted ordering/cancellation tests live in
-[`perf/scrawl-start`](../perf/scrawl-start/README.md). It runs ten first-press-since-launch
-and ten warm samples, with microphone permission already granted. Its synthetic
-screen and direct recognized-handler entry exclude full-app work and gesture
-arbitration, which still need a phone check.
-
-The [OC-492 waterfall and raw samples](../perf/scrawl-start/results/README.md)
-record first-presentation medians of 257.1 → 14.6 ms cold and 63.8 → 12.1 ms warm.
-The worker has no microphone input, so the microphone-ready target remains unverified.
+- **Session switching:** one `TranscriptListViewController` per visit
+  (`TranscriptIdentity`), per-visit `VisitState` reset in
+  `resetForSessionChange()`, and frame-1 isolation for uncached reads, view
+  receipts and speculative prefetch
+  ([session-switch-autoresearch.md](../perf/session-switch-autoresearch.md),
+  [session-switch.md](../perf/session-switch.md)).
+- **Launch:** `LaunchBloomController` skips its cover when cached rows or home
+  are ready; transcript cache prefetch decodes off main, any write or removal
+  discards it, and only the first load may use it
+  ([loading-review.md](../perf/loading-review.md),
+  [transcript-load.md](../perf/transcript-load.md)); `scripts/capture-cold-launch.py`
+  captures launches and `scripts/render-launch-proof.py` builds the slow
+  frame-strip comparison.
+- **Images:** Markdown and attachment images share `DecodedImageCache`'s 48 MiB
+  retained-pixel cap; covered scopes pause through `dotScopeCovered`
+  ([media.md](media.md#image-previews), [voice.md](voice.md#living-orb-oc-489)).
+- **Streaming:** `itemsRevision` and the rendered window bound a batch's work,
+  and the New Messages fold rebuilds only when a row is added
+  ([transcript.md](transcript.md#coming-back-to-a-session)).
+- **Sync:** an unchanged page returns the buffer it had, targeted equal spans
+  skip mutation, history overlap uses one ID index and one linked insertion
+  pass, and a content batch only moves the watchdog's inactivity deadline
+  ([responsiveness.md](../perf/responsiveness.md),
+  [network-resilience.md](network-resilience.md)).
+- **Scrawl:** the strip shows during startup and buffers Send and Discard;
+  microphone restarts remove the old tap, reject bad formats, and convert
+  Objective-C AVFAudio exceptions to failures; its signposts are opt-in
+  ([perf/scrawl-start](../perf/scrawl-start/README.md)).
 
 ## Passive network diagnostics
 
@@ -335,7 +109,7 @@ scripts/perf-run.sh --smooth         # also smoothness: hitches, stalls, motion 
 scripts/perf-run.sh --only smooth    # smoothness alone, about 22 min warm
 scripts/perf-run.sh --parse          # also the streaming Markdown parse cost per delta (parse.*, a Debug unit test)
 scripts/perf-run.sh --no-record      # compare without appending to the history
-scripts/perf-run.sh --worker ios-devbox  # another worker than the mini (its own partition; never pro)
+scripts/perf-run.sh --worker mini      # pin a worker explicitly (each worker has its own partition; never pro)
 scripts/perf-run.sh compare          # the last run's table again
 scripts/perf-nightly.sh              # the daily pass: main, --smooth, mini, record, dashboard, regressions
 ```

@@ -1,5 +1,7 @@
+import CryptoKit
 import Dependencies
 import Foundation
+import Synchronization
 
 nonisolated enum OpenCodeMediaReference {
   static let prefix = "media:"
@@ -12,7 +14,8 @@ nonisolated enum OpenCodeMediaReference {
 
   /// Extracts a valid 64-character lowercase hex SHA-256 from `"media:<hash>"`.
   static func hash(from uri: String?) -> String? {
-    guard let uri else { return nil }
+    // Reject megabyte inline `data:` URIs before scanning or trimming whitespace.
+    guard let uri, uri.utf8.count <= 128 else { return nil }
     let trimmed = uri.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed.hasPrefix(prefix) else { return nil }
     let hash = String(trimmed.dropFirst(prefix.count))
@@ -31,6 +34,19 @@ nonisolated enum OpenCodeMediaReference {
   /// Parses the server's `[media unavailable: <name> (<mime>)]` or
   /// `[media unavailable: <mime>]` placeholder text.
   static func unavailablePlaceholder(from text: String, fallbackName: String? = nil) -> UnavailablePlaceholder? {
+    // Fast precheck so multi-KB tool stdout strings skip `trimmingCharacters`.
+    let mayBePlaceholder = text.utf8.withContiguousStorageIfAvailable { bytes -> Bool in
+      var start = 0
+      var end = bytes.count
+      while start < end && (bytes[start] == 0x20 || bytes[start] == 0x09 || bytes[start] == 0x0A || bytes[start] == 0x0D) {
+        start += 1
+      }
+      while end > start && (bytes[end - 1] == 0x20 || bytes[end - 1] == 0x09 || bytes[end - 1] == 0x0A || bytes[end - 1] == 0x0D) {
+        end -= 1
+      }
+      return end - start >= 21 && bytes[start] == 0x5B && bytes[end - 1] == 0x5D
+    } ?? true
+    guard mayBePlaceholder else { return nil }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     let open = "[media unavailable: "
     guard trimmed.hasPrefix(open), trimmed.hasSuffix("]") else { return nil }
@@ -47,9 +63,22 @@ nonisolated enum OpenCodeMediaReference {
   }
 }
 
+private nonisolated final class ImageDataDigestBox: Sendable {
+  private let cached = Mutex<SHA256.Digest?>(nil)
+
+  func digest(for data: Data) -> SHA256.Digest {
+    if let hit = cached.withLock({ $0 }) { return hit }
+    let computed = SHA256.hash(data: data)
+    cached.withLock { $0 = computed }
+    return computed
+  }
+}
+
 nonisolated struct OpenCodeImageAttachment: Equatable, Codable, Identifiable, Sendable {
   var id: String
-  var data: Data
+  var data: Data {
+    didSet { dataDigest = ImageDataDigestBox() }
+  }
   var mediaHash: String? = nil
   var name: String? = nil
   var mime: String? = nil
@@ -57,6 +86,29 @@ nonisolated struct OpenCodeImageAttachment: Equatable, Codable, Identifiable, Se
   var pixelWidth: Int? = nil
   var pixelHeight: Int? = nil
   var isUnavailable: Bool = false
+  private var dataDigest = ImageDataDigestBox()
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    guard lhs.id == rhs.id,
+          lhs.isUnavailable == rhs.isUnavailable,
+          lhs.mediaHash == rhs.mediaHash,
+          lhs.byteCount == rhs.byteCount,
+          lhs.pixelWidth == rhs.pixelWidth,
+          lhs.pixelHeight == rhs.pixelHeight,
+          lhs.name == rhs.name,
+          lhs.mime == rhs.mime,
+          lhs.data.count == rhs.data.count
+    else { return false }
+    if lhs.data.isEmpty || lhs.dataDigest === rhs.dataDigest { return true }
+    let sameBuffer = lhs.data.withUnsafeBytes { a in
+      rhs.data.withUnsafeBytes { b in
+        a.baseAddress != nil && a.baseAddress == b.baseAddress
+      }
+    }
+    if sameBuffer { return true }
+    if lhs.data.count < 512 { return lhs.data == rhs.data }
+    return lhs.dataDigest.digest(for: lhs.data) == rhs.dataDigest.digest(for: rhs.data)
+  }
 
   init(
     id: String,

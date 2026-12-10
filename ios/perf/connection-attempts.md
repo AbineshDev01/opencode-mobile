@@ -6,6 +6,8 @@ executes application writes. No real credentials are required or logged.
 
 ## Fixture
 
+> Note: `scripts/connection-fixture.py` was pruned after the Sept 2026 benchmark; restore it from git history if re-running.
+
 ```sh
 python3 scripts/connection-fixture.py
 python3 scripts/connection-fixture.py --self-test

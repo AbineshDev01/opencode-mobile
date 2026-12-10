@@ -42,15 +42,42 @@ extension SessionView {
           store.dictationHold == nil, !store.isDictating, !store.isPreparingDictation,
           let field = scrollEdgeBridge.sendTransition.input, field.window != nil, field.isReachable(ignoringFade: true)
     else { return false }
+    if !sessionSheetDismissing, let dismissing = MessageFieldFocusHandback.dismissingSheet(above: field) {
+      // Another presented sheet (such as PhotosPicker) is finishing its
+      // dismissal inside `SheetBridge`: raising the keyboard synchronously
+      // lays out the hosting view while `SheetBridge` holds write access.
+      deferFocusUntilSheetDismissed(dismissing) {
+        _ = restoreFocusAfterModelList(screen: screen)
+      }
+      return false
+    }
     switch MessageFieldFocusHandback.attempt(field, sessionSheetDismissing: sessionSheetDismissing) {
     case .raised:
-      messageFieldFocused = true
+      if !messageFieldFocused {
+        withAnimation(DockedKeyboard.focusAnimation) {
+          messageFieldFocused = true
+        }
+      }
       return true
     case .deferredToSheetDismiss:
-      sheetRestoresFocus = true
+      if !sheetRestoresFocus {
+        sheetRestoresFocus = true
+      }
       return false
     case .refused:
       return false
+    }
+  }
+
+  func deferFocusUntilSheetDismissed(_ dismissing: UIViewController, perform: @escaping @MainActor () -> Void) {
+    let restore = modelListFocusRestore
+    if let coordinator = dismissing.transitionCoordinator {
+      coordinator.animate(alongsideTransition: nil) { context in
+        guard !context.isCancelled else { return }
+        restore.schedule(after: .milliseconds(16), perform)
+      }
+    } else {
+      restore.schedule(after: .milliseconds(16), perform)
     }
   }
 
@@ -317,14 +344,50 @@ private struct SheetDragProbe: UIViewRepresentable {
 /// Handing the keyboard back to the message field: UIKit refuses while a sheet
 /// over it is still leaving (or while the field refuses focus), and focus state
 /// only follows a responder that actually took it.
+@MainActor
 enum MessageFieldFocusHandback: Equatable {
   case raised
   /// Refused while the session sheet leaves: its `onDismiss` tries again.
   case deferredToSheetDismiss
   case refused
 
-  @MainActor
+  private static var inFlightResponders: Set<ObjectIdentifier> = []
+
+  static func isHandingBack(_ responder: UIResponder) -> Bool {
+    !inFlightResponders.isEmpty && inFlightResponders.contains(ObjectIdentifier(responder))
+  }
+
+  static func dismissingSheet(above field: UIResponder) -> UIViewController? {
+    guard let view = field as? UIView, let window = view.window else { return nil }
+    var controller = window.rootViewController
+    while let current = controller {
+      if current.isBeingDismissed, !view.isDescendant(of: current.view) { return current }
+      controller = current.presentedViewController
+    }
+    return nil
+  }
+
+  private static func hasPresentedController(above field: UIResponder) -> Bool {
+    guard let view = field as? UIView, let window = view.window else { return false }
+    var controller = window.rootViewController?.presentedViewController
+    while let current = controller {
+      if !view.isDescendant(of: current.view) { return true }
+      controller = current.presentedViewController
+    }
+    return false
+  }
+
   static func attempt(_ field: UIResponder, sessionSheetDismissing: Bool) -> Self {
+    if field.isFirstResponder { return .raised }
+    if dismissingSheet(above: field) != nil || hasPresentedController(above: field) {
+      return sessionSheetDismissing ? .deferredToSheetDismiss : .refused
+    }
+    let id = ObjectIdentifier(field)
+    if inFlightResponders.contains(id) {
+      return sessionSheetDismissing ? .deferredToSheetDismiss : .refused
+    }
+    inFlightResponders.insert(id)
+    defer { inFlightResponders.remove(id) }
     if field.becomeFirstResponder() { return .raised }
     return sessionSheetDismissing ? .deferredToSheetDismiss : .refused
   }

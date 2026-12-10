@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import SwiftUI
 
@@ -117,3 +118,4 @@ struct OnboardingPlaygroundControls: View {
     }
   }
 }
+#endif

@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import Foundation
+import ImageIO
 import SwiftUI
 import Testing
 import UIKit
@@ -63,6 +64,167 @@ struct MediaDecodeTests {
     let small = try #require(ImageDownsampling.thumbnail(Self.png(width: 400, height: 300)))
     #expect(Self.pixels(small) == CGSize(width: 400, height: 300))
     #expect(small.scale == 1)
+  }
+
+  private static func standardPNG(width: Int, height: Int, color: UIColor = .systemBlue) -> Data {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.preferredRange = .standard
+    return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).pngData { context in
+      color.setFill()
+      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    }
+  }
+
+  private static func rotatedJPEG(width: Int, height: Int, exifOrientation: Int) -> Data? {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.preferredRange = .standard
+    let rendered = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+      UIColor.systemGreen.setFill()
+      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    }
+    guard let cgImage = rendered.cgImage else { return nil }
+    let output = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(output, "public.jpeg" as CFString, 1, nil) else {
+      return nil
+    }
+    let properties: [CFString: Any] = [kCGImagePropertyOrientation: exifOrientation]
+    CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    return output as Data
+  }
+
+  @Test
+  func cachedThumbnailIsLookupOnlyAndNeverDecodesColdBytes() {
+    let data = Self.standardPNG(width: 1440, height: 900)
+    let attachment = OpenCodeImageAttachment(id: "cold-shot", data: data, mime: "image/png")
+    let cache = DecodedImageCache()
+    withDependencies {
+      $0.transcriptImageCache = cache
+    } operation: {
+      #expect(MediaReferenceResolver.cachedThumbnail(for: attachment) == nil)
+      #expect(MediaReferenceResolver.cachedThumbnail(
+        for: attachment, maxLongEdge: ImageDownsampling.mosaicThumbnailLongEdge
+      ) == nil)
+      #expect(cache.retainedBytes == 0, "cold lookup must not decode or insert pixels")
+    }
+  }
+
+  @Test
+  func headerPixelSizeReadsDimensionsAndExifOrientationWithoutDecodingPixels() throws {
+    let data = Self.standardPNG(width: 1440, height: 900)
+    let attachment = OpenCodeImageAttachment(id: "hdr-shot", data: data, mime: "image/png")
+    let cache = DecodedImageCache()
+    try withDependencies {
+      $0.transcriptImageCache = cache
+    } operation: {
+      let size = try #require(MediaReferenceResolver.headerPixelSize(for: attachment))
+      #expect(size == CGSize(width: 1440, height: 900))
+      #expect(cache.retainedBytes == 0, "header read must not retain decoded pixels")
+      #expect(MediaReferenceResolver.cachedThumbnail(for: attachment) == nil)
+
+      // Quarter-turn EXIF orientation (6 = 90° CW) reports swapped display dimensions.
+      let rotated = try #require(Self.rotatedJPEG(width: 18, height: 32, exifOrientation: 6))
+      #expect(ImageDownsampling.displayPixelSize(of: rotated) == CGSize(width: 32, height: 18))
+      #expect(cache.retainedBytes == 0)
+
+      // Missing bytes return nil.
+      let empty = OpenCodeImageAttachment(id: "empty-shot", mediaHash: Self.hashA, mime: "image/png")
+      #expect(MediaReferenceResolver.headerPixelSize(for: empty) == nil)
+    }
+  }
+
+  @Test
+  func thirtyMosaicTilesFitInsideDefaultDecodedImageCacheWithZeroEviction() async throws {
+    let data = Self.standardPNG(width: 1440, height: 900)
+    let tileEdge = ImageDownsampling.mosaicThumbnailLongEdge
+    let cache = DecodedImageCache()
+    try await withDependencies {
+      $0.transcriptImageCache = cache
+    } operation: {
+      let sample = try #require(ImageDownsampling.mosaicThumbnail(data))
+      #expect(Self.pixels(sample) == CGSize(width: 640, height: 400))
+      #expect(sample.size == CGSize(width: 1440, height: 900), "keeps original point size")
+      let tileBytes = DecodedImageCache.pixelBytes(sample)
+      #expect(tileBytes < 1_500_000, "each 1440x900 mosaic tile stays under 1.5 MB RGBA")
+
+      let count = 30
+      for index in 0..<count {
+        let decoded = try #require(await MediaReferenceResolver.decodeThumbnail(
+          id: "mosaic-shot-\(index)",
+          data: data,
+          mediaHash: nil,
+          maxLongEdge: tileEdge
+        ))
+        #expect(DecodedImageCache.pixelBytes(decoded) == tileBytes)
+      }
+      #expect(cache.retainedBytes == count * tileBytes)
+      #expect(cache.retainedBytes <= DecodedImageCache.defaultByteLimit)
+      for index in 0..<count {
+        #expect(
+          MediaReferenceResolver.cachedThumbnail(id: "mosaic-shot-\(index)", mediaHash: nil, maxLongEdge: tileEdge) != nil,
+          "tile \(index) must not be evicted"
+        )
+      }
+
+      // Separate bucket keys: a 640 px tile never pollutes the 1,600 px viewer/single key.
+      #expect(MediaReferenceResolver.thumbnailCacheKey(id: "mosaic-shot-0", mediaHash: nil, maxLongEdge: tileEdge)
+        != MediaReferenceResolver.thumbnailCacheKey(id: "mosaic-shot-0", mediaHash: nil))
+      #expect(MediaReferenceResolver.cachedThumbnail(id: "mosaic-shot-0", mediaHash: nil) == nil)
+
+      // Tapping a mosaic tile opens immediately on the cached 640 px tile (no sync 1,600 px hitch)
+      // and carries `original` bytes so the viewer upgrades to full 1440x900 off the main actor.
+      let attachment = OpenCodeImageAttachment(id: "mosaic-shot-0", data: data, mime: "image/png")
+      let preview = try #require(TranscriptImagePreview(attachments: [attachment], selectedID: attachment.id, label: "Tool image"))
+      let placeholder = try #require(preview.pages[0].image)
+      #expect(Self.pixels(placeholder) == CGSize(width: 640, height: 400))
+      #expect(MediaReferenceResolver.cachedThumbnail(id: "mosaic-shot-0", mediaHash: nil) == nil)
+      let originalBytes = try #require(preview.pages[0].original)
+      let fullImage = try #require(await MediaReferenceResolver.original(data: originalBytes, mediaHash: nil, server: nil))
+      #expect(Self.pixels(fullImage) == CGSize(width: 1440, height: 900))
+
+      // Extreme aspect ratios in a mosaic clamp at thumbnailLongEdge (1,600 px).
+      let extreme = try #require(ImageDownsampling.mosaicThumbnail(Self.standardPNG(width: 1000, height: 6000)))
+      let extremePixels = Self.pixels(extreme)
+      #expect(max(extremePixels.width, extremePixels.height) <= CGFloat(ImageDownsampling.thumbnailLongEdge))
+    }
+  }
+
+  @Test
+  func thumbnailDecodeLimiterCancelsQueuedWaitersWithoutLeakingSlots() async {
+    let limiter = ThumbnailDecodeLimiter(maxConcurrent: 2)
+    #expect(await limiter.acquire())
+    #expect(await limiter.acquire())
+
+    let queued = Task { await limiter.acquire() }
+    try? await Task.sleep(for: .milliseconds(20))
+    queued.cancel()
+    #expect(await queued.value == false)
+
+    limiter.release()
+    limiter.release()
+    #expect(await limiter.acquire())
+    limiter.release()
+
+    // A pre-cancelled decode never runs or inserts into DecodedImageCache.
+    let cache = DecodedImageCache()
+    let data = Self.standardPNG(width: 64, height: 64)
+    let cancelled = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return await withDependencies {
+        $0.transcriptImageCache = cache
+      } operation: {
+        await MediaReferenceResolver.decodeThumbnail(
+          id: "cancelled-shot",
+          data: data,
+          mediaHash: nil,
+          maxLongEdge: ImageDownsampling.mosaicThumbnailLongEdge
+        )
+      }
+    }
+    #expect(await cancelled.value == nil)
+    #expect(cache.retainedBytes == 0)
   }
 
   @Test

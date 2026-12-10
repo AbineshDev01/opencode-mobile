@@ -22,8 +22,9 @@ final class SettingsLifecycleTests: SessionLabUITestCase {
 
   private func startLab(_ arguments: [String] = [], environment extra: [String: String] = [:]) async throws {
     try await start(
-      mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab",
-      launchArguments: arguments, environment: launchEnvironment.merging(extra) { $1 }
+      mode: "markdown",
+      launchArguments: arguments,
+      environment: launchEnvironment.merging(extra) { $1 }
     )
   }
 
@@ -94,7 +95,7 @@ final class SettingsLifecycleTests: SessionLabUITestCase {
       XCTAssertFalse(app.buttons["experimental-model-picker"].exists, "Sheet and Grow from Composer are gone")
       XCTAssertFalse(app.switches["experimental-composer-autocomplete"].exists, "Autocomplete is always on")
       XCTAssertFalse(app.switches["experimental-project-icons"].exists, "Project Icons are always on")
-      XCTAssertFalse(app.switches["experimental-welcome-preview"].exists, "Welcome Preview is in Playgrounds")
+      XCTAssertFalse(app.switches["experimental-welcome-preview"].exists, "Welcome Preview was removed")
       XCTAssertFalse(app.switches["experimental-transcript-drag"].exists, "Drag from Transcript graduated")
       XCTAssertFalse(app.switches["experimental-new-messages-divider"].exists, "The divider is always on")
       XCTAssertFalse(app.switches["experimental-image-link-previews"].exists, "Image Link Previews are always on")

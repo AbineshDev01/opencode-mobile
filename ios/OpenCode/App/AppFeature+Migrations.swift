@@ -9,6 +9,7 @@ extension AppFeature {
     ExperimentalFeature.removeRetiredSwitches(in: defaultAppStorage)
     removeAgentSelectionFromAllIfNeeded()
     ExperimentalFeature.adoptNewExperimentsIntoAll()
+    shareInbox.syncDictation(experimentalFeatures(.shareSheetDictation))
     removeRetiredOrbStyles()
     removeConsoleSignInIfNeeded()
 #if APP_STORE

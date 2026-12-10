@@ -155,7 +155,7 @@ nonisolated struct ComposerAttachmentPersistenceTests {
 
     // Send: the draft clears and the prompt goes to the outbox with the same attachment.
     let prompt = pending("msg_1", [photo])
-    persistence.clearDraft(serverID, sessionID, false)
+    persistence.clearDraft(serverID, sessionID)
     persistence.recordOutbox(serverID, sessionID, nil, "/repo", "ses_new", nil, prompt, false, nil)
     await persistence.flush()
     #expect(persistence.retainedAttachmentBytes() == photo.data.count)

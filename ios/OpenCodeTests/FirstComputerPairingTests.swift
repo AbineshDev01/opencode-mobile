@@ -158,6 +158,57 @@ struct FirstComputerPairingTests {
   }
 
   @Test
+  func aBrandNewHomeOnlyComputerWithNoSessionsOpensReadyHomeDraftWithStarters() async {
+    let home = OpenCodeProject(id: "global", name: "Home", directory: "/home/exedev")
+    let snapshot = OpenCodeHomeSnapshot(projects: [home], sessions: [], activeSessionIDs: [])
+    let gates = Gates()
+    let store = pairingStore(snapshot: snapshot, gates: gates)
+    await pairAndLand(store, gates, snapshot: snapshot, arrival: .firstComputer)
+    await store.receive(\.home.firstComputerPaired) {
+      let draft = $0.home?.makeDraft(directory: "/home/exedev", reason: "you paired your first computer")
+      $0.home?.sessionDetail = draft
+      $0.home?.sessionDetail?.starterPrompts = SessionFeature.State.firstHomeSessionStarters
+    }
+    #expect(store.state.home?.sessionDetail?.draftProject?.name == "Home")
+    #expect(store.state.home?.sessionDetail?.draftProject?.directory == "/home/exedev")
+    #expect(store.state.home?.drawerOpenRequest == nil)
+  }
+
+  @Test
+  func aBrandNewZeroProjectComputerOpensHomeStartersAndHydratesLateDefaultDirectory() async {
+    @Shared(.newSessionStart) var start
+    let previousStart = start
+    $start.withLock { $0 = .recentProject }
+    defer { $start.withLock { $0 = previousStart } }
+    let snapshot = OpenCodeHomeSnapshot(projects: [], sessions: [], activeSessionIDs: [])
+    let gates = Gates()
+    let store = pairingStore(snapshot: snapshot, gates: gates)
+    await pairAndLand(store, gates, snapshot: snapshot, arrival: .firstComputer)
+    await store.receive(\.home.firstComputerPaired) {
+      let draft = $0.home?.makeDraft(directory: nil, reason: "you paired your first computer")
+      $0.home?.sessionDetail = draft
+      $0.home?.sessionDetail?.starterPrompts = SessionFeature.State.firstHomeSessionStarters
+    }
+    #expect(store.state.home?.sessionDetail?.draftProject == nil)
+
+    // Late defaultDirectoryLoaded hydrates the untouched draft with a friendly "Home" project.
+    await store.send(.home(.defaultDirectoryLoaded("/home/exedev"))) {
+      $0.home?.defaultDirectory = "/home/exedev"
+      $0.home?.sessionDetail?.draftProject = OpenCodeProject(
+        id: "folder:/home/exedev", name: "Home", directory: "/home/exedev"
+      )
+      $0.home?.persistSnapshot(at: Date(timeIntervalSince1970: 0))
+    }
+
+    // A later defaultDirectoryLoaded does not overwrite an already-hydrated draftProject.
+    await store.send(.home(.defaultDirectoryLoaded("/srv/other"))) {
+      $0.home?.defaultDirectory = "/srv/other"
+      $0.home?.persistSnapshot(at: Date(timeIntervalSince1970: 0))
+    }
+    #expect(store.state.home?.sessionDetail?.draftProject?.directory == "/home/exedev")
+  }
+
+  @Test
   func aSecondComputerOpensTheDrawerAndStillShakesHands() async {
     let haptics = LockIsolated<[String]>([])
     let elsewhere = OpenCodeServer(url: "http://10.0.0.9:4096", username: "opencode", password: "c")

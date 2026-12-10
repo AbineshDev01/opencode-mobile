@@ -22,7 +22,7 @@ final class NewSessionLabTests: SessionLabUITestCase {
   private func shown(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
 
   private func openNewSession(_ arguments: [String], environment: [String: String]? = nil) async throws {
-    try await start(mode: "markdown", expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: arguments, environment: environment)
+    try await start(mode: "markdown", launchArguments: arguments, environment: environment)
     try await openDrawer()
     tap(button("New Session"))
     XCTAssertTrue(allProjects.waitForExistence(timeout: 8))

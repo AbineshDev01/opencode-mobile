@@ -9,16 +9,16 @@ extension TranscriptListViewController {
     let visibleItems = collectionView.indexPathsForVisibleItems.sorted().compactMap { dataSource.itemIdentifier(for: $0) }
     let candidates = visibleItems + dataSource.snapshot().itemIdentifiers
     for item in candidates {
-      guard case let .message(stableID) = item, case let .entry(entry, _, _)? = messageRowsByStableID[stableID] else { continue }
+      guard case let .message(stableID) = item, case let .entry(entry, _, _)? = visit.messageRowsByStableID[stableID] else { continue }
       switch entry {
       case .toolGroup:
-        disclosure.toggle(\.toolGroups, stableID, in: entry.id)
+        disclosure.toggle(\.toolGroups, stableID, in: entry.id, playHaptic: false)
         return
       case let .single(.compaction(id, info?)) where info.status == .completed && !info.summary.isEmpty:
-        disclosure.toggle(\.compactions, id, in: entry.id)
+        disclosure.toggle(\.compactions, id, in: entry.id, playHaptic: false)
         return
       case let .replyEnd(_, blocks) where linkPreviews.targets(in: blocks, entryID: entry.id).count > LinkPreviewEntries.shown:
-        disclosure.toggle(\.linkLists, stableID, in: entry.id, crossFades: true)
+        disclosure.toggle(\.linkLists, stableID, in: entry.id, crossFades: true, playHaptic: false)
         return
       default:
         continue
@@ -48,18 +48,18 @@ extension TranscriptListViewController {
     let offset = collectionView.contentOffset.y
     // Only the promotion's net change moves the view, on its move's spring.
     // A touch that hasn't moved the list (a tap) doesn't hold it.
-    let held = isUserGestureActive || collectionView.isDragging || collectionView.isDecelerating
-    guard behavior.mode == .following, !held, !isApplyingPromotionInPlace,
+    let held = visit.isUserGestureActive || collectionView.isDragging || collectionView.isDecelerating
+    guard visit.behavior.mode == .following, !held, !isApplyingPromotionInPlace,
           offset > contentOffsetBounds.upperBound + 0.5 else { return }
-    if let kind = bottomSpring?.kind, kind == .keyboard || kind == .jump { return }
-    let keyboardMoving = AnimationTimeScale.shared.now() < keyboardMotionEnds || pinnedGeometry.map { $0.height != currentPinGeometry.height } == true
-    if !keyboardMoving, CACurrentMediaTime() < arrivalsGlideAfter {
+    if let kind = visit.bottomSpring?.kind, kind == .keyboard || kind == .jump { return }
+    let keyboardMoving = AnimationTimeScale.shared.now() < keyboardMotionEnds || visit.pinnedGeometry.map { $0.height != currentPinGeometry.height } == true
+    if !keyboardMoving, CACurrentMediaTime() < visit.arrivalsGlideAfter {
       // Opening or catching up: the rows are settling, so land.
       stopBottomSpring()
       pinToBottom()
       return
     }
-    if !keyboardMoving, !growths.isEmpty {
+    if !keyboardMoving, !visit.growths.isEmpty {
       // Rows growing in fill the space first (the reply's end taking
       // Working's place); what remains settles once they have.
       return
@@ -72,7 +72,7 @@ extension TranscriptListViewController {
       PromotionMotion.animate {
         self.moveOffset(to: self.contentOffsetBounds.upperBound)
       }
-      pinnedGeometry = currentPinGeometry
+      visit.pinnedGeometry = currentPinGeometry
     } else if !reduceMotion {
       springToBottom(kind: keyboardMoving ? .keyboard : .settle)
     } else {
@@ -86,7 +86,7 @@ extension TranscriptListViewController {
   /// instead, and closes on the disclosure's spring while the view settles
   /// onto the top, so the rows glide up into the place.
   func closeTopGap() {
-    guard !isJumpGliding, bottomSpring == nil, revealGlide == nil, !isStartingReveal else { return }
+    guard !isJumpGliding, visit.bottomSpring == nil, visit.revealGlide == nil, !visit.isStartingReveal else { return }
     let baseInset = topGapBaseInset ?? collectionView.contentInset.top
     let unheldLowerBound = -(collectionView.adjustedContentInset.top - (collectionView.contentInset.top - baseInset))
     guard contentOffsetBounds.upperBound <= unheldLowerBound + 0.5 else { return }
@@ -111,7 +111,7 @@ extension TranscriptListViewController {
     collectionView.contentInset.top = inset + held + gap
     // Where the top rests once the inset is back at its base.
     let target = top + held
-    topGapClosesAt = AnimationTimeScale.shared.now() + Motion.collapse.curve().duration * 1.5
+    visit.topGapClosesAt = AnimationTimeScale.shared.now() + Motion.collapse.curve().duration * 1.5
     topGapGeneration += 1
     let generation = topGapGeneration
     // The room is held from this update; the spring starts on the next turn,
@@ -120,7 +120,7 @@ extension TranscriptListViewController {
     DispatchQueue.main.async { [weak self] in
       guard let self, generation == topGapGeneration, let base = topGapBaseInset else { return }
       topGapBaseInset = nil
-      topGapClosesAt = AnimationTimeScale.shared.now() + Motion.collapse.curve().duration * 1.5
+      visit.topGapClosesAt = AnimationTimeScale.shared.now() + Motion.collapse.curve().duration * 1.5
       isMovingOffset = true
       defer { isMovingOffset = false }
       Motion.collapse.animate(reduceMotion: false) {
@@ -134,7 +134,10 @@ extension TranscriptListViewController {
   /// leaving the reader where they are: one standing past the end is at the
   /// bottom, and whoever takes over from here settles them onto it.
   func releaseHeldSpace() {
-    guard trailingSpace > 0 else { return }
+    guard trailingSpace > 0 else {
+      heldSpaceDrain = HeldSpaceDrain()
+      return
+    }
     let offset = collectionView.contentOffset.y
     trailingSpace = 0
     heldSpaceDrain = HeldSpaceDrain()
@@ -170,12 +173,12 @@ extension TranscriptListViewController {
     // Bands drawing themselves with the row follow its edge's animation;
     // without one, they start now.
     defer { disclosure.startMotions(at: AnimationTimeScale.shared.now()) }
-    let item = ItemID.message(entryStableIDs[entryID] ?? entryID)
+    let item = ItemID.message(visit.entryStableIDs[entryID] ?? entryID)
     guard isViewLoaded, hasLaidOutContent, let indexPath = dataSource.indexPath(for: item),
           let cell = collectionView.cellForItem(at: indexPath) else { return toggle() }
     stopBottomSpring()
     // The disclosure moves the row's edge from here; it measures afresh.
-    growths[item] = nil
+    visit.growths[item] = nil
     collectionView.stopScrollingAndZooming()
     // Stopping a deceleration settles nothing: space held under it goes here.
     releaseHeldSpace()
@@ -234,7 +237,7 @@ extension TranscriptListViewController {
       }
     }
     if animated {
-      Motion.layout.animate(DisclosureMotion.phase(opening: opening), reduceMotion: false, animations: resize) { [weak self] _ in
+      DisclosureMotion.animate(opening: opening, animations: resize) { [weak self] _ in
         guard let self, motion == disclosureMotion else { return }
         clearDisclosureMasks()
       }
@@ -252,7 +255,7 @@ extension TranscriptListViewController {
     }
 #endif
     handleBehavior(.disclosureToggled(viewport))
-    captureBrowsingLayoutAnchor(stableID: prependLayoutAnchor?.stableID)
+    captureBrowsingLayoutAnchor(stableID: visit.prependLayoutAnchor?.stableID)
     reportLayoutChanged()
   }
 
@@ -348,8 +351,8 @@ extension TranscriptListViewController {
     var morphs: [Morph] = []
     for item in items {
       guard case let .message(stableID) = item, let cell = visibleCell(for: item),
-            let old = message(oldRows[stableID]), let new = message(messageRowsByStableID[stableID]) else { continue }
-      let oldRun = oldRuns[stableID] ?? .alone, newRun = userRunsByStableID[stableID] ?? .alone
+            let old = message(oldRows[stableID]), let new = message(visit.messageRowsByStableID[stableID]) else { continue }
+      let oldRun = oldRuns[stableID] ?? .alone, newRun = visit.userRunsByStableID[stableID] ?? .alone
       let oldLabel = old.pending != nil && !oldRun.joinsAbove
       let newLabel = new.pending != nil && !newRun.joinsAbove
       let undims = old.pending != nil && new.pending == nil
@@ -430,7 +433,9 @@ extension TranscriptListViewController {
         label.tag = Self.morphViewTag
         cell.insertSubview(label, belowSubview: content)
         morphLabels[morph.item] = label
-        morphLabelShown[morph.item] = morph.labelShown
+#if DEBUG
+        visit.morphLabelShown[morph.item] = morph.labelShown
+#endif
       }
       if let snapshot = morph.snapshot {
         snapshot.frame = CGRect(origin: CGPoint(x: 0, y: morph.snapshotTop), size: snapshot.bounds.size)
@@ -497,8 +502,8 @@ extension TranscriptListViewController {
     anchor: PositionAnchor,
     appended: Bool = false
   ) {
-    heldHeights = held
-    heldResizedItems = [:]
+    visit.heldHeights = held
+    visit.heldResizedItems = [:]
     apply(snapshot, animatingDifferences: false, anchor: anchor, appended: appended)
     let cells = held.keys.compactMap(visibleCell(for:))
     // Without Core Animation's implicit actions, but not inside
@@ -509,12 +514,12 @@ extension TranscriptListViewController {
     cells.forEach { $0.layoutIfNeeded() }
     collectionView.layoutIfNeeded()
     CATransaction.commit()
-    heldHeights = [:]
+    visit.heldHeights = [:]
     // Nothing changed height (a read that only refreshes a row's content):
     // a new spring would only retarget the motion already under way.
-    guard !heldResizedItems.isEmpty else { return }
-    let growing = heldResizedItems.filter { item, measured in measured > (held[item] ?? measured) }.keys.compactMap(visibleCell(for:))
-    heldResizedItems = [:]
+    guard !visit.heldResizedItems.isEmpty else { return }
+    let growing = visit.heldResizedItems.filter { item, measured in measured > (held[item] ?? measured) }.keys.compactMap(visibleCell(for:))
+    visit.heldResizedItems = [:]
     // A row that grows is laid out at its full height at once: an edge
     // growing with it on the spring keeps its new content from drawing over
     // the rows below, as a disclosure's does.

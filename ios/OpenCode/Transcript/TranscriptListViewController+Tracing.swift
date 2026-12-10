@@ -43,7 +43,7 @@ extension TranscriptListViewController {
     // the trailing label: the row the label could reach is the one above it.
     let above = new.firstIndex(of: promoted).flatMap { index in
       new[..<index].last { item in
-        guard case let .message(stableID) = item, case let .entry(entry, _, _)? = messageRowsByStableID[stableID] else { return true }
+        guard case let .message(stableID) = item, case let .entry(entry, _, _)? = visit.messageRowsByStableID[stableID] else { return true }
         return !TranscriptTimeStamps.isStamp(entry)
       }
     }
@@ -59,7 +59,7 @@ extension TranscriptListViewController {
       let picture = morphSnapshots[promoted].flatMap { $0.layer.presentation()?.opacity }
       let label = morphLabels[promoted].flatMap { view -> PromotionTrace.Point? in
         guard view.layer.presentation() != nil, let point = PromotionTrace.screen(view.layer, in: window.layer) else { return nil }
-        return (point.y, point.alpha * (morphLabelShown[promoted] ?? 1))
+        return (point.y, point.alpha * (visit.morphLabelShown[promoted] ?? 1))
       }
       // The bottom of what the row above draws (its bubble overhangs its
       // cell in a run), where the label must never reach.
@@ -92,7 +92,7 @@ extension TranscriptListViewController {
     var snapshot = dataSource.snapshot()
     for item in snapshot.itemIdentifiers.reversed() {
       guard case let .message(stableID) = item,
-            let message = messageRowsByStableID[stableID].flatMap(Self.userMessage),
+            let message = visit.messageRowsByStableID[stableID].flatMap(Self.userMessage),
             message.isFromAgent else { continue }
       agentReveal.replay(message.id, at: AnimationTimeScale.shared.referenceNow())
       let anchor = capturePositionAnchor()
@@ -121,7 +121,7 @@ extension TranscriptListViewController {
     let previousIDs = snapshotTrace.previous
     let change = snapshotTrace.record(sessionID: configuration.sessionID, ids: ids, now: Date().timeIntervalSince1970)
     let rows = ids.compactMap { id -> [String: String]? in
-      switch messageRowsByStableID[id] {
+      switch visit.messageRowsByStableID[id] {
       case let .entry(entry, _, _):
         guard let promptID = entry.userMessageID else { return nil }
         return ["promptID": promptID, "rowID": id, "entryID": entry.id, "phase": "delivered"]
@@ -155,7 +155,7 @@ extension TranscriptListViewController {
   }
   /// Rows whose change waits for a morph to land.
   var deferredRowsForTesting: Set<String> {
-    Set(deferredReconfigure.compactMap { if case let .message(id) = $0 { id } else { nil } })
+    Set(visit.deferredReconfigure.compactMap { if case let .message(id) = $0 { id } else { nil } })
   }
 #endif
 
@@ -167,13 +167,13 @@ extension TranscriptListViewController {
       guard let item = dataSource.itemIdentifier(for: indexPath), let cell = collectionView.cellForItem(at: indexPath) else { return nil }
       var key: String?
       if case let .message(stableID) = item {
-        switch messageRowsByStableID[stableID] {
+        switch visit.messageRowsByStableID[stableID] {
         case let .entry(entry, _, _)?: key = entry.userMessageID
         case let .queued(input, _)?: key = input.id
         case nil: break
         }
       }
-      return TranscriptMotionTrace.Row(id: Self.traceID(item), kind: rowKind(of: item, in: messageRowsByStableID), key: key, cell: cell)
+      return TranscriptMotionTrace.Row(id: Self.traceID(item), kind: rowKind(of: item, in: visit.messageRowsByStableID), key: key, cell: cell)
     }
     // Cells UIKit is still animating out after their rows left.
     let visible = Set(collectionView.visibleCells.map(ObjectIdentifier.init))
@@ -182,8 +182,8 @@ extension TranscriptListViewController {
       .map { TranscriptMotionTrace.Row(id: "leaving", kind: "leaving", key: nil, cell: $0) }
     let now = AnimationTimeScale.shared.now()
     var motions: [String] = []
-    if let kind = bottomSpring?.kind { motions.append(kind.rawValue) }
-    if !growths.isEmpty { motions.append("grow") }
+    if let kind = visit.bottomSpring?.kind { motions.append(kind.rawValue) }
+    if !visit.growths.isEmpty { motions.append("grow") }
     if !sendFlights.isEmpty { motions.append("flight") }
     if isAnimatingDisclosure { motions.append("disclosure") }
     if isPromoting { motions.append("promotion") }
@@ -192,27 +192,27 @@ extension TranscriptListViewController {
     // Riding the composer's own animation to a new height (`BottomChrome`).
     if keyboardMove == nil, abs(targetComposerHeight - composerHeight) > 0.5 { motions.append("chrome") }
     if !demotedCells.isEmpty { motions.append("demote") }
-    if now < topGapClosesAt { motions.append("top-close") }
-    if revealGlide != nil { motions.append("reveal") }
+    if now < visit.topGapClosesAt { motions.append("top-close") }
+    if visit.revealGlide != nil { motions.append("reveal") }
     if dividerMotion != nil { motions.append("divider") }
 
-    let phase = !hasLaidOutContent ? "opening" : CACurrentMediaTime() < arrivalsGlideAfter ? "settle" : "live"
+    let phase = !hasLaidOutContent ? "opening" : CACurrentMediaTime() < visit.arrivalsGlideAfter ? "settle" : "live"
     return TranscriptMotionTrace.Probe(
       sessionID: configuration.sessionID, scrollView: collectionView, rows: rows + leaving, motions: motions,
-      phase: phase, reduceMotion: reduceMotion, browsing: behavior.mode == .browsing, trailingSpace: trailingSpace,
+      phase: phase, reduceMotion: reduceMotion, browsing: visit.behavior.mode == .browsing, trailingSpace: trailingSpace,
       composerTop: scrollEdgeBridge.composerTopView?.superview
     )
   }
 
   var traceProbe: TranscriptScrollTrace.Probe {
     // Drift is measured on the row being read, as reloads hold it.
-    let anchorID = behavior.mode == .browsing ? (prependLayoutAnchor?.stableID ?? readingStableID()) : firstVisibleStableID()
+    let anchorID = visit.behavior.mode == .browsing ? (visit.prependLayoutAnchor?.stableID ?? readingStableID()) : firstVisibleStableID()
     return TranscriptScrollTrace.Probe(
       anchorID: anchorID,
       minY: { [weak self] in self?.layoutMinY(forStableID: $0) },
-      isFollowing: behavior.mode == .following,
+      isFollowing: visit.behavior.mode == .following,
       trailingSpace: trailingSpace,
-      isExempt: reduceMotion || !hasLaidOutContent || (behavior.mode == .following && CACurrentMediaTime() < arrivalsGlideAfter)
+      isExempt: reduceMotion || !hasLaidOutContent || (visit.behavior.mode == .following && CACurrentMediaTime() < visit.arrivalsGlideAfter)
         || AnimationTimeScale.shared.now() < keyboardMotionEnds,
       tailID: traceTailID(),
       visibleIDs: collectionView.indexPathsForVisibleItems.compactMap(dataSource.itemIdentifier(for:)).map(Self.traceID),

@@ -1,5 +1,7 @@
 import ComposableArchitecture
 import Foundation
+import PhotosUI
+import SwiftUI
 import Testing
 import UIKit
 @testable import OpenCode
@@ -78,13 +80,13 @@ struct SessionSwitchTests {
     home.sessionDetail?.items = [user, stale, partial]
     home.sessionDetail = home.makeDetail(for: session("other"), cachedItems: [])
     #expect(home.transcriptCache["root"] == [user, stale, partial])
-    home.refreshingTranscripts.insert("root")
+    home.backgroundTranscriptReads["root"] = .delayed
     let store = TestStore(initialState: home) { HomeFeature() } withDependencies: {
       $0.date.now = Date(timeIntervalSince1970: 100)
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     await store.send(.cachedTranscriptRefreshed(sessionID: "root", items: [user]))
-    #expect(!store.state.refreshingTranscripts.contains("root"))
+    #expect(store.state.backgroundTranscriptReads["root"] == nil)
     await store.send(.sessionTapped("root"))
     let reopened = try #require(store.state.sessionDetail)
     #expect(reopened.items == [user, partial])
@@ -514,5 +516,598 @@ struct SessionSwitchTests {
       $0.showsDrawerLabel = false
       $0.isDrawerOpen = false
     }
+  }
+
+  @Test func uncachedTapDefersViewReceiptUntilFirstContentFrame() async {
+    let target = OpenCodeSession(
+      id: "uncached",
+      title: "Uncached",
+      projectID: "p",
+      directory: "/project",
+      updatedAt: Date(timeIntervalSince1970: 50),
+      idleMilliseconds: 5_000,
+      viewedMilliseconds: 1_000
+    )
+    let viewed = LockIsolated<[String]>([])
+    let prefetched = LockIsolated<[String]>([])
+    var initial = HomeFeature.State(
+      server: server,
+      snapshot: .init(projects: [], sessions: [session("root"), target], activeSessionIDs: [])
+    )
+    initial.connectionStatus = .connected
+    let items: [OpenCodeTranscriptItem] = [.userText(id: "u1", text: "Hello")]
+    let store = TestStore(initialState: initial) { HomeFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = Date(timeIntervalSince1970: 100)
+      $0.dictation.prepare = {}
+      $0.openCodeClient.transcript = { _, sessionID, _ in
+        if sessionID != target.id { prefetched.withValue { $0.append(sessionID) } }
+        return items
+      }
+      $0.openCodeClient.viewSession = { _, sessionID, _ in
+        viewed.withValue { $0.append(sessionID) }
+      }
+      $0.openCodeClient.sessionFamily = { _, root in .init(sessions: [root], activeSessionIDs: []) }
+      $0.openCodeClient.runningShells = { _, _ in [] }
+      $0.openCodeClient.runningJobs = { _, _ in [] }
+      $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: [], forms: []) }
+      $0.openCodeClient.pendingInputs = { _, _ in [] }
+      $0.openCodeClient.modelCatalog = { _, _ in .init(models: []) }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+
+    await store.send(.sessionTapped(target.id))
+    await store.receive(\.selectedTranscriptResponse)
+    await store.receive(\.sessionDetail.transcriptResponse)
+    await store.receive(\.sessionDetail.acceptedTranscriptUpdated)
+
+    #expect(viewed.value.isEmpty, "POST /view must stay off the wire until the first content frame renders")
+    #expect(prefetched.value.isEmpty, "Uncached acceptedTranscriptUpdated must withhold neighbor prefetch until Frame 1")
+    #expect(store.state.locallyViewedMilliseconds[target.id] == nil, "Local read mark must wait for Frame 1 alongside POST /view")
+    #expect(store.state.sessionDetail?.awaitsInitialViewReceipt == true)
+
+    await store.send(.sessionDetail(.presented(.firstContentFrameRendered)))
+    #expect(store.state.sessionDetail?.awaitsInitialViewReceipt == false)
+    #expect(store.state.locallyViewedMilliseconds[target.id] == 5_000)
+    #expect(await eventually { viewed.value == [target.id] && prefetched.value == ["root"] })
+    await store.skipInFlightEffects(strict: false)
+  }
+
+  @Test func uncachedTapAdoptsCompletedPreflightSynchronouslyAndSkipsDuplicateTaskRefresh() async {
+    let target = session("fast")
+    let items: [OpenCodeTranscriptItem] = [.userText(id: "f1", text: "Fast")]
+    let transcriptCalls = LockIsolated(0)
+    let preflight = OpenCodeClient.PreflightTranscript {
+      .init(result: .success(items), context: .inconclusive, pageCursor: nil, observedSession: nil)
+    }
+    // Let the preflight settle before the tap so sessionTapped adopts it synchronously.
+    _ = await preflight.value()
+
+    let initial = HomeFeature.State(
+      server: server,
+      snapshot: .init(projects: [], sessions: [session("root"), target], activeSessionIDs: [])
+    )
+    let store = TestStore(initialState: initial) { HomeFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = Date(timeIntervalSince1970: 100)
+      $0.openCodeClient.beginTranscript = { _, sessionID, _, _ in
+        guard sessionID == target.id else { return nil }
+        return preflight
+      }
+      $0.openCodeClient.transcript = { _, sessionID, _ in
+        if sessionID == target.id { transcriptCalls.withValue { $0 += 1 } }
+        return items
+      }
+      $0.openCodeClient.viewSession = { _, _, _ in }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+
+    await store.send(.sessionTapped(target.id))
+    await store.receive(\.selectedTranscriptResponse)
+    await store.receive(\.sessionDetail.transcriptResponse)
+    await store.receive(\.sessionDetail.acceptedTranscriptUpdated)
+
+    #expect(store.state.sessionDetail?.initialTranscriptIsFresh == true)
+    #expect(store.state.sessionDetail?.initialTranscriptRequestIsExternal == false)
+    #expect(store.state.sessionDetail?.items == items)
+
+    // SessionView.task arrives after synchronous adoption: must not fire a duplicate .open refresh.
+    await store.send(.sessionDetail(.presented(.task)))
+    #expect(store.state.sessionDetail?.refresh == nil)
+    #expect(transcriptCalls.value == 0)
+    await store.skipInFlightEffects(strict: false)
+  }
+
+  @Test func uncachedTapAdoptsInFlightDrawerPressReadWithoutCancellingIt() async {
+    let target = session("pressed")
+    let items: [OpenCodeTranscriptItem] = [.userText(id: "p1", text: "Head start")]
+    let gate = LockIsolated<AsyncStream<Void>.Continuation?>(nil)
+    let beginCount = LockIsolated(0)
+    let cancelled = LockIsolated(false)
+
+    let initial = HomeFeature.State(
+      server: server,
+      snapshot: .init(projects: [], sessions: [session("root"), target], activeSessionIDs: [])
+    )
+    let store = TestStore(initialState: initial) { HomeFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = Date(timeIntervalSince1970: 100)
+      $0.openCodeClient.beginTranscript = { _, sessionID, _, _ in
+        guard sessionID == target.id else { return nil }
+        beginCount.withValue { $0 += 1 }
+        return OpenCodeClient.PreflightTranscript {
+          let (stream, continuation) = AsyncStream<Void>.makeStream()
+          gate.setValue(continuation)
+          await withTaskCancellationHandler {
+            for await _ in stream { break }
+          } onCancel: {
+            cancelled.setValue(true)
+            continuation.finish()
+          }
+          return .init(result: .success(items), context: .inconclusive, pageCursor: nil, observedSession: nil)
+        }
+      }
+      $0.openCodeClient.transcript = { _, _, _ in items }
+      $0.openCodeClient.viewSession = { _, _, _ in }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+
+    await store.send(.drawerRowPressed(target.id))
+    #expect(beginCount.value == 1)
+    #expect(store.state.backgroundTranscriptReads[target.id]?.preflight != nil)
+
+    // Tapping the same uncached row adopts the touch-down read instead of cancelling & restarting.
+    await store.send(.sessionTapped(target.id))
+    #expect(beginCount.value == 1, "Must reuse the in-flight drawerRowPressed read")
+    #expect(!cancelled.value, "Adopting the read must not cancel its underlying HTTP task")
+    #expect(await eventually { gate.value != nil })
+
+    gate.withValue {
+      $0?.yield()
+      $0?.finish()
+    }
+    await store.receive(\.selectedTranscriptResponse)
+    await store.receive(\.sessionDetail.transcriptResponse)
+    await store.receive(\.sessionDetail.acceptedTranscriptUpdated)
+    #expect(store.state.sessionDetail?.items == items)
+    await store.skipInFlightEffects(strict: false)
+  }
+
+  @Test func cachedTranscriptTouchReportsWhetherMetadataChanged() {
+    var cache = CachedTranscriptSnapshots()
+    let t0 = Date(timeIntervalSince1970: 1_000)
+    let items: [OpenCodeTranscriptItem] = [.userText(id: "u1", text: "Hi")]
+    cache.upsertEntries(
+      for: server.persistenceID,
+      with: [.init(serverID: server.persistenceID, sessionID: "root", updatedAt: t0, items: items, lastAccessedAt: t0)],
+      now: t0
+    )
+
+    let unchanged = cache.touch(serverID: server.persistenceID, sessionID: "root", at: t0)
+    #expect(!unchanged)
+    let t1 = t0.addingTimeInterval(60)
+    let changed = cache.touch(serverID: server.persistenceID, sessionID: "root", at: t1)
+    #expect(changed)
+    #expect(cache.entries.first?.lastAccessedAt == t1)
+  }
+
+  @Test func sessionTaskStartsOpenRefreshWithoutWaitingForDictationHoldRelease() async {
+    let root = session("root")
+    let (releaseStream, releaseContinuation) = AsyncStream<Void>.makeStream()
+    let detail = SessionFeature.State(
+      server: server,
+      session: root,
+      cachedItems: [.userText(id: "c1", text: "Cached")]
+    )
+    let store = TestStore(initialState: detail) { SessionFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.dictation.releaseHold = { _ in
+        for await _ in releaseStream { break }
+      }
+      $0.openCodeClient.transcript = { _, _, _ in [.userText(id: "c1", text: "Cached")] }
+      $0.openCodeClient.getSession = { _, _ in root }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+
+    await store.send(.task)
+    await store.receive(.refreshRequested(.open))
+    #expect(store.state.nextRefreshID == 1)
+    #expect(store.state.refresh == .init(id: 1, reason: .open))
+    releaseContinuation.finish()
+    await store.skipInFlightEffects(strict: false)
+  }
+
+  @Test func isTranscriptLoadingAvoidsObservingRefreshWhenCachedItemsExist() {
+    var detail = SessionFeature.State(
+      server: server,
+      session: session("root"),
+      cachedItems: [.userText(id: "c1", text: "Cached")]
+    )
+    var invalidated = false
+    withObservationTracking {
+      _ = detail.isTranscriptLoading
+    } onChange: {
+      MainActor.assumeIsolated { invalidated = true }
+    }
+    detail.nextRefreshID = 1
+    detail.refresh = .init(id: 1, reason: .open)
+    #expect(!invalidated, "Cached open refresh state must not invalidate views observing isTranscriptLoading")
+  }
+
+  @Test func liveEventsAndSnapshotChangesDropStaleUncachedBackgroundReadBeforeTap() async {
+    var s1 = session("s1"), s2 = session("s2"), s3 = session("s3")
+    s1.updatedAt = Date(timeIntervalSince1970: 90)
+    s2.updatedAt = Date(timeIntervalSince1970: 80)
+    s3.updatedAt = Date(timeIntervalSince1970: 70)
+    let target = session("uncached")
+    let staleItems: [OpenCodeTranscriptItem] = [.userText(id: "stale", text: "Stale")]
+    let freshItems: [OpenCodeTranscriptItem] = [.userText(id: "fresh", text: "Fresh")]
+    let beginCount = LockIsolated(0)
+    let cancelledCount = LockIsolated(0)
+
+    var initial = HomeFeature.State(
+      server: server,
+      snapshot: .init(projects: [], sessions: [s1, s2, s3, target], activeSessionIDs: [])
+    )
+    initial.connectionStatus = .connected
+    let store = TestStore(initialState: initial) { HomeFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = Date(timeIntervalSince1970: 100)
+      $0.openCodeClient.beginTranscript = { _, sessionID, _, _ in
+        guard sessionID == target.id else { return nil }
+        let attempt = beginCount.withValue {
+          $0 += 1
+          return $0
+        }
+        return OpenCodeClient.PreflightTranscript {
+          let (stream, continuation) = AsyncStream<Void>.makeStream()
+          if attempt <= 2 {
+            await withTaskCancellationHandler {
+              for await _ in stream { break }
+            } onCancel: {
+              cancelledCount.withValue { $0 += 1 }
+              continuation.finish()
+            }
+            return .init(result: .success(staleItems), context: .inconclusive, pageCursor: nil, observedSession: nil)
+          }
+          return .init(result: .success(freshItems), context: .inconclusive, pageCursor: nil, observedSession: nil)
+        }
+      }
+      $0.openCodeClient.transcript = { _, _, _ in freshItems }
+      $0.openCodeClient.viewSession = { _, _, _ in }
+      $0.openCodeClient.homeAttention = { _, _, _ in [] }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+
+    // 1. Live SSE event invalidates an in-flight uncached touch-down read.
+    await store.send(.drawerRowPressed(target.id))
+    #expect(store.state.backgroundTranscriptReads[target.id]?.isFetching == true)
+    await store.send(.serverEvent(.messageInvalidated(sessionID: target.id)))
+    #expect(store.state.backgroundTranscriptReads[target.id] == nil)
+    #expect(await eventually { cancelledCount.value == 1 })
+
+    // 2. Snapshot refresh with updated timestamp invalidates a second uncached read
+    // (s1/s2/s3 fill the 3-slot prefetch lookahead so target stays uncached).
+    await store.send(.drawerRowPressed(target.id))
+    #expect(store.state.backgroundTranscriptReads[target.id]?.isFetching == true)
+    var updatedTarget = target
+    updatedTarget.updatedAt = Date(timeIntervalSince1970: 50)
+    await store.send(.snapshotRefreshed(.init(projects: [], sessions: [s1, s2, s3, updatedTarget], activeSessionIDs: [])))
+    #expect(store.state.backgroundTranscriptReads[target.id] == nil)
+    #expect(await eventually { cancelledCount.value == 2 })
+
+    // 3. Subsequent tap starts a fresh read instead of adopting stale pre-event items.
+    await store.send(.sessionTapped(target.id))
+    #expect(beginCount.value == 3)
+    await store.receive(\.selectedTranscriptResponse)
+    await store.receive(\.sessionDetail.transcriptResponse)
+    await store.receive(\.sessionDetail.acceptedTranscriptUpdated)
+    #expect(store.state.sessionDetail?.items == freshItems)
+    await store.skipInFlightEffects(strict: false)
+  }
+
+  @Test func draftFirstSendAndUnreadyCachedOpenHoldPrefetchUntilSettledAndRendered() async {
+    let root = session("root"), neighbor = session("neighbor")
+    let prefetched = LockIsolated<[String]>([])
+    let rootRefreshGate = LockIsolated<AsyncStream<Void>.Continuation?>(nil)
+
+    // 1. Draft promotion's Frame-1 callback must not fan out neighbor prefetches.
+    var draftHome = HomeFeature.State(
+      server: server,
+      snapshot: .init(projects: [], sessions: [root, neighbor], activeSessionIDs: [])
+    )
+    draftHome.connectionStatus = .connected
+    draftHome.transcriptCache = [root.id: [.userText(id: "r1", text: "Root")]]
+    draftHome.sessionDetail = draftHome.makeDraft()
+    let created = session("created")
+    draftHome.sessions.insert(created, at: 0)
+    draftHome.sessionDetail?.session = created
+    draftHome.sessionDetail?.draftBecameSessionID = created.id
+    draftHome.sessionDetail?.initialTranscriptIsFresh = true
+    draftHome.sessionDetail?.familyReadAt = Date(timeIntervalSince1970: 100)
+    draftHome.sessionDetail?.pendingWorkPollSeconds = SessionFeature.State.settledPendingWorkSeconds
+
+    let draftStore = TestStore(initialState: draftHome) { HomeFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = Date(timeIntervalSince1970: 100)
+      $0.dictation.prepare = {}
+      $0.openCodeClient.transcript = { _, sessionID, _ in
+        prefetched.withValue { $0.append(sessionID) }
+        return [.userText(id: "p", text: "Prefetched")]
+      }
+      $0.openCodeClient.getSession = { _, _ in created }
+      $0.openCodeClient.sessionFamily = { _, s in .init(sessions: [s], activeSessionIDs: []) }
+      $0.openCodeClient.runningShells = { _, _ in [] }
+      $0.openCodeClient.runningJobs = { _, _ in [] }
+      $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: [], forms: []) }
+      $0.openCodeClient.pendingInputs = { _, _ in [] }
+      $0.openCodeClient.modelCatalog = { _, _ in .init(models: []) }
+    }
+    draftStore.exhaustivity = .off(showSkippedAssertions: false)
+    await draftStore.send(.sessionDetail(.presented(.firstContentFrameRendered)))
+    for _ in 0..<10 { await Task.yield() }
+    #expect(prefetched.value.isEmpty, "Draft promotion's Frame-1 callback must not fan out neighbor prefetches")
+    await draftStore.skipInFlightEffects(strict: false)
+
+    // 2. A visible cached open holds neighbor prefetch both if `.open` refresh settles before Frame 1
+    // and if Frame 1 arrives before `.open` refresh settles.
+    var fastCachedHome = HomeFeature.State(
+      server: server,
+      snapshot: .init(projects: [], sessions: [root, neighbor], activeSessionIDs: [])
+    )
+    fastCachedHome.connectionStatus = .connected
+    fastCachedHome.transcriptCache = [root.id: [.userText(id: "r1", text: "Cached")]]
+    fastCachedHome.sessionDetail = fastCachedHome.makeDetail(for: root, cachedItems: fastCachedHome.transcriptCache[root.id])
+    fastCachedHome.sessionDetail?.isVisible = true
+
+    let fastCachedStore = TestStore(initialState: fastCachedHome) { HomeFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = Date(timeIntervalSince1970: 100)
+      $0.dictation.prepare = {}
+      $0.openCodeClient.transcript = { _, sessionID, _ in
+        if sessionID != root.id { prefetched.withValue { $0.append(sessionID) } }
+        return [.userText(id: "p", text: "Prefetched")]
+      }
+      $0.openCodeClient.getSession = { _, _ in root }
+      $0.openCodeClient.sessionFamily = { _, s in .init(sessions: [s], activeSessionIDs: []) }
+      $0.openCodeClient.runningShells = { _, _ in [] }
+      $0.openCodeClient.runningJobs = { _, _ in [] }
+      $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: [], forms: []) }
+      $0.openCodeClient.pendingInputs = { _, _ in [] }
+      $0.openCodeClient.modelCatalog = { _, _ in .init(models: []) }
+    }
+    fastCachedStore.exhaustivity = .off(showSkippedAssertions: false)
+    await fastCachedStore.send(.sessionDetail(.presented(.refreshRequested(.open))))
+    await fastCachedStore.receive(\.sessionDetail.refreshResponse)
+    await fastCachedStore.receive(\.sessionDetail.acceptedTranscriptUpdated)
+    #expect(prefetched.value.isEmpty, "Visible cached open must withhold neighbor prefetch until Frame 1")
+    await fastCachedStore.send(.sessionDetail(.presented(.firstContentFrameRendered)))
+    await fastCachedStore.receive(\.transcriptPrefetched)
+    #expect(prefetched.value == [neighbor.id])
+    await fastCachedStore.skipInFlightEffects(strict: false)
+    prefetched.setValue([])
+
+    // 3. Conversely, when Frame 1 arrives while `.open` refresh is still in flight, neighbor prefetch waits until `.open` refresh settles.
+    var cachedHome = HomeFeature.State(
+      server: server,
+      snapshot: .init(projects: [], sessions: [root, neighbor], activeSessionIDs: [])
+    )
+    cachedHome.connectionStatus = .connected
+    cachedHome.transcriptCache = [root.id: [.userText(id: "r1", text: "Cached")]]
+    cachedHome.sessionDetail = cachedHome.makeDetail(for: root, cachedItems: cachedHome.transcriptCache[root.id])
+    cachedHome.sessionDetail?.isVisible = true
+
+    let cachedStore = TestStore(initialState: cachedHome) { HomeFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = Date(timeIntervalSince1970: 100)
+      $0.dictation.prepare = {}
+      $0.openCodeClient.transcript = { _, sessionID, _ in
+        if sessionID == root.id {
+          let (stream, continuation) = AsyncStream<Void>.makeStream()
+          rootRefreshGate.setValue(continuation)
+          for await _ in stream { break }
+          return [.userText(id: "r1", text: "Settled")]
+        }
+        prefetched.withValue { $0.append(sessionID) }
+        return [.userText(id: "p", text: "Prefetched")]
+      }
+      $0.openCodeClient.getSession = { _, _ in root }
+      $0.openCodeClient.sessionFamily = { _, s in .init(sessions: [s], activeSessionIDs: []) }
+      $0.openCodeClient.runningShells = { _, _ in [] }
+      $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: [], forms: []) }
+      $0.openCodeClient.pendingInputs = { _, _ in [] }
+      $0.openCodeClient.modelCatalog = { _, _ in .init(models: []) }
+    }
+    cachedStore.exhaustivity = .off(showSkippedAssertions: false)
+
+    // Frame 1 renders before `.open` refresh settles (`initialTranscriptIsFresh == false`): no neighbor prefetch yet.
+    await cachedStore.send(.sessionDetail(.presented(.firstContentFrameRendered)))
+    #expect(await eventually { rootRefreshGate.value != nil })
+    #expect(prefetched.value.isEmpty)
+
+    // Release `.open` refresh: once it settles, neighbor prefetch runs.
+    rootRefreshGate.withValue {
+      $0?.yield()
+      $0?.finish()
+    }
+    await cachedStore.receive(\.sessionDetail.refreshResponse)
+    await cachedStore.receive(\.sessionDetail.acceptedTranscriptUpdated)
+    await cachedStore.receive(\.transcriptPrefetched)
+    #expect(prefetched.value == [neighbor.id])
+    await cachedStore.skipInFlightEffects(strict: false)
+  }
+
+  @Test func retappingLoadingUncachedSessionStillSuppressesViewReceiptOnFailure() async {
+    let target = OpenCodeSession(
+      id: "retapped",
+      title: "retapped",
+      projectID: "project",
+      directory: "/project",
+      updatedAt: Date(timeIntervalSince1970: 10),
+      idleMilliseconds: 5_000,
+      viewedMilliseconds: 1_000
+    )
+    let viewed = LockIsolated<[String]>([])
+    let gate = LockIsolated<AsyncStream<Void>.Continuation?>(nil)
+
+    var initial = HomeFeature.State(
+      server: server,
+      snapshot: .init(projects: [], sessions: [session("root"), target], activeSessionIDs: [])
+    )
+    initial.connectionStatus = .connected
+    let store = TestStore(initialState: initial) { HomeFeature() } withDependencies: {
+      $0.continuousClock = ImmediateClock()
+      $0.date.now = Date(timeIntervalSince1970: 100)
+      $0.dictation.prepare = {}
+      $0.openCodeClient.getSession = { _, _ in target }
+      $0.openCodeClient.transcript = { _, sessionID, _ throws(OpenCodeClientError) in
+        if sessionID == target.id {
+          let (stream, continuation) = AsyncStream<Void>.makeStream()
+          gate.setValue(continuation)
+          for await _ in stream { break }
+          throw OpenCodeClientError(message: "Couldn’t load session")
+        }
+        return []
+      }
+      $0.openCodeClient.viewSession = { _, sessionID, _ in
+        viewed.withValue { $0.append(sessionID) }
+      }
+      $0.openCodeClient.homeAttention = { _, _, _ in [] }
+      $0.openCodeClient.sessionFamily = { _, s in .init(sessions: [s], activeSessionIDs: []) }
+      $0.openCodeClient.runningShells = { _, _ in [] }
+      $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: [], forms: []) }
+      $0.openCodeClient.pendingInputs = { _, _ in [] }
+      $0.openCodeClient.modelCatalog = { _, _ in .init(models: []) }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+
+    await store.send(.sessionTapped(target.id))
+    #expect(store.state.sessionDetail?.awaitsInitialViewReceipt == true)
+    #expect(viewed.value.isEmpty)
+
+    // Re-tapping the same row while initial GET /message is still in flight must not send POST /view.
+    await store.send(.sessionTapped(target.id))
+    #expect(store.state.sessionDetail?.awaitsInitialViewReceipt == true)
+    #expect(viewed.value.isEmpty)
+    #expect(await eventually { gate.value != nil })
+
+    gate.withValue {
+      $0?.yield()
+      $0?.finish()
+    }
+    await store.receive(\.selectedTranscriptResponse)
+    await store.receive(\.sessionDetail.transcriptResponse)
+    #expect(store.state.sessionDetail?.awaitsInitialViewReceipt == true)
+
+    await store.send(.sessionDetail(.presented(.visibilityChanged(true))))
+    await store.send(.sessionDetail(.presented(.firstContentFrameRendered)))
+    // Even after a subsequent list snapshot refresh while the failed detail sits visible on screen,
+    // neither phone nor server marks the failed session read.
+    await store.send(.snapshotRefreshed(.init(projects: [], sessions: [session("root"), target], activeSessionIDs: [])))
+    #expect(viewed.value.isEmpty, "A failed initial load must never acknowledge POST /view even after a re-tap")
+    #expect(store.state.locallyViewedMilliseconds[target.id] == nil, "A failed initial load must leave local read state untouched across snapshot refreshes")
+    #expect(store.state.sessions.first { $0.id == target.id }?.viewedMilliseconds == 1_000)
+    await store.skipInFlightEffects(strict: false)
+  }
+
+  @Test func resetForSessionChangeClearsVisitStateHeldSpaceTopGapLinkPreviewsAndJumpCallback() async throws {
+    let linkLoadStarted = LockIsolated(false)
+    let linkGate = LockIsolated<AsyncStream<Void>.Continuation?>(nil)
+    let (controller, firstConfig, list, window) = try withDependencies {
+      $0.linkPreviewClient.load = { _ in
+        linkLoadStarted.setValue(true)
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        linkGate.setValue(continuation)
+        for await _ in stream { break }
+        return .loaded(.init(kind: .page, title: "Late Outgoing Title"))
+      }
+    } operation: {
+      try makeTranscriptListHarness(id: "visit-a", count: 4, reduceMotion: false)
+    }
+    defer { window.isHidden = true }
+
+    let bridge = SessionScrollEdgeBridge()
+    controller.setShowsJumpButton = TranscriptListView.jumpButtonUpdater(for: controller, bridge: bridge)
+
+    // Dirty per-visit state, held space, top gap, disclosures, reveals, and an in-flight link preview.
+    let baseTopInset = list.contentInset.top
+    controller.topGapBaseInset = baseTopInset
+    list.contentInset.top = baseTopInset + 120
+    controller.visit.topGapClosesAt = CACurrentMediaTime() + 5
+    controller.trailingSpace = 64
+    _ = controller.heldSpaceDrain.step(64, timestamp: 1, targetTimestamp: 1 + 1.0 / 60, pixel: 1)
+    controller.writeBottomInset()
+    controller.lastSeenHeight = 920
+    controller.visit.revisedRows[.message("m0")] = CACurrentMediaTime()
+    controller.visit.pendingLinkPreviewRepaints.insert(.message("m0"))
+    controller.visit.catchUpLandsUntil = CACurrentMediaTime() + 5
+    controller.visit.aboveScreenResize = 42
+    controller.visit.aboveScreenResizeBase = 600
+    controller.disclosure.toolGroups.insert("tools-1")
+    _ = controller.agentReveal.arrive("m0", at: 10)
+    let target = try #require(LinkPreviewTarget(URL(string: "https://github.com/acme/widget/pull/1240")!))
+    #expect(target.loadsMetadata)
+    controller.linkPreviews.appeared(target, row: "m0")
+    #expect(await eventually { linkLoadStarted.value })
+
+    // Queue a deferred jump-button update for the outgoing session right before switching.
+    controller.setShowsJumpButton(true)
+
+    var secondConfig = firstConfig
+    secondConfig.sessionID = "visit-b"
+    secondConfig.transcriptIdentity = .init(serverID: "srv", visit: 2, sessionID: "visit-b")
+    controller.update(
+      configuration: secondConfig,
+      composerHeight: 80,
+      top: .init(),
+      reduceMotion: false,
+      jumpRequest: 0
+    )
+
+    // Drain queued DispatchQueue.main.async blocks and finish the outgoing link-preview task.
+    await Task.yield()
+    await MainActor.run {}
+    linkGate.withValue {
+      $0?.yield()
+      $0?.finish()
+    }
+    await Task.yield()
+    await MainActor.run {}
+
+    #expect(controller.trailingSpace == 0)
+    #expect(list.contentInset.top == baseTopInset)
+    #expect(abs(list.contentOffset.y - (-list.adjustedContentInset.top)) < 0.5)
+    #expect(controller.lastSeenHeight == 0)
+    #expect(controller.visit.topGapClosesAt == 0)
+    #expect(controller.visit.revisedRows.isEmpty)
+    #expect(controller.visit.pendingLinkPreviewRepaints.isEmpty)
+    #expect(controller.visit.catchUpLandsUntil == 0)
+    #expect(controller.visit.aboveScreenResize == 0)
+    #expect(controller.visit.aboveScreenResizeBase == nil)
+    #expect(controller.disclosure.toolGroups.isEmpty)
+    #expect(controller.agentReveal.arrival(of: "m0") == nil)
+    #expect(!bridge.showsJumpButton, "Outgoing session's queued jump-button callback must be dropped")
+    #expect(controller.linkPreviews.preview(for: target).display == .pending, "Outgoing session's in-flight link preview must be dropped on reset")
+  }
+
+  @Test func composerCollaboratorResetsClearTransientStateWhenIdle() {
+    let picker = OnePickerController()
+    picker.handedKeyboardToComposer = true
+    #expect(picker.simulation.phase == .closed)
+    picker.reset()
+    #expect(!picker.handedKeyboardToComposer, "OnePickerController.reset() must clear transient @ObservationIgnored state even when phase is .closed")
+
+    let inlinePhotos = InlinePhotoSelection()
+    var invalidated = false
+    withObservationTracking {
+      _ = inlinePhotos.items
+    } onChange: {
+      MainActor.assumeIsolated { invalidated = true }
+    }
+    inlinePhotos.reset()
+    #expect(!invalidated, "Resetting an already-empty InlinePhotoSelection must not fire observation")
+    inlinePhotos.items = [PhotosPickerItem(itemIdentifier: "asset-1")]
+    inlinePhotos.reset()
+    #expect(inlinePhotos.items.isEmpty)
   }
 }

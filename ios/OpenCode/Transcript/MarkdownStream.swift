@@ -72,7 +72,12 @@ nonisolated struct MarkdownStream: Sendable {
   }
 
   /// The blocks of `text`. `streaming` heals the live tail's last block.
-  mutating func update(_ text: String, streaming: Bool) -> [OpenCodeMarkdownBlock] {
+  mutating func update(
+    _ text: String,
+    streaming: Bool,
+    nativeMermaid: Bool? = nil
+  ) -> [OpenCodeMarkdownBlock] {
+    var resolvedNativeMermaid = nativeMermaid
     var text = text
     text.makeContiguousUTF8()
     cost = Cost()
@@ -90,20 +95,24 @@ nonisolated struct MarkdownStream: Sendable {
     source = text
     cost.reusedUTF8 = committedUTF8
     let tail: String = text.utf8.withContiguousStorageIfAvailable { bytes in
-      commit(bytes)
+      commit(bytes, nativeMermaid: &resolvedNativeMermaid)
       return String(decoding: bytes[committedUTF8...], as: UTF8.self)
     } ?? String(text.utf8.dropFirst(committedUTF8))!
     cost.tail = committedUTF8..<text.utf8.count
     var blocks = committedBlocks
     var files = committedFiles
-    OpenCodeMarkdownBlock.appendSegmentItems(parseTail(tail, streaming: streaming), into: &blocks, seenFiles: &files)
+    OpenCodeMarkdownBlock.appendSegmentItems(
+      parseTail(tail, streaming: streaming, nativeMermaid: &resolvedNativeMermaid),
+      into: &blocks,
+      seenFiles: &files
+    )
     return blocks
   }
 
   // MARK: Committing
 
   /// Commits every unit after the committed prefix whose boundary the bytes prove.
-  private mutating func commit(_ bytes: UnsafeBufferPointer<UInt8>) {
+  private mutating func commit(_ bytes: UnsafeBufferPointer<UInt8>, nativeMermaid: inout Bool?) {
     var position = committedUTF8
     while position < bytes.count {
       let fence = Self.nextFence(in: bytes, from: position)
@@ -124,7 +133,7 @@ nonisolated struct MarkdownStream: Sendable {
       guard case let .fence(close, closeRunEnd)? = Self.nextFence(in: bytes, from: start + 3),
             closeRunEnd < bytes.count else { return }
       let segment = String(decoding: bytes[(start + 3)..<close], as: UTF8.self)
-      append(Unit(range: start..<(close + 3), proofEnd: closeRunEnd + 1, items: codeItems(segment, closed: true)))
+      append(Unit(range: start..<(close + 3), proofEnd: closeRunEnd + 1, items: codeItems(segment, closed: true, nativeMermaid: &nativeMermaid)))
       cost.parsedUTF8 += close - start - 3
       position = close + 3
     }
@@ -182,7 +191,7 @@ nonisolated struct MarkdownStream: Sendable {
 
   /// The tail starts where the parser's state is clean, so it parses exactly
   /// as `OpenCodeMarkdownBlock.blocks(from:)` would parse it alone.
-  private mutating func parseTail(_ tail: String, streaming: Bool) -> [Item] {
+  private mutating func parseTail(_ tail: String, streaming: Bool, nativeMermaid: inout Bool?) -> [Item] {
     let segments = OpenCodeMarkdownBlock.codeFenceSegments(in: tail)
     var items: [Item] = []
     for (index, segment) in segments.enumerated() {
@@ -193,18 +202,29 @@ nonisolated struct MarkdownStream: Sendable {
         items += OpenCodeMarkdownBlock.parseTextSegment(from: source, cache: inlineCache)
       } else {
         cost.parsedUTF8 += segment.utf8.count
-        items += codeItems(segment, closed: closed)
+        items += codeItems(segment, closed: closed, nativeMermaid: &nativeMermaid)
       }
     }
     return items
   }
 
-  private mutating func codeItems(_ segment: String, closed: Bool) -> [Item] {
+  private mutating func codeItems(_ segment: String, closed: Bool, nativeMermaid: inout Bool?) -> [Item] {
     let (language, code) = OpenCodeMarkdownBlock.fence(segment)
     guard !code.isEmpty else { return [] }
-    if closed, language?.lowercased() == "mermaid" {
-      MermaidLayout.warm(code)
-      return [.block(.mermaid(code), cardFiles: [])]
+    if language?.lowercased() == "mermaid" {
+      let enabled = nativeMermaid ?? {
+        let value = OpenCodeMarkdownBlock.nativeMermaidEnabled()
+        nativeMermaid = value
+        return value
+      }()
+      if let kind = OpenCodeMarkdownBlock.mermaidBlockKind(
+        segment: segment,
+        closed: closed,
+        code: code,
+        nativeMermaid: enabled
+      ) {
+        return [.block(kind, cardFiles: [])]
+      }
     }
     let highlighted: OpenCodeMarkdownBlock.HighlightedCode
     if let live = liveCode, live.language == language, live.source.utf8.elementsEqual(code.utf8) {

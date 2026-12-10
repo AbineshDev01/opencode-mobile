@@ -18,8 +18,7 @@ struct SettingsServersSection: View {
   /// Switching returns to the connection card, which shows it.
   let onSwitch: (OpenCodeServer) -> Void
   @Shared(.savedServers) private var savedServers
-  @State private var renaming: OpenCodeServer?
-  @State private var nameDraft = ""
+  @State private var renaming: ServerRenamePrompt?
   @State private var removing: OpenCodeServer?
 
   private var servers: [OpenCodeServer] {
@@ -51,17 +50,7 @@ struct SettingsServersSection: View {
     } header: {
       Text("Servers")
     }
-    .alert("Rename Server", isPresented: Binding(
-      get: { renaming != nil },
-      set: { if !$0 { renaming = nil } }
-    ), presenting: renaming) { server in
-      TextField("Name", text: $nameDraft, prompt: Text(server.friendlyName))
-        .textInputAutocapitalization(.words)
-      Button("Cancel", role: .cancel) {}
-      Button("Save") { send(.serverRenamed(server, nameDraft)) }
-    } message: { _ in
-      Text("Only this iPhone uses the name. Leave it blank to use the computer’s.")
-    }
+    .renameServerAlert($renaming) { send(.serverRenamed($0, $1)) }
     .confirmationDialog(
       "Remove \(removing?.friendlyName ?? "Server")?",
       isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -121,8 +110,7 @@ struct SettingsServersSection: View {
 
   @ViewBuilder private func actions(_ server: OpenCodeServer, isCurrent: Bool) -> some View {
     Button("Rename…", systemImage: "pencil") {
-      nameDraft = server.name ?? ""
-      renaming = server
+      renaming = ServerRenamePrompt(server)
     }
     Button("Edit…", systemImage: "slider.horizontal.3") {
       send(.editServerRequested(server))
@@ -133,5 +121,68 @@ struct SettingsServersSection: View {
         removing = server
       }
     }
+  }
+}
+
+struct ServerRenamePrompt: Equatable {
+  let id: UUID
+  var server: OpenCodeServer
+  var draft: String
+
+  init(_ server: OpenCodeServer, id: UUID = UUID()) {
+    self.id = id
+    self.server = server
+    self.draft = server.name ?? ""
+  }
+
+  var fallbackName: String {
+    var unnamed = server
+    unnamed.name = nil
+    return unnamed.friendlyName
+  }
+}
+
+private struct RenameServerAlertModifier: ViewModifier {
+  @Binding var prompt: ServerRenamePrompt?
+  let onSave: (OpenCodeServer, String) -> Void
+  @State private var edited: (id: UUID, text: String)?
+
+  private func currentDraft(for current: ServerRenamePrompt) -> String {
+    edited?.id == current.id ? (edited?.text ?? current.draft) : current.draft
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .alert(
+        "Rename Server",
+        isPresented: Binding(
+          get: { prompt != nil },
+          set: { if !$0 { prompt = nil } }
+        ),
+        presenting: prompt
+      ) { current in
+        TextField(
+          "Name",
+          text: Binding(
+            get: { currentDraft(for: current) },
+            set: { edited = (current.id, $0) }
+          ),
+          prompt: Text(current.fallbackName)
+        )
+        .textInputAutocapitalization(.words)
+        Button("Cancel", role: .cancel) {}
+        Button("Save") { onSave(current.server, currentDraft(for: current)) }
+      } message: { current in
+        Text("Only this iPhone uses the name. Leave it blank for “\(current.fallbackName)”.")
+      }
+  }
+}
+
+extension View {
+  func renameServerAlert(
+    _ prompt: Binding<ServerRenamePrompt?>,
+    onSave: @escaping (OpenCodeServer, String) -> Void
+  ) -> some View {
+    modifier(RenameServerAlertModifier(prompt: prompt, onSave: onSave))
   }
 }

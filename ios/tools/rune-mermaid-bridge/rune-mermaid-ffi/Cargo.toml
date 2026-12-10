@@ -1,0 +1,13 @@
+[package]
+name = "rune-mermaid-ffi"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "rune_mermaid_ffi"
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+rune = { package = "rune-shim", path = "../rune-shim" }
+rune-mermaid = { path = "../rune-mermaid" }

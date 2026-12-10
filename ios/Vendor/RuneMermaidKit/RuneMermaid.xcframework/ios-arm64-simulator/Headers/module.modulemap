@@ -1,0 +1,4 @@
+module RuneMermaid {
+    header "rune_mermaid.h"
+    export *
+}

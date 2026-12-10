@@ -1,7 +1,7 @@
 # Test tiers
 
-The app has about 2,100 unit tests (`OpenCodeTests`, about 3 minutes in all)
-and 516 UI tests (`OpenCodeUITests`, 15–60 s each, about 4 hours run one after
+The app has several thousand unit tests (`OpenCodeTests`, about 3 minutes in all)
+and 816 UI tests (`OpenCodeUITests`, 15–60 s each, about 4 hours run one after
 another). Most changes need a few minutes of them, not hours. The tiers say
 which.
 
@@ -10,18 +10,18 @@ which.
 | **Smoke** | Every change, before handing back | Unit tests (`OpenCodeTests`) by default; add `--ui` (or `OPENCODE_ALLOW_UI_TESTS=1`) for the 13-test UI smoke plan (8 + the 5 tap-audit tests) | ≈ 3 min (unit only); +10 min with `--ui` |
 | **Area** | Before handing back a change in that area | Unit tests (`OpenCodeTests`) by default; add `--ui` for that area's `OpenCodeUITests` plan | ≈ 3 min (unit only); 4½–22 min with `--ui` |
 | **Changed** | Branch diff check | Unit tests (`OpenCodeTests`) by default; add `--ui` for `Smoke` + touched area UI plans | ≈ 3 min (unit only) |
-| **Full** | Only when explicitly requested (`--ui`) | Unit + every UI test but motion and the lab group (387) | ≈ 60 min with `--ui --shard`, ≈ 3½ h on one simulator |
-| **Motion** | Only when asked: at ship time for motion changes, nightly, or Kit | `MotionAuditTests` (61 tests) via `scripts/motion-audit.sh` | ≈ 15 min sharded, ≈ 50 min on one simulator |
+| **Full** | Only when explicitly requested (`--ui`) | Unit + every UI test but motion and the lab group (595) | ≈ 60 min with `--ui --shard`, ≈ 3½ h on one simulator |
+| **Motion** | Only when asked: at ship time for motion changes, nightly, or Kit | `MotionAuditTests` (60 tests) via `scripts/motion-audit.sh` | ≈ 15 min sharded, ≈ 50 min on one simulator |
 
 **Tap audit.** `TapTargetAuditTests` (5 tests) is in the composer and drawer areas (so
 nightly Full), not Smoke. The release gates run it alone, before a release, only when the
 batch touches composer, drawer or core: `hivemind run --transparent --worker mini --
 scripts/tap-audit.sh`. It takes about 8–10 minutes on one simulator.
 
-Areas (`TestPlans/tiers.d/`): **transcript** (129 tests), **composer** (100),
-**drawer** (62, Drawer and Catch Up), **voice** (25), **media** (20), **settings**
-(41, Settings and System). Full adds 9 measurements (`perf`). The **lab** group
-(69) is left out of Full: lab-compare recordings, demos and tours, and tests that
+Areas (`TestPlans/tiers.d/`): **transcript** (177 tests), **composer** (180),
+**drawer** (113, Drawer and Catch Up), **voice** (28), **media** (32), **settings**
+(56, Settings and System). Full adds 9 measurements (`perf`). The **lab** group
+(161) is left out of Full: lab-compare recordings, demos and tours, and tests that
 need a server the runner doesn't start; most skip themselves anyway.
 
 ## Running

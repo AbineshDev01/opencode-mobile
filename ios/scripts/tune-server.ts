@@ -3,7 +3,7 @@
 // from the Mac (a web page with the same controls) or by an agent (`bun scripts/tune.ts`).
 //   nexus run opencode-ios-tune -- bun scripts/tune-server.ts     (Kit's Macs: a named preview)
 //   bun scripts/tune-server.ts [--port 4792] [--phone-port 4791] [--lan] [--new-code]
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { hostname, networkInterfaces } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import type { ServerWebSocket } from 'bun'
@@ -586,6 +586,28 @@ export function createTuneServer(options?: {
   const uis = new Set<ServerWebSocket<SocketData>>()
   const echoes: { key: string; expected: Value | null; resolve: (value: Value | null) => void }[] = []
   const captureWaiters: { scenarioID?: string; resolve: (cap: MotionCapture) => void }[] = []
+  let cachedScenarios: { stamp: number; items: PlaygroundScenario[] } | undefined
+  let cachedCaptures: { stamp: number; items: any[] } | undefined
+
+  function dirMtime(dir: string): number {
+    try {
+      return statSync(dir).mtimeMs
+    } catch {
+      return -1
+    }
+  }
+
+  function getScenarios(refresh = false): PlaygroundScenario[] {
+    const stamp = dirMtime(scenariosDir)
+    if (refresh || !cachedScenarios || cachedScenarios.stamp !== stamp) {
+      cachedScenarios = { stamp, items: loadScenarios(scenariosDir) }
+    }
+    return cachedScenarios.items
+  }
+
+  function invalidateCaptures() {
+    cachedCaptures = undefined
+  }
 
   function saveCapture(capture: MotionCapture): MotionCapture {
     const safeId = sanitizeCaptureId(capture.id)
@@ -597,6 +619,7 @@ export function createTuneServer(options?: {
     const dir = join(capturesDir, safeId)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'capture.json'), JSON.stringify(stamped, null, 2) + '\n')
+    invalidateCaptures()
     for (let i = captureWaiters.length - 1; i >= 0; i--) {
       if (!captureWaiters[i].scenarioID || captureWaiters[i].scenarioID === stamped.scenarioID) {
         captureWaiters[i].resolve(stamped)
@@ -627,7 +650,12 @@ export function createTuneServer(options?: {
   }
 
   function listCaptures() {
-    if (!existsSync(capturesDir)) return []
+    const stamp = dirMtime(capturesDir)
+    if (cachedCaptures && cachedCaptures.stamp === stamp) return cachedCaptures.items
+    if (stamp < 0 || !existsSync(capturesDir)) {
+      cachedCaptures = { stamp, items: [] }
+      return cachedCaptures.items
+    }
     const dirs = readdirSync(capturesDir)
     const items: any[] = []
     for (const d of dirs) {
@@ -649,7 +677,11 @@ export function createTuneServer(options?: {
         createdAt: capture.createdAt ?? '',
       })
     }
-    return items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    cachedCaptures = {
+      stamp,
+      items: items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+    }
+    return cachedCaptures.items
   }
 
   function saveAnnotation(captureId: string, input: Partial<CaptureAnnotation>): CaptureAnnotation[] {
@@ -677,6 +709,7 @@ export function createTuneServer(options?: {
     existing.push(annotation)
     const dir = join(capturesDir, sanitizeCaptureId(captureId))
     writeFileSync(join(dir, 'annotations.json'), JSON.stringify(existing, null, 2) + '\n')
+    invalidateCaptures()
     return existing
   }
 
@@ -698,7 +731,7 @@ export function createTuneServer(options?: {
       code,
       simPort,
       links: links(),
-      scenarios: loadScenarios(scenariosDir),
+      scenarios: getScenarios(),
       captures: listCaptures(),
       phones: [...phones.values()].map((p) => ({
         ...p,
@@ -1094,7 +1127,7 @@ export function createTuneServer(options?: {
           case 'GET /api/state':
             return json(state())
           case 'GET /api/scenarios':
-            return json({ scenarios: loadScenarios(scenariosDir) })
+            return json({ scenarios: getScenarios(true) })
           case 'POST /api/scenarios/run': {
             const body = (await req.json().catch(() => ({}))) as {
               id?: string
@@ -1104,8 +1137,7 @@ export function createTuneServer(options?: {
               wait?: boolean
               timeoutMs?: number
             }
-            const scenarios = loadScenarios(scenariosDir)
-            const found = body.scenario ?? scenarios.find((s) => s.id === body.id)
+            const found = body.scenario ?? getScenarios(true).find((s) => s.id === body.id)
             if (!found) return json({ error: `Unknown scenario ${body.id ?? ''}` }, 404)
             const scenario: PlaygroundScenario = {
               ...found,

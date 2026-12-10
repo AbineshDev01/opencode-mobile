@@ -84,15 +84,6 @@ nonisolated extension OpenCodeClient {
     return payload.interrupted
   }
 
-  @concurrent
-  static func requestSearchSessions(
-    _ server: OpenCodeServer,
-    query: String,
-    limit: Int
-  ) async throws(OpenCodeClientError) -> [OpenCodeSession] {
-    try await requestRootSessions(server, search: query, includeEmptySearch: true, limit: limit)
-  }
-
   /// The drawer's search and its older pages. A cursor carries the filters
   /// of the read it came from, so a next page sends only the cursor.
   @concurrent
@@ -147,18 +138,9 @@ nonisolated extension OpenCodeClient {
     return OpenCodeSessionPage(sessions: sessions, next: payload.data.count < limit ? nil : payload.cursor?.next)
   }
 
-  /// Desktop's mention list: root sessions that aren't archived, newest first.
+  /// Root sessions that aren't archived, newest first (drawer search sends empty queries; @-mention omits them).
   @concurrent
-  static func requestMentionSessions(
-    _ server: OpenCodeServer,
-    search: String,
-    limit: Int
-  ) async throws(OpenCodeClientError) -> [OpenCodeSession] {
-    try await requestRootSessions(server, search: search, includeEmptySearch: false, limit: limit)
-  }
-
-  @concurrent
-  private static func requestRootSessions(
+  static func requestRootSessions(
     _ server: OpenCodeServer,
     search: String,
     includeEmptySearch: Bool,

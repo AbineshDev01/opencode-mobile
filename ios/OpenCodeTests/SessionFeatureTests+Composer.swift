@@ -22,7 +22,7 @@ extension SessionFeatureTests {
     let store = TestStore(initialState: state) { SessionFeature() } withDependencies: {
       $0.uuid = .incrementing
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
@@ -52,7 +52,7 @@ extension SessionFeatureTests {
     let store = TestStore(initialState: state) { SessionFeature() } withDependencies: {
       $0.uuid = .incrementing
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
@@ -88,7 +88,7 @@ extension SessionFeatureTests {
     let store = TestStore(initialState: state) { SessionFeature() } withDependencies: {
       $0.uuid = .incrementing
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
@@ -139,7 +139,7 @@ extension SessionFeatureTests {
     let afterDictationStore = TestStore(initialState: afterDictationState) { SessionFeature() } withDependencies: {
       $0.uuid = .incrementing
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
@@ -553,7 +553,7 @@ extension SessionFeatureTests {
       $0.dictation.start = { _ in transcripts }
       $0.dictation.stop = { _ in feed.finish() }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }

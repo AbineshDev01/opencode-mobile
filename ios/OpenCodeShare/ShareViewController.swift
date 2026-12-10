@@ -6,24 +6,41 @@ import UIKit
 /// (`ShareSender`), and hands the rest to the app (ShareHandoff.swift).
 final class ShareViewController: UIViewController {
   private var model: ShareModel?
+  private var dictationEngine: ShareDictationEngine?
   private var loading: Task<Void, Never>?
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    let dictationEngine = ShareDictationEngine(hostView: view)
+    self.dictationEngine = dictationEngine
+
     // A Share Sheet suggestion names its session (`ShareSuggestion`).
     let conversation = (extensionContext?.intent as? INSendMessageIntent)?.conversationIdentifier
     let model = ShareModel(
       targets: ShareTargets.load(),
       credentials: ShareCredentialStore.live.load(),
       store: ShareHandoffStore.live,
-      conversation: conversation
+      conversation: conversation,
+      dictationClient: dictationEngine.client
     )
+    model.onDictationSendReady = { [weak self] in self?.send() }
     self.model = model
+    if model.dictation.isEnabled {
+      // The dictation bar's scope compiles its pipelines ahead of the first
+      // press (only once one has been shown on this install).
+      DotScopeRenderer.prepare()
+    }
+    // The app the sheet is over: Control Center, a banner, or leaving it.
+    // Selector observers go with this controller.
+    let center = NotificationCenter.default
+    center.addObserver(self, selector: #selector(hostBecameActive), name: .NSExtensionHostDidBecomeActive, object: nil)
+    center.addObserver(self, selector: #selector(hostResignedActive), name: .NSExtensionHostWillResignActive, object: nil)
+    center.addObserver(self, selector: #selector(hostResignedActive), name: .NSExtensionHostDidEnterBackground, object: nil)
     let host = UIHostingController(rootView: ShareView(
       model: model,
       onCancel: { [weak self] in
-        // From Send until it closes, the sheet is the send's to end.
-        guard !model.isBusy, let self, !self.completed else { return }
+        // From network Send until it closes, the sheet is the send's to end.
+        guard !model.isSendingOrSaving, let self, !self.completed else { return }
         self.completed = true
         model.discardFiles()
         self.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
@@ -46,6 +63,21 @@ final class ShareViewController: UIViewController {
     loading = Task { await model.load(providers) }
   }
 
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    guard presentedViewController == nil,
+          isBeingDismissed || parent?.isBeingDismissed == true else { return }
+    if let coordinator = transitionCoordinator, coordinator.isInteractive {
+      let model = model
+      coordinator.notifyWhenInteractionChanges { context in
+        guard !context.isCancelled else { return }
+        MainActor.assumeIsolated { model?.dictation.teardown() }
+      }
+    } else {
+      model?.dictation.teardown()
+    }
+  }
+
   /// However the sheet goes (a swipe down included), its own copies of
   /// shared files go with it; a saved share keeps its own.
   override func viewDidDisappear(_ animated: Bool) {
@@ -53,6 +85,9 @@ final class ShareViewController: UIViewController {
     loading?.cancel()
     model?.discardFiles()
   }
+
+  @objc private func hostBecameActive() { model?.isHostActive = true }
+  @objc private func hostResignedActive() { model?.isHostActive = false }
 
   /// The request completes or cancels once.
   private var completed = false
@@ -63,17 +98,21 @@ final class ShareViewController: UIViewController {
     extensionContext?.completeRequest(returningItems: nil)
   }
 
-  /// Waits for the server to take it, shows the checkmark, then goes.
+  /// Commits `.sending` synchronously on `@MainActor`, waits for the server
+  /// to take it, shows the checkmark, then closes.
   private func send() {
-    guard let model, model.canSend else { return }
+    guard let model, let prepared = model.beginSend() else { return }
     Task {
-      let images = model.images.count, files = model.files.count, text = model.composedText
-      guard let sent = await model.send() else { return }
+      guard let sent = await model.performSend(prepared) else { return }
       model.discardFiles()
       // The suggestion and the notification go, side by side and off the
       // main actor, while the checkmark lands; the sheet closes once both
       // have, or a second after the checkmark at most.
-      let body = ShareComposition.notificationBody(text: text, images: images, files: files)
+      let body = ShareComposition.notificationBody(
+        text: prepared.text,
+        images: prepared.imageCount,
+        files: prepared.fileCount
+      )
       let followUp = Task.detached {
         async let donated: Void = ShareSuggestion.donate(serverKey: sent.serverKey, sessionID: sent.sessionID, title: sent.title)
         async let notified: Void = ShareNotifier.sent(

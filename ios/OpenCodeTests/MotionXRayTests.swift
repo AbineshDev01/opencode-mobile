@@ -76,6 +76,7 @@ struct AnimationTimeScaleTests {
     }
   }
 
+#if !APP_STORE
   @Test func remotePlaygroundCommandsAndJumpsWireRoundTrip() async throws {
     defer {
       AnimationTimeScale.shared.reset()
@@ -122,6 +123,7 @@ struct AnimationTimeScaleTests {
     await store.send(.summoned)
     #expect(playgroundCommands.controlsOnMac == false)
   }
+#endif
 
   @Test func labTimeScaleParsesArgumentsAndScalesVirtualWallDurations() {
     defer { AnimationTimeScale.shared.reset() }
@@ -246,7 +248,6 @@ struct MotionXRayTests {
       events: [],
       morphState: .init(
         morphs: ["photo-sheet": makeMorph(phase: "open", progress: 0.85, continuousGlass: true)],
-        attachmentMenu: nil,
         composerHandoff: nil,
         flights: []
       ),
@@ -281,7 +282,6 @@ struct MotionXRayTests {
             sourceRect: [20, 572, 232, 244]
           ),
         ],
-        attachmentMenu: nil,
         composerHandoff: nil,
         flights: []
       ),
@@ -310,7 +310,6 @@ struct MotionXRayTests {
       events: [],
       morphState: .init(
         morphs: ["photo-sheet": makeMorph(phase: "closed", progress: 0.0, continuousGlass: false)],
-        attachmentMenu: nil,
         composerHandoff: nil,
         flights: []
       ),
@@ -339,7 +338,7 @@ struct MotionXRayTests {
         index: idx, wallMs: Double(idx) * 16.67, virtualMs: Double(idx) * 16.67,
         dtMs: 16.67, timeScale: 1.0, syncFlash: false, heartbeat: 0, captureCostMs: 0.2,
         visitedLayerCount: 10, emittedLayerCount: 1, activeAction: "open", events: [],
-        morphState: .init(morphs: [:], attachmentMenu: nil, composerHandoff: nil, flights: []),
+        morphState: .init(morphs: [:], composerHandoff: nil, flights: []),
         layers: [makeLayer(id: "S:sheet", label: "Sheet", frame: [20, y, 360, 240], opacity: 1.0, isGlass: true)]
       )
     }
@@ -353,7 +352,7 @@ struct MotionXRayTests {
         index: idx, wallMs: Double(idx) * 16.67, virtualMs: Double(idx) * 16.67,
         dtMs: 16.67, timeScale: 1.0, syncFlash: false, heartbeat: 0, captureCostMs: 0.2,
         visitedLayerCount: 10, emittedLayerCount: 1, activeAction: "open", events: [],
-        morphState: .init(morphs: [:], attachmentMenu: nil, composerHandoff: nil, flights: []),
+        morphState: .init(morphs: [:], composerHandoff: nil, flights: []),
         layers: [makeLayer(id: "S:sheet", label: "Sheet", frame: [20, y, 360, 240], opacity: 1.0, isGlass: true)]
       )
     }
@@ -370,7 +369,7 @@ struct MotionXRayTests {
         index: idx, wallMs: Double(idx) * 16.67, virtualMs: Double(idx) * 16.67,
         dtMs: 16.67, timeScale: 1.0, syncFlash: false, heartbeat: 0, captureCostMs: 0.2,
         visitedLayerCount: 10, emittedLayerCount: 1, activeAction: "open", events: [],
-        morphState: .init(morphs: [:], attachmentMenu: nil, composerHandoff: nil, flights: []),
+        morphState: .init(morphs: [:], composerHandoff: nil, flights: []),
         layers: [makeLayer(id: "S:sheet", label: "Sheet", frame: [20, y, 360, 240], opacity: 1.0, isGlass: true)]
       )
     }

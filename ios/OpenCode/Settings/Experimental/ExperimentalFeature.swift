@@ -8,6 +8,7 @@ nonisolated enum ExperimentalFeature: String, CaseIterable, Identifiable, Sendab
   // Composer
   case agentSelection = "agent-selection"
   case hideModels = "hide-models"
+  case shareSheetDictation = "share-sheet-dictation"
   // Calls
   case backgroundCallIntent = "background-call-intent"
   case voiceSessionDelegator = "voice-session-delegator"
@@ -19,8 +20,7 @@ nonisolated enum ExperimentalFeature: String, CaseIterable, Identifiable, Sendab
   case soundEffects = "sound-effects"
   // Transcript
   case inAppBrowser = "in-app-browser"
-  // Settings › Developer › Playgrounds, beside Show Welcome
-  case welcomePreview = "welcome-preview"
+  case nativeMermaid = "native-mermaid"
 
   private var row: Row {
     switch self {
@@ -28,6 +28,8 @@ nonisolated enum ExperimentalFeature: String, CaseIterable, Identifiable, Sendab
     case .agentSelection:
       Row("Agent Selection", .composer, "person.crop.circle", "Choose Build, Plan, or your own", joinsAll: false)
     case .hideModels: Row("Hide Unused Models", .composer, "eye.slash")
+    case .shareSheetDictation:
+      Row("Share Sheet Dictation", .composer, "mic", "Dictate in the share sheet")
     // Starts the microphone with the app in the background.
     case .backgroundCallIntent:
       Row("Background Action Button Call", .calls, "button.programmable", "Calls start without opening the app", joinsAll: false)
@@ -41,14 +43,15 @@ nonisolated enum ExperimentalFeature: String, CaseIterable, Identifiable, Sendab
     case .sessionLiveActivity: Row("Session Live Activity", .drawer, "platter.filled.top.iphone", "Follow runs on the Lock Screen")
     case .soundEffects: Row("Sound Effects", .drawer, "speaker.wave.2.fill", "Soft sounds for replies and requests")
     case .inAppBrowser: Row("In-App Browser", .transcript, "safari")
-    case .welcomePreview: Row("Welcome Preview", nil, "hand.wave", "The new first-run welcome")
+    case .nativeMermaid:
+      Row("Native Mermaid", .transcript, "point.3.connected.trianglepath.dotted", "Stream diagrams with Rune’s engine")
     }
   }
 
   var id: String { rawValue }
   var title: String { row.title }
   /// The Settings › Experimental section it sits in; nil for a switch that
-  /// lives on another Settings page (Welcome Preview).
+  /// lives on another Settings page.
   var group: ExperimentalGroup? { row.group }
   var systemImage: String { row.systemImage }
   /// A few words under the title, only when they add something to it.

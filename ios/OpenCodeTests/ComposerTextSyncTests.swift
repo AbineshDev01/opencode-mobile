@@ -37,7 +37,6 @@ struct ComposerTextSyncTests {
       $0.autocomplete.chips = [chip]
       $0.autocomplete.chooseGeneration = 1
       $0.autocomplete.lastChosenChip = chip
-      $0.autocomplete.lastChosenRowID = "skill:kit-motion"
       $0.autocomplete.closePopover()
     }
     #expect(store.state.autocomplete.caretUTF16Offset == nil, "nil means end, not preserve")
@@ -218,5 +217,81 @@ struct ComposerTextSyncTests {
     input.configure(view, coordinator: coordinator)
     #expect(view.selectedRange == NSRange(location: 11, length: 0))
     #expect(view.pinsToEnd)
+  }
+  @Test
+  func programmaticClearEndsActiveInputSessionAndClampsStaleDictationRanges() throws {
+    var draft = "Dictated sentence before tapping send"
+    var focusChanges = 0
+    let bridge = ComposerAutocompleteTextBridge()
+    bridge.isEnabled = true
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 390, height: 400)
+    let root = UIViewController()
+    window.rootViewController = root
+    window.isHidden = false
+    let view = ImagePasteTextView(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
+    root.view.addSubview(view)
+    defer {
+      _ = view.resignFirstResponder()
+      view.removeFromSuperview()
+      window.isHidden = true
+      window.rootViewController = nil
+      NotificationCenter.default.post(
+        name: UIResponder.keyboardWillChangeFrameNotification,
+        object: nil,
+        userInfo: [
+          UIResponder.keyboardFrameEndUserInfoKey: CGRect.zero,
+          UIResponder.keyboardAnimationDurationUserInfoKey: 0.0,
+          UIResponder.keyboardAnimationCurveUserInfoKey: UIView.AnimationCurve.easeInOut.rawValue,
+        ]
+      )
+    }
+
+    let input = ComposerTextInput(
+      text: .init(get: { draft }, set: { draft = $0 }),
+      currentText: { draft },
+      isFocused: .init(get: { true }, set: { _ in focusChanges += 1 }),
+      expanded: true,
+      onImagePaste: { _ in },
+      autocompleteBridge: bridge
+    )
+    let coordinator = input.makeCoordinator()
+    view.delegate = coordinator
+    input.configure(view, coordinator: coordinator)
+    #expect(view.becomeFirstResponder())
+
+    // Simulate active dictation placeholder + marked composition + stale range captured before clear.
+    let staleRange = view.textRange(from: view.beginningOfDocument, to: view.endOfDocument)
+    let placeholder = view.insertDictationResultPlaceholder
+    #expect(view.hasDictationPlaceholder)
+    view.removeDictationResultPlaceholder(placeholder, willInsertResult: false)
+    view.setMarkedText("listening", selectedRange: NSRange(location: 9, length: 0))
+
+    // applyTextStyling skips rewriting storage while markedTextRange != nil.
+    let genBefore = bridge.stylingGeneration
+    bridge.applyTextStyling(in: view)
+    #expect(bridge.stylingGeneration == genBefore)
+
+    // End active dictation/composition session on Send, then clear draft.
+    view.finishInputSessionForProgrammaticSend(keepingFocus: true)
+    draft = ""
+    input.configure(view, coordinator: coordinator)
+    #expect(view.text.isEmpty)
+    #expect(view.markedTextRange == nil)
+    #expect(!view.hasDictationPlaceholder)
+    #expect(view.undoManager?.canUndo != true)
+    #expect(view.isFirstResponder)
+    #expect(focusChanges == 0, "Focus binding never flickers during input-session reset")
+
+    // Late stale range / dictation callbacks after clear clamp safely instead of throwing NSRangeException.
+    if let staleRange {
+      view.selectedTextRange = staleRange
+      #expect(view.selectedRange == NSRange(location: 0, length: 0))
+      view.replace(staleRange, withText: "late")
+      #expect(view.text == "late")
+    }
+    view.text = ""
+    #expect(view.selectedRange == NSRange(location: 0, length: 0))
   }
 }

@@ -1,3 +1,4 @@
+#if !APP_STORE
 import CoreGraphics
 import Foundation
 
@@ -104,3 +105,4 @@ nonisolated struct TuningPlacementLayout: Equatable, Sendable {
     return low + (high - low) * CGFloat(min(max(share, 0), 1))
   }
 }
+#endif

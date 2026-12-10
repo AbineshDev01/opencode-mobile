@@ -1,3 +1,4 @@
+#if !APP_STORE
 import ComposableArchitecture
 import Foundation
 
@@ -318,3 +319,4 @@ extension PlaygroundFixtureEngine {
     store.send(.sessionDetail(.presented(.visibilityChanged(true))))
   }
 }
+#endif

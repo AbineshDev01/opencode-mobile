@@ -190,7 +190,7 @@ extension InboxSidebarRow {
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
           if !line.isEmpty { return String(line.prefix(200)) }
-        case .code, .table, .image, .pullRequest, .divider, .files, .math, .mermaid:
+        case .code, .table, .image, .pullRequest, .divider, .files, .math, .mermaid, .streamingMermaid:
           continue
         }
       }

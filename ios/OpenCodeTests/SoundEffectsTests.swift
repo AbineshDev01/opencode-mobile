@@ -52,7 +52,7 @@ struct SoundEffectsTests {
       $0.experimentalFeatures = features(on)
       if let defaults { $0.defaultAppStorage = defaults }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.getSession = { _, _ in self.session }
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.pendingInputs = { _, _ in [] }

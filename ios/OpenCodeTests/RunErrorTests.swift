@@ -1051,9 +1051,7 @@ struct RunErrorTests {
         for await _ in clearGate.stream { break }
       }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ throws(OpenCodeClientError) in
-        throw OpenCodeClientError(message: "Idle wait not under test")
-      }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNotUnderTest
     }
 
     await sendStore.send(.redoTapped)

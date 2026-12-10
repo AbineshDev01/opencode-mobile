@@ -64,7 +64,6 @@ struct AppFeatureTests {
     await store.send(.notificationOpened(.init(serverKey: server.persistenceID, sessionID: target.id)))
     await store.receive(\.notificationSessionLoaded)
     await store.receive(.home(.sessionTapped(target.id)))
-    await store.receive(.home(.sessionNavigationReady(target.id)))
     #expect(store.state.home?.sessionDetail?.session == target)
     #expect(store.state.pendingNotification == nil)
     #expect(store.state.notificationError == nil)
@@ -527,8 +526,6 @@ struct AppFeatureTests {
     await store.send(.binding(BindingAction<AppFeature.State>.allCasePaths.serverURL.embed(" https://opencode.abc123.opentunnel.xyz/auth/connect/abc\n")))
     await store.send(.connectButtonTapped) {
       $0.serverURL = ""
-    }
-    await store.receive(\.pairingCodeScanned) {
       $0.isEditingServer = false
       $0.connection = .pairing
     }
@@ -673,8 +670,6 @@ struct AppFeatureTests {
     await store.send(.binding(BindingAction<AppFeature.State>.allCasePaths.serverURL.embed(badLink)))
     await store.send(.connectButtonTapped) {
       $0.serverURL = ""
-    }
-    await store.receive(\.pairingCodeScanned) {
       $0.isEditingServer = false
     }
     #expect(store.state.errorPhase == .pair)
@@ -711,7 +706,7 @@ struct AppFeatureTests {
       try await OpenCodeClient.liveValue.redeemPairing(link)
     }
     #expect(error?.statusCode == 401)
-    #expect(error?.message == "This pairing code expired or was already used. Run `opencode pair --remote` again.")
+    #expect(error?.message == "Couldn’t pair because this code expired or was already used. Pairing links work once and expire quickly—link previews in Messages or Slack can use them up. Open Settings › Pairing in OpenCode Desktop or run opencode pair --remote to generate a fresh code.")
     #expect(fixture.requests.filter { $0.path == "/auth/connect/synth_code_1" }.count == 2)
   }
 
@@ -1025,7 +1020,7 @@ struct AppFeatureTests {
 
     // Transcript and in-app browser taps on malformed pairing links also preserve Home and active call/dictation.
     let brokenTap = try #require(URL(string: "https://opencode.abc123.opentunnel.xyz/auth/connect/bad!code"))
-    let expectedInvalidMessage = "That isn’t an OpenCode pairing code. Run opencode pair --remote on your computer, then scan its QR code or paste the link it prints."
+    let expectedInvalidMessage = invalidPairingCodeMessage
     await store.send(.home(.sessionDetail(.presented(.linkTapped(brokenTap))))) {
       $0.pairingError = expectedInvalidMessage
     }
@@ -1403,25 +1398,6 @@ struct AppFeatureTests {
     #expect(store.state.savedServers.isEmpty)
     #expect(store.state.connectionAttempt == nil)
     await store.finish()
-  }
-
-  @Test
-  func reachabilityRanksPublicThenTailscaleThenLANThenLoopback() {
-    let urls = ["http://127.0.0.1:4102", "http://10.0.10.15:4102", "http://192.168.139.3:4102", "http://172.28.0.1:4102",
-                "http://100.84.220.87:4102", "https://box.ts.net:4102", "http://203.0.113.9:4102"]
-    let ranked = urls.enumerated().sorted { lhs, rhs in
-      let left = OpenCodeServer.reachabilityRank(lhs.element), right = OpenCodeServer.reachabilityRank(rhs.element)
-      return left == right ? lhs.offset < rhs.offset : left < right
-    }.map(\.element)
-    #expect(ranked == [
-      "http://203.0.113.9:4102",
-      "https://box.ts.net:4102",
-      "http://100.84.220.87:4102",
-      "http://10.0.10.15:4102",
-      "http://192.168.139.3:4102",
-      "http://172.28.0.1:4102",
-      "http://127.0.0.1:4102",
-    ])
   }
 
   @Test

@@ -38,23 +38,25 @@ nonisolated extension OpenCodeClient {
       cache.insert(image, forKey: cacheKey)
       return image
     }
-    let outside = fallback.flatMap {
-      server.fileReadRequest(location: $0.location, relativePath: $0.relativePath)
-    }
-    guard let request = server.imageRequest(for: source, in: directory) ?? outside,
+    let outside = fallback.flatMap { server.fileReadRequest($0) }
+    // A machine path never names a file in `directory`.
+    let machine = MachinePath(source).flatMap { server.machineFileReadRequest(path: $0.query) }
+    guard let request = machine ?? server.imageRequest(for: source, in: directory) ?? outside,
           let requestURL = request.url
     else { return nil }
     let isExternalURL = URL(string: source).map { ["http", "https"].contains($0.scheme?.lowercased() ?? "") } ?? false
-    let isServerRead = !isExternalURL && requestURL.path.hasPrefix("/api/fs/read/") && server.matchesOrigin(of: requestURL)
+    let isMachineRead = requestURL.path == OpenCodeServer.machineFileReadPath
+    let isServerRead = !isExternalURL && (requestURL.path.hasPrefix("/api/fs/read/") || isMachineRead) && server.matchesOrigin(of: requestURL)
     let contact = server.persistenceID
     @Dependency(\.openCodeTransport) var transport
     guard let data = try? await NetworkRetry.run(
       idempotency: .idempotent,
-      label: isServerRead ? "GET /api/fs/read" : "GET image",
+      label: isServerRead ? (isMachineRead ? "GET " + OpenCodeServer.machineFileReadPath : "GET /api/fs/read") : "GET image",
       reachable: isServerRead ? { @Sendable in await ServerContact.shared.next(from: contact) } : nil,
       operation: { _ throws(OpenCodeClientError) in
         let observation = NetworkObservation(
-          request: request, diagnosticPath: isServerRead ? "/api/fs/read/<redacted>" : "/external/image",
+          request: request,
+          diagnosticPath: isServerRead ? (isMachineRead ? OpenCodeServer.machineFileReadPath : "/api/fs/read/<redacted>") : "/external/image",
           sendsCorrelation: isServerRead
         )
         defer { observation.end() }
@@ -130,7 +132,7 @@ nonisolated extension OpenCodeClient {
     name: String,
     progress: @escaping @Sendable (Int64) -> Void
   ) async throws -> String {
-    let info: InfoPayload
+    let info: ServerInfoPayload
     do throws(OpenCodeClientError) {
       info = try await request(path: "/api/info", retry: NetworkRetry.currentPolicy(default: .send), server: server)
     } catch {
@@ -259,6 +261,24 @@ nonisolated extension OpenCodeClient {
       throw error
     }
     return directoryListing(payload, path: path)
+  }
+
+  private struct MachineFileEntry: Decodable, Sendable {
+    var path: String
+    var type: String
+  }
+
+  @concurrent
+  static func requestListMachineFiles(
+    _ server: OpenCodeServer,
+    path: String
+  ) async throws(OpenCodeClientError) -> [OpenCodeMachineFile] {
+    let payload: DataPayload<[MachineFileEntry]> = try await request(
+      path: "/api/experimental/machine/file/list",
+      query: [URLQueryItem(name: "path", value: path)],
+      server: server
+    )
+    return payload.data.map { OpenCodeMachineFile(path: $0.path, isDirectory: $0.type == "directory") }
   }
 
   /// Entry paths are relative to the location, so they resolve against it.

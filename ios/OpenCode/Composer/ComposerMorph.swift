@@ -48,7 +48,6 @@ nonisolated enum ComposerMorphTunables {
   static let photoExpandDrag = Tunable<CGFloat>("composer.morph.photoExpandDrag", "Photo expand drag", default: 36, in: 12...120, step: 2)
   static let photoExpandVelocity = Tunable<CGFloat>("composer.morph.photoExpandVelocity", "Photo expand velocity (pt/s)", default: 450, in: 100...1_500, step: 25)
   static let photoCollapseDrag = Tunable<CGFloat>("composer.morph.photoCollapseDrag", "Photo collapse drag", default: 48, in: 16...160, step: 2)
-  static let photoScrollExpand = Tunable<CGFloat>("composer.morph.photoScrollExpand", "Photo scroll expand", default: 28, in: 8...100, step: 2)
   static let dismissDrop = Tunable<CGFloat>("composer.morph.photoDismissDrop", "Photo sheet dismiss drop", default: 88, in: 20...240, step: 4)
   static let composerSink = Tunable<CGFloat>("composer.morph.photoComposerSink", "Composer sink under sheet", default: 28, in: 0...80, step: 2)
 
@@ -58,7 +57,7 @@ nonisolated enum ComposerMorphTunables {
     photoContentDelay.descriptor, photoContentLead.descriptor,
     photoBackdropBlur.descriptor, photoBackdropDim.descriptor,
     photoExpandDrag.descriptor, photoExpandVelocity.descriptor,
-    photoCollapseDrag.descriptor, photoScrollExpand.descriptor,
+    photoCollapseDrag.descriptor,
     dismissDrop.descriptor, composerSink.descriptor,
     PlusMenuTunables.menuBlur.descriptor, PlusMenuTunables.menuScale.descriptor,
     PlusMenuTunables.rowSpan.descriptor,
@@ -92,7 +91,7 @@ nonisolated enum ComposerMorphTunables {
     store.register(PhotoFlightTunables.closeStart, PhotoFlightTunables.closeSpan, PhotoFlightTunables.closeScale)
     store.register(photoContentDelay)
     store.register(photoContentLead)
-    store.register(photoBackdropBlur, photoBackdropDim, photoExpandDrag, photoExpandVelocity, photoCollapseDrag, photoScrollExpand)
+    store.register(photoBackdropBlur, photoBackdropDim, photoExpandDrag, photoExpandVelocity, photoCollapseDrag)
     store.register(dismissDrop, composerSink)
     store.register(PlusMenuTunables.menuBlur, PlusMenuTunables.menuScale, PlusMenuTunables.rowSpan)
     store.register(PlusMenuTunables.collapseEnd)
@@ -311,6 +310,7 @@ final class ComposerMorph {
   func reset() {
     generation += 1
     foldPending = false
+    guard phase != .closed || bottomOpen || content != 0 || drag != 0 else { return }
     phase = .closed
     bottomOpen = false
     content = 0
@@ -478,11 +478,6 @@ nonisolated struct ComposerMorphGeometry: Equatable {
     let clamped = min(max(reveal, 0), 1)
     let showing = shown ? 1 - Double(clamped) : 0
     return showing * fade
-  }
-
-  /// Where a sheet dismissing downward lands as `progress` goes from 1 to 0.
-  static func downwardDismissSource(from target: CGRect, drop: CGFloat = Self.dismissDrop) -> CGRect {
-    target.offsetBy(dx: 0, dy: drop)
   }
 
   /// State of the unified `+` menu / photo sheet surface across `.closed`,

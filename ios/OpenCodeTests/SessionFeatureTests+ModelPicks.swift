@@ -55,7 +55,7 @@ extension SessionFeatureTests {
         calls.withValue { $0.append("prompt \(text)") }
       }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
@@ -97,7 +97,7 @@ extension SessionFeatureTests {
       $0.openCodeClient.getSession = { _, _ in created }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     await store.send(.sendTapped)
@@ -263,7 +263,7 @@ extension SessionFeatureTests {
         $0.openCodeClient.transcript = { _, _, _ in [] }
         $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
         $0.openCodeClient.pendingInputs = { _, _ in [] }
-        $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+        $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
         $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
           throw OpenCodeClientError(message: "Missing", statusCode: 404)
         }
@@ -318,7 +318,7 @@ extension SessionFeatureTests {
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
@@ -371,7 +371,7 @@ extension SessionFeatureTests {
       $0.openCodeClient.transcript = { _, _, _ in [] }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.message = { _, _, _ throws(OpenCodeClientError) in
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
@@ -427,7 +427,7 @@ extension SessionFeatureTests {
       $0.openCodeClient.getSession = { _, _ in created }
       $0.openCodeClient.familyPendingRequests = { _, _, _ in .init(permissions: []) }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
     await store.send(.sendTapped)
@@ -819,10 +819,16 @@ extension SessionFeatureTests {
       $0.$modelDisplayNamesByServer.withLock { $0[self.testServer.persistenceID] = .init(models: catalog.models) }
     }
 
-    var rows: [OpenCodeModel] { store.state.favoriteModels + store.state.unfavoriteModels }
-    #expect(rows.map(\.id) == ["example/model-a-fast", "example/model-a"])
-    #expect(store.state.favoriteModels == [fast])
-    #expect(rows.filter { $0.id == store.state.currentModelInfo?.id } == [base])
+    let sections = OnePickerCatalog.sections(
+      models: store.state.pickerModels,
+      favorites: store.state.favoriteModelIDs,
+      recents: [],
+      currentModelID: nil,
+      filter: store.state.modelFilter
+    )
+    #expect(sections.first == ModelPickerSection(kind: .favorites, models: [fast]))
+    #expect(sections.last?.models.map(\.id) == ["example/model-a", "example/model-a-fast"])
+    #expect(store.state.pickerModels.filter { $0.id == store.state.currentModelInfo?.id } == [base])
     #expect(store.state.currentModelLabel == "Model A · High")
 
     await store.send(.modelPicked(fast)) {
@@ -830,7 +836,7 @@ extension SessionFeatureTests {
       $0.pendingModel = OpenCodeModelRef(id: "model-a-fast", providerID: "example", variant: "high")
       $0.activePicker = nil
     }
-    #expect(rows.filter { $0.id == store.state.currentModelInfo?.id } == [fast])
+    #expect(store.state.pickerModels.filter { $0.id == store.state.currentModelInfo?.id } == [fast])
     #expect(store.state.currentModelLabel == "Model A Fast · High")
   }
 
@@ -849,11 +855,25 @@ extension SessionFeatureTests {
     await store.send(.toggleFavoriteModel(fast)) {
       $0.$favoriteModelIDs.withLock { $0 = [fast.id] }
     }
-    #expect(store.state.favoriteModels == [fast])
-    #expect(store.state.unfavoriteModels == [tiny])
+    let favoredSections = OnePickerCatalog.sections(
+      models: store.state.pickerModels,
+      favorites: store.state.favoriteModelIDs,
+      recents: [],
+      currentModelID: nil,
+      filter: ""
+    )
+    #expect(favoredSections.first == ModelPickerSection(kind: .favorites, models: [fast]))
 
     await store.send(.toggleFavoriteModel(fast)) {
       $0.$favoriteModelIDs.withLock { $0 = [] }
     }
+    let clearedSections = OnePickerCatalog.sections(
+      models: store.state.pickerModels,
+      favorites: store.state.favoriteModelIDs,
+      recents: [],
+      currentModelID: nil,
+      filter: ""
+    )
+    #expect(!clearedSections.contains { $0.kind == .favorites })
   }
 }

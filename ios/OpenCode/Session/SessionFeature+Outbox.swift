@@ -28,7 +28,7 @@ extension SessionFeature {
     case let .created(session):
       return .concatenate(.send(.sessionCreated(session)), .send(.interruptTapped))
     case let .cancelled(cancelled):
-      state.outboxDraftID = nil
+      if state.failedSends.isEmpty { state.outboxDraftID = nil }
       guard !cancelled.isEmpty else { return .none }
       haptics.play(.cancel)
       for pending in cancelled.reversed() {
@@ -73,35 +73,42 @@ extension SessionFeature {
       showRestored(pending, admission: .admitted, in: &state)
     }
     var effects: [Effect<Action>] = []
-    for entry in contents.unsent {
-      let pending = entry.pending
+    for pending in contents.unsent {
       let id = pending.messageID
       guard state.promptStates[id] == nil, state.failedSends[id: id] == nil,
             !state.queuedInputs.contains(where: { $0.id == id }),
             let statuses = promptOutbox.statuses(id) else { continue }
       let restored = showRestored(pending, admission: .sent, in: &state)
-      // Waiting behind a failed or stopped send, nothing is working.
-      if !entry.isBlocked { state.isAwaitingReply = true }
+      state.isAwaitingReply = true
       effects.append(follow(statuses, pending: restored, server: state.server))
     }
-    promptOutbox.startIfNeeded(lane, serverKey: state.server.persistenceID)
+    startOutboxIfNeeded(state)
     return .merge(effects)
+  }
+
+  /// Ensures this session's (or draft's) outbox lane has a worker whenever
+  /// waiting sends exist (safe to call on reconnect or foreground return).
+  func startOutboxIfNeeded(_ state: State) {
+    let lane: PromptOutbox.Lane
+    if let session = state.session {
+      lane = .session(session.id)
+    } else if let draftID = state.outboxDraftID {
+      lane = .draft(draftID)
+    } else {
+      return
+    }
+    promptOutbox.startIfNeeded(lane, serverKey: state.server.persistenceID)
   }
 
   /// Keeps a mid-run send in `queuedInputs` (steering in the transcript,
   /// queued in the pill) with its position, predecessor ordering, and images.
-  func enqueueRunningPrompt(_ pending: PendingPrompt, isRetry: Bool = false, in state: inout State) {
+  func enqueueRunningPrompt(_ pending: PendingPrompt, in state: inout State) {
     let id = pending.messageID
     let input = OpenCodePendingInput(
       id: id, text: pending.text, delivery: pending.delivery, files: pending.files.compactMap(\.reference),
       inlineFiles: Self.inlineFiles(messageID: id, attachments: pending.attachments)
     )
-    // A retry goes ahead of the sends that waited behind it, as it's delivered.
-    if isRetry, let behind = state.queuedInputs.firstIndex(where: { $0.id != id && state.promptStates[$0.id]?.admission == .sent }) {
-      state.queuedInputs.insert(input, at: behind)
-    } else {
-      state.queuedInputs.append(input)
-    }
+    state.queuedInputs.append(input)
     state.pendingPromptPositions[id] = .init(
       precedingPromptIDs: pendingPredecessors(state),
       precedingMessageIDs: Self.windowMessageIDs(in: state.items), requestEpoch: pending.requestEpoch
@@ -126,7 +133,7 @@ extension SessionFeature {
       if pending.waitsBehindRun, let model = pending.model, state.queuedPicks[id] == nil { state.queuedPicks[id] = model }
       if pending.waitsBehindRun, let agent = pending.agent, state.queuedAgentPicks[id] == nil { state.queuedAgentPicks[id] = agent }
     } else if !Self.containsMessage(id, in: state.items) {
-      let previousFirstID = state.visibleItems.first?.id
+      let previousFirstID = state.firstVisibleItemID
       state.items.append(contentsOf: Self.promptRows(
         messageID: id, text: pending.text, images: localImages(for: pending.attachments, messageID: id),
         attachments: pending.attachments, files: pending.files
@@ -218,9 +225,9 @@ extension SessionFeature {
     }
   }
 
-  /// Sends a failed message again from its own place in the outbox, ahead
-  /// of the sends that waited behind it. In an idle session its bubble
-  /// stays where it is; mid-run it becomes a pending row again.
+  /// Sends a failed message again at the end of its outbox lane under its
+  /// original ID. In an idle session its bubble stays where it is; mid-run
+  /// it becomes a pending row again.
   func retry(_ failed: FailedSend, in state: inout State) -> Effect<Action> {
     removeFailedSend(failed.id, from: &state, leavesOutbox: false, keepsBubble: !state.isRunning)
     // The same ID and delivery: the server admits an ID once, so a send
@@ -243,7 +250,7 @@ extension SessionFeature {
     state.queuedInputs.removeAll { $0.id == id }
     let images = state.queuedInputImages.removeValue(forKey: id)
     if !Self.containsMessage(id, in: state.items) {
-      let previousFirstID = state.visibleItems.first?.id
+      let previousFirstID = state.firstVisibleItemID
       state.items.append(contentsOf: Self.promptRows(
         messageID: id, text: pending.text, images: images ?? localImages(for: pending.attachments, messageID: id),
         attachments: pending.attachments, files: pending.files
@@ -256,7 +263,7 @@ extension SessionFeature {
   }
 
   /// Retry, Edit, and Delete all take the failed bubble away first. Edit and
-  /// Delete also take it out of the outbox, so the sends behind it go on.
+  /// Delete also withdraw it from the outbox.
   func removeFailedSend(_ id: String, from state: inout State, leavesOutbox: Bool = true, keepsBubble: Bool = false) {
     state.failedSends.remove(id: id)
     if state.movingFailedSendID == id { state.movingFailedSendID = nil }

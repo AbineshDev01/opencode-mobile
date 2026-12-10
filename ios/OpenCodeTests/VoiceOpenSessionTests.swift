@@ -106,26 +106,20 @@ extension VoiceSessionDelegatorTests {
       $0.sessions.insert(target, at: 0)
       $0.nextMoveReason = VoiceFeature.State.MoveReason.agentSwitched
       $0.drawerCloseRequests += 1
-      // The synchronous sessionTapped effect writes these shared keys before
-      // send returns; assert those writes as well as its queued value state.
+      // The synchronous sessionTapped effect writes lastViewedSessionIDs before
+      // send returns; assert that write as well as its queued value state.
       $0.$lastViewedSessionIDs.withLock { $0[self.server.persistenceID] = target.id }
-      $0.$sessionReadDates.withLock { $0[store.state.sessionKey(target.id)] = target.updatedAt }
     }
     await store.receive(.sessionTapped(target.id)) {
       $0.leaveCatchUp()
       $0.$lastViewedSessionIDs.withLock { $0[self.server.persistenceID] = target.id }
-      $0.markReadLocally(target)
+      var detail = $0.makeDetail(for: target, externalTranscript: true, now: Date(timeIntervalSince1970: 1_800_000_000))
+      detail.awaitsInitialViewReceipt = true
+      $0.sessionDetail = detail
       $0.selectedTranscriptFetch = .init(sessionID: target.id, transition: $0.detailGeneration)
-    }
-    await store.receive(.sessionNavigationReady(target.id)) {
-      let readTarget = $0.sessions.first { $0.id == target.id }!
-      $0.sessionDetail = $0.makeDetail(for: readTarget, externalTranscript: true, now: Date(timeIntervalSince1970: 1_800_000_000))
-      let transition = $0.detailGeneration
-      $0.selectedTranscriptFetch?.transition = transition
       $0.voiceCallActivity = .init(phase: .live, isMuted: false, startedAt: Date(timeIntervalSince1970: 1_800_000_000))
     }
     await store.receive(.sessionDetail(.presented(.voice(.presented(.targetChanged)))))
-    await store.receive(.viewAcknowledged(sessionID: target.id, idle: target.idleMilliseconds!))
     #expect(store.state.topDetail?.session?.id == target.id)
     #expect(store.state.sessionDetail?.navigationID == navigationID)
     #expect(store.state.sessionDetail?.voice?.phase == .live)

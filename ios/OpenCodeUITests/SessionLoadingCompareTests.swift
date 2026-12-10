@@ -22,8 +22,7 @@ final class SessionLoadingCompareTests: SessionLabUITestCase {
     addTeardownBlock { @MainActor in
       _ = try? await self.fixture(path: "/lab/latency", body: ["ms": 0])
     }
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: ["-lab-mark-handoff-trace"])
+    try await start(mode: "intro", launchArguments: ["-lab-mark-handoff-trace"])
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     // Fifth in the list is outside Home's three-session speculative hot set.
     _ = try await fixture(path: "/lab/other-session", body: ["action": "unread", "count": 6])

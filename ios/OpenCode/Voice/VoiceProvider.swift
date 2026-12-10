@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Sharing
 
@@ -359,7 +360,7 @@ nonisolated struct VoiceCallDiagnosis: Equatable, Sendable {
   /// `message` is the failure's text; `route` the call's, and `place` the
   /// server that brokered it.
   static func diagnose(message: String, route: VoiceRoute, place: String?) -> Self {
-    if message == VoiceAudioError.microphoneDenied.errorDescription {
+    if VoiceCallUserMessage.isMicrophoneDenied(message: message) {
       return VoiceCallDiagnosis(sentence: message, fix: .openSettings, place: nil)
     }
     let server = place ?? "Your server"
@@ -373,8 +374,9 @@ nonisolated struct VoiceCallDiagnosis: Equatable, Sendable {
       let lowered = message.lowercased()
       let sentence = if message == ServerVoiceError.missingKeyNotice || lowered.contains("api key") || lowered.contains("sign-in") {
         "\(server) doesn’t have a key for voice calls."
-      } else if message == RealtimePreflightError.noConnection.errorDescription || lowered.contains("offline")
-        || lowered.contains("could not connect") || lowered.contains("timed out") {
+      } else if message == RealtimePreflightError.noConnection.errorDescription || lowered.contains("no connection")
+        || lowered.contains("offline") || lowered.contains("could not connect") || lowered.contains("couldn’t connect")
+        || lowered.contains("timed out") {
         "Couldn’t reach \(server)."
       } else {
         "\(server) couldn’t start the call."
@@ -387,7 +389,7 @@ nonisolated struct VoiceCallDiagnosis: Equatable, Sendable {
     if let engine = route.engine, message == VoiceRoute.Reason.missingPhoneKey(engine).message {
       return VoiceCallDiagnosis(sentence: missingKey(engine), fix: phoneFix, place: nil)
     }
-    return VoiceCallDiagnosis(sentence: message, fix: phoneFix, place: nil)
+    return VoiceCallDiagnosis(sentence: VoiceCallUserMessage.sanitizeDisplayMessage(message), fix: phoneFix, place: nil)
   }
 
 #if APP_STORE
@@ -404,4 +406,177 @@ nonisolated struct VoiceCallDiagnosis: Equatable, Sendable {
     "Add your \(engine.provider.name) API key to call from this iPhone."
   }
 #endif
+}
+
+/// Plain-English copy and content-free log summaries for voice call errors:
+/// preserves curated voice/server/auth messages while hiding raw `AVFAudio`,
+/// `NSOSStatusErrorDomain`, `NSURLErrorDomain`, and unlocalized `NSError` text.
+nonisolated enum VoiceCallUserMessage {
+  static let avfAudioErrorDomain = "com.apple.coreaudio.avfaudio"
+  private static let audioErrorDomains: Set<String> = [
+    avfAudioErrorDomain,
+    NSOSStatusErrorDomain,
+    AVFoundationErrorDomain,
+  ]
+  private static let networkErrorDomains: Set<String> = [
+    NSURLErrorDomain,
+    NSPOSIXErrorDomain,
+    "kCFErrorDomainCFNetwork",
+  ]
+  private static let rawDomainMarkers: [String] = [
+    "com.apple.coreaudio",
+    "NSOSStatusErrorDomain",
+    "AVFoundationErrorDomain",
+    "NSURLErrorDomain",
+    "kCFErrorDomainCFNetwork",
+    "NSPOSIXErrorDomain",
+    "NSCocoaErrorDomain",
+    "OpenCodeClientError",
+    "OSStatus",
+  ]
+
+  static let audioStartFallback = "Couldn’t start call audio. Try again in a moment."
+  static let audioContinueFallback = "Couldn’t keep call audio running"
+  static let networkStartFallback = "Couldn’t connect to voice right now"
+  static let networkContinueFallback = "The voice connection was lost."
+  static let callStartFallback = "Couldn’t start the voice call"
+  static let callContinueFallback = "Couldn’t continue the voice call"
+  static let floatingBarFallback = "Couldn’t connect"
+
+  static func isMicrophoneDenied(message: String) -> Bool {
+    message == VoiceAudioError.microphoneDenied.errorDescription
+  }
+
+  static func isUnsupportedServerVoice(_ error: any Error) -> Bool {
+    if let server = error as? ServerVoiceError {
+      return server == .unsupportedRoute
+    }
+    if let rejected = error as? LiveRTCRejected {
+      return rejected.status == 404 || rejected.message == ServerVoiceError.unsupportedServerNotice
+    }
+    if case let .closed(reason) = error as? RealtimeClientError {
+      return reason == ServerVoiceError.unsupportedServerNotice
+    }
+    return false
+  }
+
+  static func serviceReason(for error: any Error) -> String? {
+    if let server = error as? ServerVoiceError { return server.errorDescription }
+    if let rejected = error as? LiveRTCRejected { return rejected.message }
+    if case let .closed(reason) = error as? RealtimeClientError { return reason }
+    if let preflight = error as? RealtimePreflightError { return preflight.errorDescription }
+    if let client = error as? OpenCodeClientError { return client.message }
+    if let localized = error as? any LocalizedError { return localized.errorDescription }
+    return nil
+  }
+
+  static func message(for error: any Error, didConnect: Bool = false) -> String {
+    if let audio = error as? VoiceAudioError, let description = audio.errorDescription {
+      return description
+    }
+    if let server = error as? ServerVoiceError, let description = server.errorDescription {
+      return sanitizeDisplayMessage(description, didConnect: didConnect)
+    }
+    if let preflight = error as? RealtimePreflightError, let description = preflight.errorDescription {
+      return sanitizeDisplayMessage(description, didConnect: didConnect)
+    }
+    if let client = error as? RealtimeClientError, let description = client.errorDescription {
+      return sanitizeDisplayMessage(description, didConnect: didConnect)
+    }
+    if let rejected = error as? LiveRTCRejected {
+      return sanitizeDisplayMessage(rejected.message, didConnect: didConnect)
+    }
+    if let clientError = error as? OpenCodeClientError {
+      return sanitizeDisplayMessage(clientError.message, didConnect: didConnect)
+    }
+    if error is URLError {
+      return didConnect ? networkContinueFallback : networkStartFallback
+    }
+    let nsError = error as NSError
+    if audioErrorDomains.contains(nsError.domain) {
+      switch nsError.code {
+      case AVAudioSession.ErrorCode.siriIsRecording.rawValue:
+        return "Couldn’t start call audio while Siri is listening"
+      case AVAudioSession.ErrorCode.cannotInterruptOthers.rawValue,
+           AVAudioSession.ErrorCode.insufficientPriority.rawValue,
+           AVAudioSession.ErrorCode.isBusy.rawValue:
+        return "Couldn’t start call audio while another app is using the mic"
+      default:
+        return didConnect ? audioContinueFallback : audioStartFallback
+      }
+    }
+    if networkErrorDomains.contains(nsError.domain) {
+      return didConnect ? networkContinueFallback : networkStartFallback
+    }
+    if let localized = error as? any LocalizedError, let description = localized.errorDescription {
+      return sanitizeDisplayMessage(description, didConnect: didConnect)
+    }
+    return didConnect ? callContinueFallback : callStartFallback
+  }
+
+  static func sanitizeDisplayMessage(
+    _ raw: String,
+    didConnect: Bool = false,
+    fallback: String? = nil
+  ) -> String {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    let defaultFallback = fallback ?? (didConnect ? callContinueFallback : callStartFallback)
+    guard !trimmed.isEmpty else { return defaultFallback }
+    if trimmed.localizedCaseInsensitiveContains("com.apple.coreaudio")
+      || trimmed.contains("NSOSStatusErrorDomain")
+      || trimmed.contains("AVFoundationErrorDomain")
+      || trimmed.contains("OSStatus") {
+      return fallback ?? (didConnect ? audioContinueFallback : audioStartFallback)
+    }
+    if trimmed.contains("NSURLErrorDomain")
+      || trimmed.contains("kCFErrorDomainCFNetwork")
+      || trimmed.contains("NSPOSIXErrorDomain") {
+      return fallback ?? (didConnect ? networkContinueFallback : networkStartFallback)
+    }
+    if trimmed.localizedCaseInsensitiveContains("the operation couldn")
+      || rawDomainMarkers.contains(where: { trimmed.contains($0) }) {
+      return defaultFallback
+    }
+    return trimmed
+  }
+
+  /// One-line floating call bar status: never raw NSError/OSStatus or multi-line dumps.
+  static func statusBarMessage(for raw: String) -> String {
+    let sanitized = sanitizeDisplayMessage(raw)
+    let firstLine = sanitized.split(whereSeparator: \.isNewline).first.map(String.init) ?? sanitized
+    var line = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
+    if line.hasSuffix(".") {
+      line.removeLast()
+    }
+    return line.isEmpty ? floatingBarFallback : line
+  }
+
+  /// Content-free identifier for `AppLog.voice` (`domain/code`, plus FourCC when printable).
+  static func diagnosticSummary(for error: any Error) -> String {
+    if error is CancellationError { return "cancelled" }
+    if let clientError = error as? OpenCodeClientError { return clientError.logSummary }
+    let nsError = error as NSError
+    var summary = "\(nsError.domain)/\(nsError.code)"
+    if let fourCC = fourCC(for: nsError.code) {
+      summary += " (\(fourCC))"
+    }
+    if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError {
+      summary += " (\(underlying.domain)/\(underlying.code))"
+    }
+    return summary
+  }
+
+  private static func fourCC(for code: Int) -> String? {
+    guard let raw = UInt32(exactly: code) ?? Int32(exactly: code).map(UInt32.init(bitPattern:)) else {
+      return nil
+    }
+    let bytes = [
+      UInt8((raw >> 24) & 0xFF),
+      UInt8((raw >> 16) & 0xFF),
+      UInt8((raw >> 8) & 0xFF),
+      UInt8(raw & 0xFF),
+    ]
+    guard bytes.allSatisfy({ (0x20...0x7E).contains($0) }) else { return nil }
+    return String(bytes: bytes, encoding: .ascii)
+  }
 }

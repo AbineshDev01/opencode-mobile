@@ -28,8 +28,23 @@ enum ImageAttachmentImporter {
 }
 
 enum ComposerItemProviderLoader {
+  enum Loaded {
+    case raw(Data)
+    case encodedJPEG(Data)
+
+    var data: Data {
+      switch self {
+      case let .raw(data), let .encodedJPEG(data): data
+      }
+    }
+  }
+
   /// Loads a provider-backed image while its temporary file is valid.
   static func load(_ provider: NSItemProvider) async -> Data? {
+    await loadPayload(provider)?.data
+  }
+
+  static func loadPayload(_ provider: NSItemProvider) async -> Loaded? {
     let imageType = provider.registeredTypeIdentifiers.first {
       UTType($0)?.conforms(to: .image) == true
     }
@@ -39,10 +54,10 @@ enum ComposerItemProviderLoader {
           continuation.resume(returning: data)
         }
       }
-      if let data { return data }
+      if let data { return .raw(data) }
       return await withCheckedContinuation { continuation in
         provider.loadFileRepresentation(forTypeIdentifier: imageType) { url, _ in
-          continuation.resume(returning: url.flatMap { try? Data(contentsOf: $0) })
+          continuation.resume(returning: url.flatMap { try? Data(contentsOf: $0) }.map(Loaded.raw))
         }
       }
     }
@@ -50,7 +65,7 @@ enum ComposerItemProviderLoader {
       UTType($0)?.conforms(to: .movie) == true
     }
     if let movieType {
-      let data: Data? = await withCheckedContinuation { continuation in
+      let encoded: Loaded? = await withCheckedContinuation { continuation in
         provider.loadFileRepresentation(forTypeIdentifier: movieType) { url, _ in
           guard let url else {
             continuation.resume(returning: nil)
@@ -70,27 +85,28 @@ enum ComposerItemProviderLoader {
             let asset = AVURLAsset(url: tempURL)
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 1600, height: 1600)
+            generator.maximumSize = CGSize(width: SharedImageEncoder.maxPixelSize, height: SharedImageEncoder.maxPixelSize)
             let cgImage = try? await generator.image(at: .zero).image
-            let jpeg = cgImage.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }
-            continuation.resume(returning: jpeg)
+            let jpeg = cgImage.flatMap { SharedImageEncoder.jpeg(from: UIImage(cgImage: $0)) }
+            continuation.resume(returning: jpeg.map(Loaded.encodedJPEG))
           }
         }
       }
-      if let data { return data }
+      if let encoded { return encoded }
     }
     if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
       return await withCheckedContinuation { continuation in
         provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
           let url = (item as? URL) ?? (item as? NSURL).map { $0 as URL }
-          continuation.resume(returning: url.flatMap { try? Data(contentsOf: $0) })
+          continuation.resume(returning: url.flatMap { try? Data(contentsOf: $0) }.map(Loaded.raw))
         }
       }
     }
     guard provider.canLoadObject(ofClass: UIImage.self) else { return nil }
     return await withCheckedContinuation { continuation in
       provider.loadObject(ofClass: UIImage.self) { object, _ in
-        continuation.resume(returning: (object as? UIImage)?.jpegData(compressionQuality: 0.95))
+        let jpeg = (object as? UIImage).flatMap(SharedImageEncoder.jpeg(from:))
+        continuation.resume(returning: jpeg.map(Loaded.encodedJPEG))
       }
     }
   }
@@ -113,13 +129,13 @@ enum ComposerImageSource {
   }
 
   @MainActor
-  func load() async -> Data? {
+  func load() async -> ComposerItemProviderLoader.Loaded? {
     switch self {
-    case let .itemProvider(provider): await ComposerItemProviderLoader.load(provider)
-    case let .photosPickerItem(item, _): try? await item.loadTransferable(type: Data.self)
-    case let .data(data): data
-    case let .transferable(image): image.data
-    case let .loader(load, _): await load()
+    case let .itemProvider(provider): await ComposerItemProviderLoader.loadPayload(provider)
+    case let .photosPickerItem(item, _): (try? await item.loadTransferable(type: Data.self)).map(ComposerItemProviderLoader.Loaded.raw)
+    case let .data(data): .raw(data)
+    case let .transferable(image): .raw(image.data)
+    case let .loader(load, _): await load().map(ComposerItemProviderLoader.Loaded.raw)
     }
   }
 }
@@ -141,9 +157,7 @@ final class ComposerImageImporter {
 
   func start(
     _ sources: [ComposerImageSource],
-    process: @escaping (Data, UUID) async -> OpenCodeOutgoingAttachment? = { data, id in
-      await ImageAttachmentImporter.process(data, id: id)
-    },
+    process: ((Data, UUID) async -> OpenCodeOutgoingAttachment?)? = nil,
     onAttachment: @escaping (OpenCodeOutgoingAttachment) -> Void,
     onFailure: @escaping (UUID?) -> Void = { _ in },
     onCancel: @escaping () -> Void = {},
@@ -175,18 +189,27 @@ final class ComposerImageImporter {
       }
       for source in sources {
         guard !Task.isCancelled else { return }
-        let data = await source.load()
+        let loaded = await source.load()
         guard !Task.isCancelled else { return }
-        guard let data else {
+        guard let loaded else {
           onFailure(source.attachmentID)
           continue
         }
+        let data = loaded.data
         guard data.count <= ImageAttachmentImporter.maxSourceBytes else {
           result.sawOversizedSource = true
           onFailure(source.attachmentID)
           continue
         }
-        let attachment = await process(data, source.attachmentID ?? UUID())
+        let id = source.attachmentID ?? UUID()
+        let attachment: OpenCodeOutgoingAttachment? = switch (process, loaded) {
+        case let (custom?, _):
+          await custom(data, id)
+        case (nil, let .encodedJPEG(jpeg)):
+          OpenCodeOutgoingAttachment(id: id, data: jpeg, mime: SharedImageEncoder.mime)
+        case (nil, let .raw(raw)):
+          await ImageAttachmentImporter.process(raw, id: id)
+        }
         guard !Task.isCancelled else { return }
         guard let attachment else {
           onFailure(source.attachmentID)

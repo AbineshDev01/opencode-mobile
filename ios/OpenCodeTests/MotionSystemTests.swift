@@ -13,7 +13,9 @@ struct MotionSystemTests {
     Motion.register(in: store)
 
     let rows = store.descriptors.filter { $0.group == "motion" }
+#if !APP_STORE
     #expect(TuningPanel.sections(rows).map(\.title) == Motion.sectionTitles)
+#endif
     #expect(rows.allSatisfy { $0.key.split(separator: ".").count >= 3 }, "every key is motion.<section>.<name>")
     #expect(Set(rows.map(\.key)).isSuperset(of: [
       "motion.springs.microIn.duration", "motion.springs.panelOpen.bounce", "motion.springs.releaseOmega",
@@ -64,23 +66,12 @@ struct MotionSystemTests {
 
   @Test
   func deprecatedAliasesKeepTodaysValuesSoNothingVisibleChanges() {
-    #expect(Motion.legacyPanelOpen == MotionSpring(duration: 0.34, bounce: 0.12))
-    #expect(Motion.legacyPanelOpen.animation(reduceMotion: false) == .spring(duration: 0.34, bounce: 0.12))
-    #expect(Motion.legacyPanelOpen.animation(reduceMotion: true) == .easeInOut(duration: 0.20))
-    #expect(Motion.fadeStandard.value == 0.22)
-    #expect(Motion.fadeFast.value == 0.14)
-    #expect(Motion.fadeSlow.value == 0.32)
-    #expect(Motion.reducedFade.value == 0.20)
-    #expect(Motion.reducedFadeAnimation == .easeInOut(duration: 0.20))
-    #expect(Motion.fadeStandard.easeOut(delay: Motion.contentDelay) == Animation.easeOut(duration: 0.22).delay(0.05))
-    #expect(Motion.fadeFast.easeOut(reduceMotion: true) == .easeInOut(duration: 0.20))
+    #expect(Motion.swapInDuration.easeOut(delay: Motion.contentDelay) == Animation.easeOut(duration: 0.22).delay(0.05))
+    #expect(Motion.swapOutDuration.easeOut(reduceMotion: true) == .easeInOut(duration: 0.20))
     #expect(Motion.contentDelay.value == 0.05)
     #expect(Motion.staggerStep.value == 0.02)
     #expect(Motion.blurPanel.value == 8)
-    #expect(Motion.blurSheet.value == 14)
-    #expect(Motion.blurBackdrop.value == 18)
     #expect(Motion.entranceRise.value == 6)
-    #expect(Motion.panelRise.value == 10)
     #expect(TuningContext.session.groups.contains("motion"))
 
     // Overrides left on the retired component-named keys are dropped.

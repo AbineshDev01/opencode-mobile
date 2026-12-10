@@ -397,9 +397,13 @@ nonisolated extension ServerVoiceClient: DependencyKey {
       do {
         (data, response) = try await transport.request.data(for: request)
       } catch {
+        AppLog.voice.error("Server voice session failed: \(OpenCodeClient.logDescription(error))")
         throw ServerVoiceError.rejected(
           status: 0,
-          message: ServerVoiceError.formattedMessage(serverMessage: error.localizedDescription, statusCode: 0)
+          message: ServerVoiceError.formattedMessage(
+            serverMessage: error is URLError ? "No connection." : (VoiceCallUserMessage.serviceReason(for: error) ?? "No connection."),
+            statusCode: 0
+          )
         )
       }
       guard let http = response as? HTTPURLResponse else {

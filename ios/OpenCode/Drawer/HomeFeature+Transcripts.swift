@@ -8,10 +8,11 @@ extension HomeFeature {
     _ state: inout State,
     including extraSessionIDs: Set<String> = []
   ) -> Effect<Action> {
-    let cancelledCached = state.refreshingTranscripts.subtracting(extraSessionIDs)
-    let refreshing = state.refreshingTranscripts.union(extraSessionIDs)
-    state.refreshingTranscripts.removeAll()
-    state.fetchingTranscripts.removeAll()
+    let activeIDs = Set(state.backgroundTranscriptReads.keys)
+    let cancelledCached = activeIDs.subtracting(extraSessionIDs)
+    let refreshing = activeIDs.union(extraSessionIDs)
+    for read in state.backgroundTranscriptReads.values { read.cancel() }
+    state.backgroundTranscriptReads.removeAll()
     if !extraSessionIDs.isEmpty {
       state.dirtyCachedTranscriptIDs.removeAll { extraSessionIDs.contains($0) }
     }
@@ -25,6 +26,16 @@ extension HomeFeature {
         .cancel(id: CancelID.activeAncestry),
       ] + cancelCached
     )
+  }
+
+  /// Drops an in-flight background read for a session without a cached window
+  /// so a live event or status/idle transition never lets `sessionTapped` adopt
+  /// a snapshot that predates the change.
+  func cancelUncachedBackgroundRead(_ state: inout State, sessionID: String) -> Effect<Action> {
+    guard state.transcriptCache[sessionID] == nil,
+          let read = state.backgroundTranscriptReads.removeValue(forKey: sessionID) else { return .none }
+    read.cancel()
+    return .cancel(id: CancelID.cachedTranscript(sessionID))
   }
 
   /// Re-triggers unresolved active ancestry discovery and drains cached
@@ -109,20 +120,25 @@ extension HomeFeature {
       return .none
     }
     state.dirtyCachedTranscriptIDs.removeAll { $0 == sessionID }
-    if state.refreshingTranscripts.contains(sessionID) {
-      guard force, delay > .zero || !state.fetchingTranscripts.contains(sessionID) else { return .none }
-    }
-    state.refreshingTranscripts.insert(sessionID)
-    if delay == .zero {
-      state.fetchingTranscripts.insert(sessionID)
-    } else {
-      state.fetchingTranscripts.remove(sessionID)
+    if let existing = state.backgroundTranscriptReads[sessionID] {
+      guard force, delay > .zero || !existing.isFetching else { return .none }
+      existing.cancel()
     }
     let server = state.server
+    let preflight = delay == .zero
+      ? openCodeClient.beginTranscript(server, sessionID, SessionFeature.initialFetchLimit, false)
+      : nil
+    state.backgroundTranscriptReads[sessionID] = delay == .zero ? .fetching(preflight) : .delayed
     return .run { send in
       if delay > .zero { try await clock.sleep(for: delay) }
       guard !Task.isCancelled else { return }
-      let items = try? await openCodeClient.transcript(server, sessionID, SessionFeature.initialFetchLimit)
+      let items: [OpenCodeTranscriptItem]?
+      if let preflight {
+        let outcome = await preflight.value(cancelIfUnadopted: true)
+        items = try? outcome.result.get()
+      } else {
+        items = try? await openCodeClient.transcript(server, sessionID, SessionFeature.initialFetchLimit)
+      }
       guard !Task.isCancelled else { return }
       await send(.cachedTranscriptRefreshed(sessionID: sessionID, items: items))
     }
@@ -201,6 +217,25 @@ extension HomeFeature {
       }
     }
     .cancellable(id: CancelID.viewReceipt(sessionID), cancelInFlight: true)
+  }
+
+  /// Settles a deferred uncached open's local read mark, seen watermark, and
+  /// `POST /view` receipt once both Frame 1 has committed and a fresh, error-free
+  /// transcript is in place (leaving failed or unrendered loads unread on both
+  /// phone and server until a later retry or foreground refresh succeeds).
+  func acknowledgeInitialViewIfReady(_ state: inout State) -> Effect<Action> {
+    guard let detail = state.sessionDetail,
+          detail.awaitsInitialViewReceipt,
+          detail.hasRenderedFirstContentFrame,
+          detail.initialTranscriptIsFresh,
+          detail.loadError == nil,
+          let sessionID = detail.session?.id else { return .none }
+    state.sessionDetail?.awaitsInitialViewReceipt = false
+    guard detail.readsOnView,
+          let session = state.sessions.first(where: { $0.id == sessionID }) else { return .none }
+    state.markReadLocally(session)
+    state.syncSeenItemsFromOpenDetail(sessionID: sessionID)
+    return acknowledgeView(session, server: state.server)
   }
 
   func acknowledgeView(_ session: OpenCodeSession, server: OpenCodeServer) -> Effect<Action> {

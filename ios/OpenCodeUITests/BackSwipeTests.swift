@@ -14,7 +14,7 @@ final class BackSwipeTests: SessionLabUITestCase {
   private var settingsBar: XCUIElement { app.navigationBars["Settings"] }
 
   private func startLab(_ mode: String = "subagent", arguments: [String] = []) async throws {
-    try await start(mode: mode, expectsReview: false, sessionTitle: "Session rendering lab", launchArguments: interfaceStyleArguments("dark") + arguments)
+    try await start(mode: mode, launchArguments: interfaceStyleArguments("dark") + arguments)
   }
 
   /// A point in the app's frame, in points.
@@ -718,7 +718,7 @@ final class BackSwipeCompareTests: SessionLabUITestCase {
   }
 
   func testSubagentAndSettingsBackSwipes() async throws {
-    try await start(mode: "subagent", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "subagent")
     let used = button("Used 1 tool")
     XCTAssertTrue(used.waitForExistence(timeout: 10))
     try await Task.sleep(for: .seconds(1))

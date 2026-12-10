@@ -6,9 +6,9 @@ Specs: [docs/transcript.md](../../docs/transcript.md), [docs/drawer-and-settings
 
 - **Session reducer (`SessionFeature*.swift`):** `SessionFeature.swift` keeps `State`'s stored properties, `Action`, dependencies and `body`; each area's reducer and helpers live in `SessionFeature+<Area>.swift` (`+State` computed state, `+Stream`, `+Send`, `+Delivery`, `+Run`, `+PendingInputs`, `+Requests`, `+History`, `+Refresh`, `+Models`, `+Dictation`, `+Attachments`, `+Browser`, `+Bindings`).
 - **Session screen (`SessionView*.swift`):** `SessionView.swift` keeps the stored properties, `init`, `body` and the scaffold; `SessionView+Header`, `+Composer`, `+ComposerControls`, `+Autocomplete`, `+ModelPicker`, `+Attachments` and `+PhotoSheet` hold those areas' members. Standalone views split out of it: `ComposerViews.swift` (composer layout, pills, banners), `ComposerCallControls.swift` (Stop and its tap-only press guard), `DictationViews.swift` (hold-to-dictate and the recording bar), `SessionHeaderBackdrop.swift` (header blur), `SessionTranscriptView.swift`.
-- **Header & title chrome:** `SessionHeaderStyle.swift`, `SessionContextRing.swift`, `TitleBreathing.swift`.
+- **Header & title chrome:** `SessionHeaderStyle.swift`, `TitleBreathing.swift`.
 - **Subagent navigation stack:** `SessionPageStack.swift` (UIKit container keeping parent and pushed subagent/browser screens mounted so scroll position and tasks survive back navigation).
-- **Session sheet & export:** `SessionSheetFeature.swift`, `SessionSheetView.swift`, `SessionExport.swift`.
+- **Session sheet & export:** `SessionSheetFeature.swift`, `SessionSheetView.swift`, `SessionContextRing.swift` (the Context row's ring), `SessionExport.swift`.
 - **New-session project & folder picking:** `DraftProjects.swift` (`DraftProjectList`, `DraftProjectStack`), `FolderBrowserFeature.swift`.
 - **Background work & shells:** `BackgroundWorkPanel.swift` (Liquid Glass capsule-to-panel morph for running subagents, backgrounded scripts and background shells), `ShellOutputFeature.swift`, `ShellOutputView.swift`.
 - **Agent & shell activity glyphs (`AgentActivity/`):** `AgentActivityGlyph.swift` (`DotScopeMetalShared`), `AgentActivityShaders.metal`, `AgentActivitySource.swift`, `ActivityGyro.swift`, `ShellGlyph.swift`, `ShellPromptGlyph.swift`.

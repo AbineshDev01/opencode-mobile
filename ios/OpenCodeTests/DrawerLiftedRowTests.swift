@@ -1,4 +1,5 @@
 import CoreGraphics
+import SwiftUI
 import Testing
 import UIKit
 @testable import OpenCode
@@ -66,5 +67,94 @@ struct DrawerLiftedRowTests {
     #expect(slot(.infinity, nil) == 0)
     #expect(DrawerPinDrag.slotIndex(for: 200, firstPinY: -.infinity, stride: 60, maxK: 3, currentK: 1) == 1)
     #expect(slot(.greatestFiniteMagnitude, nil) == 3)
+  }
+  @Test func closingDrawerMidHoldRemovesWindowLiftViewAndResumesList() throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 440, height: 956)
+    let root = UIViewController()
+    window.rootViewController = root
+    window.isHidden = false
+    defer {
+      DrawerRowInteraction.Coordinator.cancelAllHeld()
+      window.isHidden = true
+      window.rootViewController = nil
+    }
+
+    let pinDrag = DrawerPinDrag()
+    var rowHeld = false
+    let rowView = DrawerRowInteraction.DrawerRowView(frame: CGRect(x: 16, y: 120, width: 268, height: 52))
+    rowView.onHeld = { rowHeld = $0 }
+    root.view.addSubview(rowView)
+
+    let interaction = DrawerRowInteraction(
+      sessionID: "ses_1",
+      pinDrag: pinDrag,
+      select: {},
+      pressed: {},
+      menu: { UIMenu(children: []) },
+      lifted: { _ in },
+      reducedMotion: true
+    )
+    let coordinator = DrawerRowInteraction.Coordinator(row: interaction)
+    DrawerRowInteraction.install(on: rowView, coordinator: coordinator)
+
+    #expect(coordinator.hold(rowView))
+    #expect(rowHeld)
+    #expect(window.subviews.contains { $0 is DrawerLiftView })
+    pinDrag.holdsList = true
+
+    // Closing the drawer when no UIDragSession started (hadActiveDrag == false) must still clear held views!
+    pinDrag.cancelDrag(immediate: true)
+    #expect(!window.subviews.contains { $0 is DrawerLiftView })
+    #expect(!rowHeld)
+    #expect(!pinDrag.holdsList)
+
+    // Hidden drawer rejects late holds so nothing can spawn after close.
+    root.view.isHidden = true
+    #expect(!coordinator.hold(rowView))
+    #expect(!window.subviews.contains { $0 is DrawerLiftView })
+
+    // LiftTouchObserver fires ended(false) once on touchesEnded + reset(), and ended(true) on mid-touch reset().
+    var events: [Bool] = []
+    let observer = DrawerRowInteraction.LiftTouchObserver(
+      began: { _, _ in },
+      ended: { cancelled in events.append(cancelled) }
+    )
+    observer.touchesBegan([], with: UIEvent())
+    observer.touchesEnded([], with: UIEvent())
+    observer.reset()
+    #expect(events == [false])
+
+    events.removeAll()
+    observer.touchesBegan([], with: UIEvent())
+    observer.reset()
+    #expect(events == [true])
+  }
+
+  @Test func liftedRowLandingWithNonFiniteTargetNeverStalls() throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 440, height: 956)
+    window.isHidden = false
+    defer { window.isHidden = true }
+
+    let lifted = DrawerLiftedRow(
+      id: "ses_nan",
+      image: UIImage(),
+      raised: true,
+      frame: CGRect(x: 20, y: 100, width: 260, height: 52),
+      finger: CGPoint(x: 150, y: 126),
+      grab: .zero,
+      window: window,
+      reducedMotion: true
+    )
+    defer { lifted.remove() }
+    lifted.follow(CGPoint(x: CGFloat.nan, y: CGFloat.infinity), at: 1)
+    #expect(lifted.view.center.x.isFinite && lifted.view.center.y.isFinite)
+    lifted.beginLanding(toward: CGPoint(x: CGFloat.nan, y: CGFloat.infinity))
+    let settled = lifted.step(dt: 1.0 / 60.0, target: CGPoint(x: CGFloat.nan, y: 0))
+    #expect(lifted.view.center.x.isFinite && lifted.view.center.y.isFinite)
+    #expect(settled)
   }
 }

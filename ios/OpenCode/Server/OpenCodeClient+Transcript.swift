@@ -2,6 +2,121 @@ import Foundation
 import Synchronization
 
 nonisolated extension OpenCodeClient {
+  /// A foreground transcript read already running on a background task,
+  /// adopted and cancelled by the feature's cancellable effect (same pattern
+  /// as `DictationClient.begin`).
+  final class PreflightTranscript: Equatable, Sendable {
+    struct Outcome: Sendable {
+      var result: Result<[OpenCodeTranscriptItem], OpenCodeClientError>
+      var context: OpenCodeContextReading = .inconclusive
+      var pageCursor: SessionFeature.AuthoritativeRefresh.PageCursor? = nil
+      var observedSession: OpenCodeSession? = nil
+    }
+
+    private final class Box: Sendable {
+      struct State: Sendable {
+        var outcome: Outcome?
+        var adopted = false
+      }
+      let state = Mutex(State())
+    }
+
+    private let box = Box()
+    private let task: Task<Outcome, Never>
+
+    init(operation: @escaping @Sendable () async -> Outcome) {
+      let box = self.box
+      // Store result atomically as soon as decoding ends so a caller on the
+      // main actor can adopt an already-finished read synchronously without
+      // waiting for an async Task turn.
+      self.task = Task(priority: .userInitiated) {
+        let outcome = await operation()
+        box.state.withLock { $0.outcome = outcome }
+        return outcome
+      }
+    }
+
+    deinit {
+      task.cancel()
+    }
+
+    static func == (lhs: PreflightTranscript, rhs: PreflightTranscript) -> Bool {
+      lhs === rhs
+    }
+
+    /// Promotes an in-flight background read to the foreground switch so
+    /// cancelling the background effect leaves the HTTP task running. A read
+    /// that already failed is discarded so the foreground switch retries cleanly.
+    func adopt() -> PreflightTranscript? {
+      let adopted = box.state.withLock { state -> Bool in
+        if case .failure? = state.outcome?.result { return false }
+        state.adopted = true
+        return true
+      }
+      if !adopted {
+        task.cancel()
+        return nil
+      }
+      return self
+    }
+
+    /// Non-blocking check for a preflight that already finished decoding.
+    func completedOutcome() -> Outcome? {
+      box.state.withLock { $0.outcome }
+    }
+
+    func value(cancelIfUnadopted: Bool = false) async -> Outcome {
+      if let ready = box.state.withLock({ $0.outcome }) { return ready }
+      let box = self.box
+      let task = self.task
+      return await withTaskCancellationHandler {
+        await task.value
+      } onCancel: {
+        let shouldCancel = !cancelIfUnadopted || !box.state.withLock { $0.adopted }
+        if shouldCancel { task.cancel() }
+      }
+    }
+
+    func cancel() {
+      task.cancel()
+    }
+  }
+
+  static func startPreflightTranscript(
+    _ server: OpenCodeServer,
+    sessionID: String,
+    limit: Int,
+    includeSession: Bool
+  ) -> PreflightTranscript {
+    PreflightTranscript {
+      let capture = TranscriptContextCapture()
+      return await TranscriptContextCapture.$current.withValue(capture) {
+        do throws(OpenCodeClientError) {
+          async let sessionRead: OpenCodeSession? = includeSession
+            ? (try? await requestGetSession(server, sessionID: sessionID))
+            : nil
+          let items = try await requestTranscript(server, sessionID: sessionID, limit: limit)
+          let observedSession = await sessionRead
+          let captured = capture.take()
+          return PreflightTranscript.Outcome(
+            result: .success(items),
+            context: captured?.reading ?? .inconclusive,
+            pageCursor: captured?.pageCursor,
+            observedSession: observedSession
+          )
+        } catch {
+          let captured = capture.take()
+          return PreflightTranscript.Outcome(
+            result: .failure(error),
+            context: captured?.reading ?? .inconclusive,
+            pageCursor: captured?.pageCursor,
+            observedSession: nil
+          )
+        }
+      }
+    }
+  }
+
   @concurrent
   static func requestTranscript(
     _ server: OpenCodeServer,
@@ -82,11 +197,43 @@ nonisolated extension OpenCodeClient {
   private static let parsedMessages = ParsedMessageCache()
 
   static func parsedItems(for message: MessagePayload) -> [OpenCodeTranscriptItem] {
-    parsedMessages.items(id: message.id, key: message.hashValue) {
+    if hasUncacheableInlinePayload(message) {
+      ParsedMessageCache.noteParsed()
+      return transcriptItems(for: message)
+    }
+    return parsedMessages.items(id: message.id, key: message.hashValue) {
       ParsedMessageCache.noteParsed()
       return transcriptItems(for: message)
     }
   }
+
+  /// Avoids SipHashing megabyte inline base64 payloads that `ParsedMessageCache`
+  /// refuses to retain anyway (`holdsInlineBytes`).
+  private static func hasUncacheableInlinePayload(_ message: MessagePayload) -> Bool {
+    switch message.type {
+    case "user":
+      return message.files?.contains { file in
+        if file.mime?.lowercased().hasPrefix("image/") == true,
+           file.mediaHash == nil,
+           file.data?.isEmpty == false {
+          return true
+        }
+        return (file.data?.utf8.count ?? 0) > (ParsedMessageCache.largeTextBytes * 4 / 3)
+      } == true
+    case "assistant":
+      return message.content?.contains { part in
+        part.type == "tool" && (part.state?.content?.contains { item in
+          item.type == "file"
+            && item.mime?.lowercased().hasPrefix("image/") == true
+            && OpenCodeMediaReference.hash(from: item.uri) == nil
+            && item.uri?.isEmpty == false
+        } == true)
+      } == true
+    default:
+      return false
+    }
+  }
+
 
   /// Benchmarks of a cold decode start from nothing.
   static func clearParsedMessages() { parsedMessages.clear() }
@@ -103,8 +250,27 @@ nonisolated extension OpenCodeClient {
   /// A run the user stopped ends on this line, never a failure.
   static let stoppedRunText = "Interrupted"
 
-  private static func runError(_ error: ErrorPayload, beforeReply: Bool = false) -> OpenCodeRunError {
-    OpenCodeRunError(type: error.type ?? "unknown", message: error.message ?? "", status: error.status, beforeReply: beforeReply)
+  private static func runError(
+    _ error: ErrorPayload,
+    messageID: String = "",
+    time: MessagePayload.MessageTimePayload? = nil,
+    beforeReply: Bool = false
+  ) -> OpenCodeRunError {
+    let resetAt: Date? = {
+      guard let delay = error.retryAfterMs, delay > 0, delay <= OpenCodeRunError.maxRetryAfterMs else { return nil }
+      if let base = time?.completed ?? time?.created {
+        return Date(timeIntervalSince1970: (base + Double(delay)) / 1_000)
+      }
+      return TranscriptTimeStamps.date(ofID: messageID, now: Date())?.addingTimeInterval(Double(delay) / 1_000)
+    }()
+    return OpenCodeRunError(
+      type: error.type ?? "unknown",
+      message: error.message ?? "",
+      status: error.status,
+      beforeReply: beforeReply,
+      retryAfterMs: error.retryAfterMs,
+      resetAt: resetAt
+    )
   }
 
   private static func transcriptItems(for message: MessagePayload) -> [OpenCodeTranscriptItem] {
@@ -161,10 +327,10 @@ nonisolated extension OpenCodeClient {
         }
       }
       if let error = message.error {
-        parts.append(.runError(id: "\(message.id)-error", error: runError(error)))
+        parts.append(.runError(id: "\(message.id)-error", error: runError(error, messageID: message.id, time: message.time)))
       } else if let retry = message.retry, let error = retry.error {
         parts.append(.runRetry(id: "\(message.id)-retry", retry: OpenCodeRunRetry(
-          attempt: retry.attempt ?? 1, at: Date(timeIntervalSince1970: retry.at / 1_000), error: runError(error)
+          attempt: retry.attempt ?? 1, at: Date(timeIntervalSince1970: retry.at / 1_000), error: runError(error, messageID: message.id)
         )))
       }
       return parts
@@ -206,7 +372,7 @@ nonisolated extension OpenCodeClient {
       // step already shows; only a run that failed before any step (a model
       // that can't be reached) is new here. `TranscriptEntry.build` keeps one.
       guard message.outcome == "failed", let error = message.error else { return [] }
-      return [.runError(id: message.id, error: runError(error, beforeReply: true))]
+      return [.runError(id: message.id, error: runError(error, messageID: message.id, time: message.time, beforeReply: true))]
 
     default:
       return []
@@ -273,12 +439,20 @@ nonisolated extension OpenCodeClient {
         )
         continue
       }
-      guard let comma = uri.firstIndex(of: ",") else { continue }
-      let header = uri[..<comma].lowercased()
+      let headerSlice = uri.utf8.prefix(1_024)
+      guard let commaUTF8 = headerSlice.firstIndex(of: 0x2C) else { continue }
+      let header = String(decoding: uri.utf8[..<commaUTF8], as: UTF8.self).lowercased()
       guard header.hasPrefix("data:\(mime.lowercased())"), header.hasSuffix(";base64") else { continue }
-      let encoded = uri[uri.index(after: comma)...]
-      guard encoded.utf8.count <= (maxImageBytes * 4 / 3) + 4,
-            let data = Data(base64Encoded: String(encoded)),
+      let encodedStart = uri.utf8.index(after: commaUTF8)
+      let encodedUTF8 = uri.utf8[encodedStart...]
+      guard encodedUTF8.count <= (maxImageBytes * 4 / 3) + 4 else { continue }
+      // Decode directly from the contiguous UTF-8 slice without copying a megabyte `String`.
+      let decoded: Data? = encodedUTF8.withContiguousStorageIfAvailable { buf -> Data? in
+        guard let base = buf.baseAddress else { return Data() }
+        let view = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: base), count: buf.count, deallocator: .none)
+        return Data(base64Encoded: view)
+      } ?? Data(base64Encoded: String(decoding: encodedUTF8, as: UTF8.self))
+      guard let data = decoded,
             data.count <= maxImageBytes, totalBytes + data.count <= maxTotalBytes else { continue }
       totalBytes += data.count
       images.append(.init(id: "\(idPrefix)-image-\(index)", data: data))
@@ -290,26 +464,15 @@ nonisolated extension OpenCodeClient {
   static func requestAssistantReply(
     _ server: OpenCodeServer,
     sessionID: String,
-    afterMessageID: String
+    afterMessageID: String,
+    acrossSteers: Bool = false
   ) async throws(OpenCodeClientError) -> String? {
-    try assistantReply(messagesJSON: await recentMessages(server, sessionID: sessionID), afterMessageID: afterMessageID)
-  }
-
-  @concurrent
-  static func requestRunReply(
-    _ server: OpenCodeServer,
-    sessionID: String,
-    afterMessageID: String
-  ) async throws(OpenCodeClientError) -> String? {
-    try assistantReply(messagesJSON: await recentMessages(server, sessionID: sessionID), afterMessageID: afterMessageID, acrossSteers: true)
-  }
-
-  private static func recentMessages(_ server: OpenCodeServer, sessionID: String) async throws(OpenCodeClientError) -> MeasuredResponse {
-    try await perform(
+    let response = try await perform(
       path: "/api/session/\(sessionID)/message",
       query: [URLQueryItem(name: "order", value: "desc"), URLQueryItem(name: "limit", value: "40")],
       server: server
     )
+    return try assistantReply(messagesJSON: response, afterMessageID: afterMessageID, acrossSteers: acrossSteers)
   }
 
   /// The reply to one prompt from a newest-first `/message` page. By default

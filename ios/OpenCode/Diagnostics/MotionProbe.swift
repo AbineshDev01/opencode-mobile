@@ -1,42 +1,7 @@
 import QuartzCore
-import SwiftUI
 import UIKit
 
-extension View {
-  /// DEBUG: registers this view's frame with `MotionProbe` as `name`, and with
-  /// `followsGlass`, every layer drawn across its band too (SwiftUI glass has
-  /// no view of its own). Nothing in Release.
-  func motionProbeAnchor(_ name: String, followsGlass: Bool = false) -> some View {
-    background {
-      #if DEBUG || MOTION_PROBE
-      MotionProbeAnchor(name: name, followsGlass: followsGlass)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-      #endif
-    }
-  }
-}
-
-#if DEBUG || MOTION_PROBE
-private struct MotionProbeAnchor: UIViewRepresentable {
-  let name: String
-  let followsGlass: Bool
-
-  func makeUIView(context: Context) -> UIView {
-    let view = UIView()
-    view.isUserInteractionEnabled = false
-    MotionProbe.register(name, view: view) { [followsGlass] anchor in
-      guard let window = anchor.window else { return [] }
-      let own = MotionProbe.sample("anchor", layer: anchor.layer, in: window)
-      guard followsGlass else { return [own] }
-      return [own] + MotionProbe.layers(around: anchor, slack: 60, maxHeight: 80)
-    }
-    return view
-  }
-
-  func updateUIView(_ view: UIView, context: Context) {}
-}
-
+#if DEBUG
 /// DEBUG-only on-device motion probe. Views register as sources; while a burst
 /// runs, a display link samples every live source's *rendered* layers (their
 /// presentation frames in window points) once per display frame and appends
@@ -95,35 +60,6 @@ enum MotionProbe {
            opacity: (layer.presentation() ?? layer).opacity, animations: layer.animationKeys()?.count ?? 0)
   }
 
-  /// Every layer drawn over `anchor`'s band (its frame widened by `slack`
-  /// each side), no taller than `maxHeight`: how a SwiftUI-hosted effect such
-  /// as glass, which has no view of its own, can be found and followed.
-  static func layers(around anchor: UIView, slack: CGFloat, maxHeight: CGFloat, limit: Int = 4_000) -> [Sample] {
-    guard let window = anchor.window else { return [] }
-    let band = windowFrame(of: anchor.layer, in: window).insetBy(dx: -slack, dy: -8)
-    var root: UIView = anchor
-    while let parent = root.superview, !(parent is UIWindow) {
-      root = parent
-      if NSStringFromClass(type(of: parent)).contains("HostingView") { break }
-    }
-    var out: [Sample] = []
-    var stack: [CALayer] = [root.layer]
-    var visited = 0
-    while let layer = stack.popLast(), visited < limit {
-      visited += 1
-      if layer.isHidden || layer === anchor.layer { continue }
-      stack.append(contentsOf: (layer.sublayers ?? []).reversed())
-      let frame = windowFrame(of: layer, in: window)
-      // No width cap: a glass container can draw several shapes in one layer.
-      guard frame.intersects(band), frame.height <= maxHeight, frame.width > 0.5, frame.height > 0.5 else { continue }
-      let id = String(UInt(bitPattern: ObjectIdentifier(layer).hashValue) & 0xFFFFFF, radix: 16)
-      var item = MotionProbe.sample("L" + id, layer: layer, in: window)
-      item.frame = frame
-      out.append(item)
-    }
-    return out
-  }
-
   /// Walks the model chain and maps through each layer's presentation
   /// geometry by hand. `presentation().convert(_:to:)` reads a detached copy
   /// while a transition or a fresh animation is attached, which drops the
@@ -170,7 +106,7 @@ private struct Source {
 }
 
 @MainActor
-private final class Recorder: NSObject {
+private final class Recorder {
   var sources: [Source] = []
   private var link: CADisplayLink?
   private var until: CFTimeInterval = 0
@@ -193,13 +129,14 @@ private final class Recorder: NSObject {
     // Slow motion stretches the animation in real time: record it all.
     until = max(until, now + duration / max(scale, 0.05))
     guard link == nil else { return }
-    let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-    link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
-    link.add(to: .main, forMode: .common)
-    self.link = link
+    link = DisplayLinkTarget.link(
+      preferredFrameRateRange: CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+    ) { [weak self] link in
+      self?.tick(link)
+    }
   }
 
-  @objc private func tick(_ link: CADisplayLink) {
+  private func tick(_ link: CADisplayLink) {
     let now = CACurrentMediaTime()
     sample(now: now, vsync: link.timestamp, target: link.targetTimestamp)
     if now >= until { stop() }

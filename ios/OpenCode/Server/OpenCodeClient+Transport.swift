@@ -428,7 +428,7 @@ nonisolated extension OpenCodeClient {
         let locationMissing = OpenCodeClientError.isLocationMissing(status: status, body: data)
         AppLog.network.notice("\(method) \(loggablePath(path)): HTTP \(status)\(locationMissing ? " (location missing)" : "") after \((ContinuousClock.now - started).logSummary)")
         throw OpenCodeClientError(
-          message: status == 401 ? "The server rejected these credentials."
+          message: status == 401 ? OpenCodeClientError.rejectedCredentialsMessage
             : locationMissing ? OpenCodeClientError.folderGoneMessage
             : "The server returned HTTP \(status).",
           statusCode: status,

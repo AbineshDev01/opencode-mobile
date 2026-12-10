@@ -26,8 +26,7 @@ final class InAppNoticeLabTests: SessionLabUITestCase {
   /// The lab session on screen, with the other two sessions listed and read.
   private func startLab(mode: String?, appearance: String = "dark", uploadTitle: String? = nil) async throws {
     self.mode = mode
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab",
-                    launchArguments: interfaceStyleArguments(appearance))
+    try await start(mode: "intro", launchArguments: interfaceStyleArguments(appearance))
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     var add: [String: Any] = ["action": "add"]
     if let uploadTitle { add["title"] = uploadTitle }
@@ -129,7 +128,7 @@ extension LabCompareTests {
   /// Run with `--env OPENCODE_LAB_IN_APP_NOTICES=needs-input|all` against a
   /// build with it off.
   func testInAppNotices() async throws {
-    try await start(mode: "intro", expectsReview: false, sessionTitle: "Session rendering lab")
+    try await start(mode: "intro")
     XCTAssertTrue(transcriptList.waitForExistence(timeout: 10))
     _ = try await fixture(path: "/lab/other-session", body: ["action": "add"])
     try await Task.sleep(for: .seconds(3))

@@ -135,7 +135,7 @@ struct SessionLiveActivityTests {
         throw OpenCodeClientError(message: "Missing", statusCode: 404)
       }
       $0.openCodeClient.sendPrompt = { _, _, _, _, _, _, _ in }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.getSession = { [open] _, _ in open }
       $0.openCodeClient.pendingInputs = { _, _ in [] }
       $0.openCodeClient.transcript = { _, _, _ in [] }
@@ -196,7 +196,7 @@ struct SessionLiveActivityTests {
     let items = reply("Fixed the race.")
     let store = TestStore(initialState: following(sawServerRun: true, active: true)) { HomeFeature() } withDependencies: {
       $0.continuousClock = TestClock()
-      $0.openCodeClient.waitForIdle = { _, _ in }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.idleNow
       $0.openCodeClient.transcript = { _, _, limit in
         #expect(limit == SessionLiveActivity.settledReadLimit)
         return items
@@ -258,7 +258,7 @@ struct SessionLiveActivityTests {
         began.withValue { $0 += 1 }
         return { ended.withValue { $0 += 1 } }
       }
-      $0.openCodeClient.waitForIdle = { _, _ in try? await Task.sleep(for: .seconds(3600)) }
+      $0.openCodeClient.waitForIdle = OpenCodeClient.neverIdle
       $0.openCodeClient.transcript = { _, _, _ in
         Issue.record("A cancelled wait must not read the transcript")
         return []
@@ -358,7 +358,7 @@ struct SessionLiveActivityTests {
     }
     await store.send(elsewhere)
     await store.send(batch) {
-      $0.refreshingTranscripts = [open.id]
+      $0.backgroundTranscriptReads = [open.id: .delayed]
       $0.sessionActivity?.content.preview = "Fixed it."
     }
     #expect(!store.state.streamMovesSessionActivity(batch))

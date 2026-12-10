@@ -117,8 +117,10 @@ extension SessionView {
       matching: store.supportsFileUploads ? .any(of: [.images, .videos]) : .images,
       photoLibrary: .shared()
     )
+#if !APP_STORE
     // PhotoKit waits for a touch on + or the menu (`attachmentMenuOpened`), not the screen.
     .onAppear { plusPhotos.useClient(playgroundPhotoLibrary) }
+#endif
     .onDisappear { plusPhotos.stop() }
     .onGeometryChange(for: CGSize.self) { $0.size } action: { oldSize, newSize in
       guard photoSheet.isOpening, oldSize != .zero, oldSize != newSize else { return }
@@ -628,19 +630,32 @@ extension SessionView {
     photoFocusReturn = nil
     guard store.taskIdentity == screen, scenePhase == .active else { return }
     if attachmentMenu == .menu {
-      _ = raiseMessageKeyboard()
+      _ = raiseMessageKeyboard(screen: screen)
     } else {
       _ = restoreFocusAfterModelList(screen: screen)
     }
   }
 
   /// The message field takes the keyboard back with the menu still up.
-  private func raiseMessageKeyboard() -> Bool {
-    guard let field = scrollEdgeBridge.sendTransition.input, field.window != nil, field.isReachable(ignoringFade: true)
+  private func raiseMessageKeyboard(screen: SessionFeature.State.TaskIdentity? = nil) -> Bool {
+    let target = screen ?? store.taskIdentity
+    guard store.taskIdentity == target, scenePhase == .active, attachmentMenu == .menu,
+          let field = scrollEdgeBridge.sendTransition.input, field.window != nil, field.isReachable(ignoringFade: true)
     else { return false }
+    if let dismissing = MessageFieldFocusHandback.dismissingSheet(above: field) {
+      deferFocusUntilSheetDismissed(dismissing) {
+        _ = raiseMessageKeyboard(screen: target)
+      }
+      return false
+    }
     photoSheetKeepsMenu = true
-    field.becomeFirstResponder()
-    messageFieldFocused = true
+    guard MessageFieldFocusHandback.attempt(field, sessionSheetDismissing: false) == .raised else {
+      photoSheetKeepsMenu = false
+      return false
+    }
+    if !messageFieldFocused {
+      messageFieldFocused = true
+    }
     return true
   }
 
@@ -652,16 +667,28 @@ extension SessionView {
     return recentPeek.isShown
   }
 
-  func captureCameraPhoto(_ data: Data) {
+  func captureCameraPhoto(_ data: Data, in containerFrame: CGRect? = nil) {
     let batchID = UUID()
     let attachmentID = UUID()
     let photoID = "camera-\(attachmentID.uuidString)"
     let flies = !reducedMotion
     let rest = photoSheet.isOpening && photoSheetRestoresFocus ? photoSheetRestingComposer : nil
     let arrival: Animation = flies ? PhotoFlightTunables.rowAnimation : Motion.layout.animation(reduceMotion: reducedMotion)
+    let fallbackWindow: UIWindow? = if containerFrame != nil, scrollEdgeBridge.sendTransition.input?.window == nil {
+      activeSceneWindow()
+    } else {
+      nil
+    }
+    let hostWindow = scrollEdgeBridge.sendTransition.input?.window ?? fallbackWindow
     imageImporter.cancel()
-    if flies {
-      let sourceFrame = plusCamera.captureSourceFrame(fallback: scrollEdgeBridge.composerFrame ?? .zero)
+    if flies, let composer = scrollEdgeBridge.composerFrame, !composer.isEmpty {
+      let sourceFrame: CGRect = if let containerFrame {
+        PlusCameraPresentation.squareCaptureFrame(
+          in: containerFrame.isEmpty ? (hostWindow.map { $0.convert($0.bounds, to: nil) } ?? .zero) : containerFrame
+        )
+      } else {
+        plusCamera.captureSourceFrame(fallback: composer)
+      }
       if sourceFrame != .zero {
         photoFlights.source(
           photoID,
@@ -674,13 +701,21 @@ extension SessionView {
         )
       }
     }
+    if photoSheet.isOpening { closePhotoSheet() }
+    let holdsRow = flies && store.pendingAttachments.isEmpty && store.pendingFiles.isEmpty
+      && photoFlights.reservedAttachments.isEmpty
     withAnimation(arrival) {
-      photoFlights.reserve([attachmentID], batch: batchID)
+      photoFlights.reserve([attachmentID], batch: batchID, holdingRow: holdsRow)
     }
-    closePhotoSheet()
+    photoFlights.revealHeldRow(arrival)
     if flies {
       photoFlights.anchor = scrollEdgeBridge.sendTransition.input
-      photoFlights.launch([(photo: photoID, attachment: attachmentID)], batch: batchID, restingComposer: rest)
+      photoFlights.launch(
+        [(photo: photoID, attachment: attachmentID)],
+        batch: batchID,
+        restingComposer: rest,
+        fallbackWindow: fallbackWindow
+      )
     }
     startImageImport(
       [.loader({ data }, attachmentID: attachmentID)],
@@ -688,6 +723,16 @@ extension SessionView {
       arrival: arrival,
       onAdded: focusComposer
     )
+  }
+
+  private func activeSceneWindow() -> UIWindow? {
+    let scene = ActiveScene.current
+      ?? UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+    let windows = scene?.windows ?? []
+    return windows.first { $0.isKeyWindow && $0.windowLevel == .normal }
+      ?? windows.first { !$0.isHidden && $0.windowLevel == .normal }
   }
 
   /// Photos from the library, attached as images. Each flies from its tile

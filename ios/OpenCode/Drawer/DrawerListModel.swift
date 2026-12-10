@@ -241,7 +241,8 @@ extension DrawerListModel {
       model.serverNote = state.serverSwitchNote
     }
     let status = state.statusSnapshot()
-    let catchUpSessions = state.sessions.filter { status.needsCatchUp($0) }
+    let archiving = state.inboxSidebarStatus.archivedIDs
+    let catchUpSessions = state.sessions.filter { !archiving.contains($0.id) && status.needsCatchUp($0) }
     let catchUpCount = catchUpSessions.count
     let showsWhatsNew = state.whatsNew.showsButton
     var shortcuts = DrawerListShortcuts()
@@ -313,14 +314,14 @@ extension DrawerListModel {
         model.rows[session.id] = row(session, pinned: false)
         recentItems.append(.session(session.id))
       }
-    } else if pinned.isEmpty && (!state.search.isEmpty || state.hasConnected) && state.drawerListFooter == nil {
+    } else if pinned.isEmpty && (!state.search.isEmpty || state.hasConnected || state.snapshotLoaded) && state.drawerListFooter == nil {
       recentItems = [.empty]
     }
     if let footer = state.drawerListFooter {
       model.footer = footer
       model.pagesRead = state.sessionPages.pagesRead
       recentItems.append(.footer)
-    } else if state.search.isEmpty, state.hasConnected {
+    } else if state.search.isEmpty, state.hasConnected || state.snapshotLoaded, state.hasArchivedSessions {
       recentItems.append(.archived)
     }
     model.sections = [.top: top, .pinned: pinnedItems, .recents: recentItems]

@@ -164,10 +164,22 @@ nonisolated struct ServerConnectionNotice: Equatable, Sendable {
       kind = .reconnecting
     case .disconnected:
       kind = credentialsRejected ? .signInFailed : .failed
-      if !credentialsRejected, let errorMessage, !errorMessage.hasPrefix("Couldn’t"), !errorMessage.isEmpty {
-        detail = errorMessage
+      if !credentialsRejected, let detailMessage = Self.sanitizedDetail(errorMessage) {
+        detail = detailMessage
       }
     }
+  }
+
+  private static func sanitizedDetail(_ errorMessage: String?) -> String? {
+    guard let trimmed = errorMessage?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !trimmed.isEmpty,
+          !trimmed.hasPrefix("Couldn’t"),
+          !trimmed.hasPrefix("The server returned HTTP "),
+          !trimmed.localizedCaseInsensitiveContains("the operation couldn")
+    else {
+      return nil
+    }
+    return trimmed
   }
 
   var title: String {

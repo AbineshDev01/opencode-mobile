@@ -27,48 +27,7 @@ struct PermissionSummary: Equatable {
   }
 }
 
-/// Always Allow's scope, shown in full before it's given (R-177, D-130):
-/// every pattern wraps, selectable, and a long list scrolls above the
-/// confirm, which stays in view.
-struct PermissionScopeConfirm: View {
-  let save: [String]
-  let confirm: () -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Won’t ask again for")
-        .font(.footnote.weight(.medium))
-        .foregroundStyle(.secondary)
-      ScrollView {
-        VStack(alignment: .leading, spacing: 10) {
-          ForEach(save, id: \.self) { pattern in
-            Text(verbatim: pattern)
-              .font(TranscriptMetrics.toolFont)
-              .fixedSize(horizontal: false, vertical: true)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .textSelection(.enabled)
-          }
-        }
-      }
-      .scrollBounceBehavior(.basedOnSize)
-      .frame(maxHeight: RequestTunables.scopeMaxHeight.value)
-      .fixedSize(horizontal: false, vertical: true)
-      .accessibilityIdentifier("request-scope-list")
-      Button(action: confirm) {
-        Text("Always Allow").font(.subheadline.weight(.semibold))
-          .frame(maxWidth: .infinity, minHeight: RequestTunables.labelHeight.value)
-      }
-      .requestPermissionButtonShape()
-      .openCodePrimaryButton()
-      .accessibilityIdentifier("request-always-confirm")
-    }
-    .padding(16)
-    .frame(width: 280, alignment: .leading)
-  }
-}
-
 nonisolated enum RequestTunables {
-  static let scopeMaxHeight = Tunable<CGFloat>("requests.permission.scopeMaxHeight", "Scope list max height", default: 220, in: 120...400, step: 10)
   static let labelHeight = Tunable<CGFloat>("requests.permission.labelHeight", "Action label height", default: 30, in: 20...44, step: 1)
   static let buttonRadius = Tunable<CGFloat>("requests.permission.buttonRadius", "Action corner radius", default: 14, in: 6...24, step: 1)
 }

@@ -143,6 +143,12 @@ nonisolated struct OpenCodeFormRequest: Equatable, Identifiable, Decodable, Send
   var title: String
   var fields: [OpenCodeFormField]
   var metadata: [String: OpenCodeJSONValue]?
+  /// Authoritative directory from `GET /api/form`'s `location` envelope for `"global"` MCP forms.
+  var locationDirectory: String? = nil
+
+  private enum CodingKeys: String, CodingKey {
+    case id, sessionID, title, fields, metadata
+  }
 
   var isQuestion: Bool { metadata?["kind"]?.string == "question" }
   var isGlobal: Bool { sessionID == "global" }

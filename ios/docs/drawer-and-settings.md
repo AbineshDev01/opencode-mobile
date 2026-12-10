@@ -22,16 +22,10 @@ only retargeting a call reads it to timestamp the move.
 
 ## Servers
 
-- The welcome (no saved servers) leads with the copy shared with desktop:
-  “On your computer, open OpenCode and go to Settings → Pairing, or run opencode pair
-  --remote in a terminal. Then scan the code with this phone.” Below it, Don’t
-  have OpenCode yet? (the curl install) and Or run this in a terminal
-  (`opencode pair --remote`, “It works from any network.”; no setup-time promise, it
-  measured 69 s to 5 min) with Paste. The TUI's `/pair` QR is
-  loopback-only until desktop fixes it (OC-81). A failed Paste never shows the error card: the
-  reason replaces the prompt beside Paste (“Your clipboard is empty”, “That isn’t a
-  pairing link”, or the localhost advice), and Paste stays where it was. Real pairing
-  and connection failures keep the card and Copy Error Report.
+- The first run (no saved servers) is the Resonance onboarding (see First Run below).
+  The TUI's `/pair` QR is loopback-only until desktop fixes it (OC-81). With saved
+  servers and no Home (a failed connection, or Back from a server), the server list shows
+  with the error card and Copy Error Report.
 
 - Failed connections name the server and show each failed candidate’s scheme, host,
   port, URLError code/name and best-effort DNS answers (labelled as a lookup after
@@ -42,11 +36,16 @@ only retargeting a call reads it to timestamp the move.
   fallback. These addresses are display/share-only, never AppLog fields.
 
 - A server's name is the user's (`OpenCodeServer.name`, phone-local, renamed without
-  reconnecting), else the first label of a tailnet or Bonjour address it reported.
-  Pairing fills it from the link's optional `name` (QR payload or deep link, e.g.
-  “Anomaly Box” from the Console), else the response's optional `device: { name }`;
-  re-pairing keeps a name the user gave.
-  Wherever a server is named, show `friendlyName` (“my-mac” → “My Mac”; an unnamed IP
+  reconnecting), else the first label of a tailnet (`.ts.net`), Bonjour (`.local`),
+  `.exe.xyz`, or other readable domain it reported.
+  Pairing fills `name` from the link's optional `name` (QR payload, deep link, or manual
+  Name field, e.g. “Anomaly Box” from the Console) else the response's optional
+  `device: { name }`, and stores `GET /api/info`'s optional `hostname` separately in
+  `reportedHostname` (cleaned to a display label, skipping IPs, cloud `ip-a-b-c-d` names,
+  `localhost`, and OpenTunnel hosts) so it never overwrites or masquerades as a user-chosen
+  name; re-pairing keeps a name the user gave.
+  Wherever a server is named, show `friendlyName` (“my-mac” → “My Mac”; an unnamed
+  ephemeral `*.opentunnel.xyz` tunnel falls back to “OpenCode Server”; an unnamed IP
   reads “Server” and its last part), never an address.
 - Custom headers (e.g. Cloudflare Access) live in the keychain with the password. Every
   request, the event stream, uploads, and file reads go through
@@ -71,8 +70,9 @@ only retargeting a call reads it to timestamp the move.
 - Switching servers keeps Home up (“Connecting to …”) until the new server's Home
   replaces it in place (`HomeFeature.State` is identified by its server); a call, a
   recording, or a reconnect to the same server leaves Home first. The server picker is
-  only for first launch and a failed connection. The gauntlet fixture's `outage` action
-  simulates an outage.
+  only for first launch and a failed connection; tapping Back after `returnServer`
+  itself failed to connect reopens its cached Home offline (`restoreHomeOffline`)
+  instead of looping on the picker. The gauntlet fixture's `outage` action simulates an outage.
 - A server identity that stops being saved has its system entries, notification ref,
   and badge forgotten (`AppFeature.forgetIdentity`).
 
@@ -138,53 +138,53 @@ everyone since p217.
 - Tests: `ServerFlowTests` (reducer), `ServerFlowLabTests` (gauntlet fixture: the swap
   and switch back, the pill), `LabCompareTests/testServerSwap` (the clip).
 
-### Welcome Preview (`welcomePreview`, t485)
+### First Run (Resonance)
 
-A switch in Settings › Developer › Playgrounds, beside Show Welcome. Off by default;
-off, the first run shows the classic welcome above. On, with no saved
-server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`):
+The first run, with no saved server, is `ResonanceView` (`Settings/Onboarding/Resonance*.swift`),
+the design `opencode-mobile-resonance` (revision 4) built 1:1: a 390 × 844 pt screen whose text
+keeps its distance from the bottom on other phones while the mark and its field scale between the
+status bar and the text (`ResonanceGeometry`). It replaced the classic setup screen (Don’t have
+OpenCode yet? and Or run this in a terminal with Paste); the saved-server list is unchanged.
 
-- **The scene.** A laptop running the desktop app and a phone running this app,
-  overlapping (`WelcomeSceneLayout`: the phone is 1.45× the laptop's height and stands
-  over its right side). A loop of about 14.1 s (`WelcomeStory`, a pure function of
-  time): the person dictates “Add an iPhone download button and show me” (the real
-  `DictationScopeBar`, the words heard so far on a line above it) and sends; the
-  laptop explores, opens a browser window on `localhost:3000` showing OpenCode's own
-  dark-mode website (`WelcomeBrowser.swift`), edits `Hero.tsx`, hot-reloads the page
-  as a “Download for iPhone” button springs open and a screenshot flashes; the
-  screenshot flies to the phone and lands in the reply as its image tile; the person
-  dictates “Ship it” and the laptop runs `git push`. It runs in a `TimelineView`,
-  paused on the pair step, under Reduce Motion (which draws the proof as a still) and
-  when the scene isn't active.
-- **Real phone views.** The phone hosts the app's own rows with scripted data:
-  `TranscriptMessageRow` (user bubbles, “Used N tools”, the Markdown reply),
-  `ToolImageMosaic`, `WorkingIndicator`, `DictationScopeBar` (its meter fed through
-  `DictationLevels`). The header and composer, which need a session store, are built
-  from their real parts and metrics. The desktop is drawn to match the desktop app
-  (its colours, layout and status strings), with type a little larger so it reads at
-  the scene's size.
-- **What carries each message.** `WelcomeCarriers`: a pearl of light from the phone's
-  ↑ to the laptop's bubble along a thrown arc, and the screenshot itself, from the
-  browser page to its tile. Ends come from the devices' layout (`welcomeTarget`
-  anchors), so they follow any layout change.
-- **The copy.** “OpenCode / anywhere.” on two lines (`WelcomeCopy.headline`, one string to
-  swap; VoiceOver reads `headlineSpoken`) over “Start tasks, answer questions and review
-  changes away from your desk.” and Get Started under the thumb.
-- **Pairing.** Get Started swaps to one line (“On your computer, open OpenCode and go
-  to Settings → Pairing.”) and Scan Pairing Code, while the scene shows the desktop's
-  Pairing dialog and the phone's scanner. Other Ways to Connect opens a sheet: Run This
-  in a Terminal (`opencode pair --remote`, with Copy), Paste a Pairing Link, Enter a
-  Server Address, and Don’t Have OpenCode Yet? (the curl install). `WelcomeFeature`
-  pairs nothing itself; its delegate requests run `AppFeature`'s classic pairing
-  (`AppFeature+Welcome.swift`). A failed Paste says why under Paste and keeps the sheet.
-- **Show Welcome.** Settings › Developer › Playgrounds › Show Welcome (with the switch on)
-  shows it over a paired app (`HomeFeature.welcome`, `isPreview`) as an overlay, so the
-  scanner and server form still present from the root. Close returns to the app with
-  the server untouched; a pairing from it replaces Home as usual.
-- Timings and springs are `welcome.story.*` and `welcome.motion.*` Tunables
-  (`WelcomeTunables`).
-- Tests: `WelcomeFeatureTests` (the story's beats), `WelcomePreviewLabTests` (the
-  loop, pairing and Other Ways; `OPENCODE_CAPTURE_DIR` saves stills).
+- **The field.** A Metal lattice of needles around the OpenCode mark (`ResonanceField.swift`,
+  `ResonanceShaders.metal`: a per-cell kernel, then a per-pixel pass). It breathes while idle;
+  while pairing a second source (the computer) sweeps in and phase-locks onto the mark, one step
+  per real phase (redeeming, connecting, loading sessions); once connected one pulse settles every
+  needle; a failure swells ember and leaves it low. A finger combs it: ripples where it lands and
+  lifts, a wake along a drag. Under Reduce Motion time stops: states cross-fade and the display
+  link stops once settled. `OPENCODE_LAB_FIELD_TIME=<s>` (DEBUG) renders each scene `s` seconds
+  in and holds it, for stills against the design.
+- **Pages, from real state** (`AppFeature.State.resonanceScreen`): Pair with your computer
+  (Desktop or CLI steps; the CLI's `opencode pair --remote` copies), Scan Code (the live camera
+  behind the viewfinder; Camera Access Is Off with Open Settings and Paste Link; No Camera
+  Available with Paste Link only, as on the simulator), Pairing… with Cancel, Connected to
+  <name>, and a failure (Couldn’t Pair, Couldn’t Connect to <name>, Couldn’t Load Sessions) with
+  Try Again, Copy Error Report and Cancel back. A failed Paste Link says why in place of the
+  scanner's hint. Add Server Manually opens the design's sheet (a pairing link or an address, and
+  an optional name); an address that fails opens the full server form with what was typed. A
+  pairing link opened from outside asks in the design's alert over a blurred page and field.
+  `OPENCODE_LAB_CAMERA` (DEBUG: `denied`, `restricted` or an image path) reaches the camera
+  states on the simulator.
+- **Beats.** A found code locks the viewfinder for `resonance.scan.lockHold` (0.42 s) before
+  pairing; Pairing shows at least `resonance.pairing.minimum` (2.4 s) however fast the computer
+  answers; Connected holds `resonance.connected.hold` (1.5 s) over the app, already underneath
+  (the first computer's new session), then fades. `ResonanceFeature` owns these beats;
+  `AppFeature` mirrors its flow into them only while the onboarding is on screen.
+- **Haptics.** Desktop/CLI `.selection`; copy `.tap`; a found code `.confirm`; Paste Link and
+  Connect `.tap` (an empty or wrong clipboard `.error`); Cancel while pairing `.cancel`; Try
+  Again `.tap`; `.success` (and the computer's name for VoiceOver) when Connected appears. A
+  finger on the field is a texture (`HapticsClient.field`, Core Haptics in
+  `Core/FieldHaptics.swift`): a soft tap on touch, a rumble that follows the drag's speed and the
+  light under it, a grain at each wave crest it crosses, and a release tap.
+- **Accessibility text sizes.** The design's fixed places can't hold, so the pages flow
+  (`ResonanceAccessibleFlow`): the mark keeps a band at the top to itself, the words scroll
+  under it and the actions stay below at their own height; the Add Server sheet opens under the
+  band and scrolls its fields above Connect. The live camera keeps its viewfinder in the middle.
+- It leads from a launch with no saved server until that first pairing's Connected beat ends,
+  though the server is saved before its sessions load (`ResonanceFeature.State.isFirstRun`).
+- Values are `resonance.*` Tunables (`ResonanceTunables`, Tuning context Onboarding).
+- Tests: `HapticsAuditTests` (haptics and beats), `FirstRunCompareTests` (lab-compare stills),
+  `TouchTargetTests` (the first run at ax5).
 
 ## Drawer
 
@@ -253,8 +253,11 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   `SessionFeature.State.firstSessionStarters` as starter prompts. They stand above the
   draft's recent projects under “Try Asking” (`StarterPromptList`) until the person
   composes; a tap types one in, unsent (`starterPromptTapped`). Once the composer has
-  anything to send, the reducer clears them for good. With no project but the
-  home folder it lands as any new computer does. Every pairing that lands plays the
+  anything to send, the reducer clears them for good. On a brand-new server with no
+  non-home project and no root sessions, it opens a ready home draft (named “Home”,
+  hydrating late when `defaultDirectoryLoaded` arrives) with
+  `SessionFeature.State.firstHomeSessionStarters`; when sessions already exist it lands
+  as any new computer does. Every pairing that lands plays the
   handshake: `.success` (the scan itself only taps) and a VoiceOver announcement
   naming the computer; nothing else shows on screen. Any other computer paired
   for the first time (no saved server is it or shares one of its addresses) opens
@@ -277,12 +280,12 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   `archived=false` and drop any a server still lists; `session.archived` /
   `session.unarchived` hide or bring one back live (unarchiving one off the page
   refreshes the list). An open session archived elsewhere stays open.
-- **Archive** (Adam's ask) is in a row's hold menu after Hide and the session header's ⋯
+- **Archive** (Adam's ask) is in a row's hold menu after Read/Unread (or conditional legacy Unhide) and the session header's ⋯
   menu above Delete Session (`archivebox`, not destructive), and a VoiceOver custom
   action: `PATCH /api/session/{id} {archived: true}` as desktop
   (`InboxSidebarFeature.archiveTapped`). The row leaves at once
   (`InboxSidebarFeature.Status.archivedIDs` is out of `visibleSessions`) with the list's
-  usual removal, as Hide's; a refused request brings it back with “Couldn’t archive
+  usual removal; a refused request brings it back with “Couldn’t archive
   “title”. …” in the error row above the sections for 3 s. No Undo: the Archived page is
   the way back. An archived Open at Launch session is cleared at once, as a deleted one
   is. The open session stays open.
@@ -524,7 +527,7 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   project tile, the fading title (right-to-left aware), the status (a Core Animation ring
   or a dot), the selected highlight and the revealed time by hand; a
   `DrawerListRowAccessibilityView` over each row is the Button VoiceOver and UI tests see
-  (label, status value, Pin/Read/Mute/Hide/Archive/Delete and Move Up/Down custom actions). Rows grow
+  (label, status value, Pin/Rename/Read/Archive/Delete, conditional legacy Unhide, and Move Up/Down custom actions). Rows grow
   with Dynamic Type up to the largest accessibility size. `DrawerListPerfProbe` marks
   `drawer_list_first_frame` and `drawer_list_footprint`
   (`PerformanceSmoothnessTests.testDrawerFling`). `HomeFeature.State.busySessionIDs` observes `observedBusyTopIDs` (roots and listed
@@ -534,12 +537,19 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   bumps only when cached transcript, active run state, or snapshot state changes for the
   preview card (`catchUp?.queue.dropFirst().first`). One UIKit view owns each
   row's touches (`DrawerRowInteraction`): a finger that rests 80 ms
-  (`Coordinator.pressDelay`) or taps starts reading the session's transcript ahead of
-  the tap (`drawerRowPressed`); one landing on a moving list, or whose touch the list
+  (`Coordinator.pressDelay`) starts reading the session's transcript ahead of
+  the tap (`drawerRowPressed`), whereas a quick tap skips the speculative read so `sessionTapped` owns the request; one landing on a moving list, or whose touch the list
   takes for a scroll, reads nothing. Tap
-  selects, hold opens the context menu (Pin/Unpin · Read/Unread · Mute/Unmute · Hide/Unhide · Archive · Delete,
-  and Open in New Window first where windows are available) beside the held row. The menu is
-  `SessionRowMenu` (`SessionRowMenu.swift`), one definition the Inbox Sidebar's rows share. No swipe actions, trailing dots, preview of the session, or
+  selects (cached sessions mark read and send `POST /view` at once; uncached sessions defer `markReadLocally`, `syncSeenWatermark`, and `POST /view` via `awaitsInitialViewReceipt` until `hasRenderedFirstContentFrame && initialTranscriptIsFresh && loadError == nil` holds on `firstContentFrameRendered` or `acceptedTranscriptUpdated`, so failed or abandoned loads stay unread on phone and server while a later successful retry/refresh settles both together), hold opens the context menu (Pin/Unpin · Rename · Read/Unread · Archive · Delete,
+  with Unhide only for legacy hidden rows, and Open in New Window first where windows are available) beside the held row. The menu is
+  `SessionRowMenu` (`SessionRowMenu.swift`), one definition the Inbox Sidebar's rows share.
+  **Rename** (`pencil`, `SessionRenamePrompt` / `RenameSessionAlertModifier`) opens a
+  “Rename Session” alert with UUID-keyed `@State` text (outside the dismissed prompt,
+  matching `RenameServerAlertModifier`), calls `PATCH /api/session/{id}` via
+  `openCodeClient.renameSession` (skipping blank or unchanged titles quietly), plays
+  `.tap` on submit, syncs `HomeFeature.State` caches and any open `sessionDetail` via
+  `applySessionRenamed`, and shows “Couldn’t rename session” in the drawer error row for
+  3 s on failure. No swipe actions, trailing dots, preview of the session, or
   visible Move Up/Down items. The held row never moves or changes size: UIKit grows and
   shifts any preview it lifts (about 9% and up to 8 pt on a drawer row), so it lifts an
   empty stand-in with no background or shadow, and the drawer draws the row itself: a
@@ -605,12 +615,15 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   aren't implemented in App Store builds.
 - **Muted** sessions (`muted-sessions.json`) stay listed with a dimmed title but never
   join Catch Up, show the blue dot, or light the drawer button's dot; a pending request
-  still shows orange on the row. Decide mute in `HomeFeature.State` (`needsCatchUp`,
+  still shows orange on the row. Mute stays in the session sheet (and header `⋯` menu),
+  no longer in the sidebar row hold menu. Decide mute in `HomeFeature.State` (`needsCatchUp`,
   `indicator(for:)`, `drawerBadge(excluding:)`), never in views.
-- **Hidden** sessions (`hidden-sessions.json`, phone-local and server-scoped like pins)
-  leave Pinned and Recents but still show in search results, where Unhide brings them
-  back. Hiding is list-only: Catch Up, dots and notifications treat them as before (mute
-  for that). Decide it in `HomeFeature.State.visibleSessions`, never in views.
+- **Hidden** sessions (`hidden-sessions.json`, legacy phone-local and server-scoped keys):
+  **Hide** was removed from the row hold menu in favour of server-synced **Archive**.
+  Existing persisted keys stay filtered out of Pinned and Recents (still shown in search,
+  cleared on session deletion) in `HomeFeature.State.visibleSessions`, never in views;
+  **Unhide** (`HomeFeature.Action.unhideSession`) appears in the row menu and VoiceOver
+  custom actions only for sessions that are still hidden so legacy rows are never trapped.
 - Deletion asks first and removes the session for every client.
 - **Time reveal**: a drag toward the card slides rows to reveal last activity
   (`DrawerTimeReveal`, `DrawerTimestamp`); release springs back on `Motion.release`
@@ -717,7 +730,16 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   `motion.springs.releaseOmega`), about 0.25–0.3 s, never leaving the drawer's bounds;
   it commits on a flick or past halfway (`MotionRelease.shouldCommit`). Subagent pages,
   Settings and the browser settle their back swipes on the same spring and rule
-  (`BackSwipeSpring`). Under Reduce Motion the card lands at once under a cross-fade
+  (`BackSwipeSpring`). Pushed `SessionPageStack` pages (subagents and web pages)
+  share the drawer's physical card language while pushing, popping, or dragging:
+  the hosted surface clips to continuous `DrawerCorner` inside an unclipped
+  container carrying a matching rounded `shadowPath`, overlaid with
+  `DrawerScrim.color` at `alpha = progress` (muting and lifting dark-mode cards
+  softly off black while off-screen or dragged right, clearing to `0` at rest),
+  while `DrawerDim.color` darkens the receding page directly beneath at
+  `DrawerDim.alpha(progress:maximum:)`; corners, clipping, shadow, card scrim,
+  and parent dim clear at rest for zero full-screen clip cost and stay off under
+  Reduce Motion. Under Reduce Motion the card lands at once under a cross-fade
   (`Motion.reduced`). The card takes the display's corner radius
   (`DrawerCorner`) from the first frame until it rests shut. Scrim and list dim
   (`DrawerDim`) derive from the one offset every frame, Reduce Motion included. What
@@ -770,7 +792,9 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   measured height. iOS 27 uses UIKit's soft top edge; iOS 26 (or Developer Mode's
   **Force App Blur**, or tuning) uses the app's own `variableBlur` (`SessionHeaderAppBlur`,
   `VariableBlurView`, `fadeStart = pocket - 12`, `fadeEnd = pocket + 16`, `radius = 8`),
-  tint-free. On iOS 26 only, `TranscriptListViewController` hides `collectionView.bottomEdgeEffect`
+  tint-free. In App Store builds (`APP_STORE=1`), where `VariableBlurView` is compiled
+  out, iOS 26 resolves a smoothstep canvas gradient wash (`appBlurFallbackWash`, opacity
+  0.88 over the same pocket, scroll-revealed) instead of an empty backdrop. On iOS 26 only, `TranscriptListViewController` hides `collectionView.bottomEdgeEffect`
   (a gray slab under the floating composer, which owns `contentInset.bottom` without a bottom
   edge container); iOS 27 keeps UIKit's bottom edge.
 - `VariableBlurView` attaches a new filter on every change (never edit one in place, or
@@ -801,8 +825,9 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   An unchanged rename prompt sends nothing. Its field (like every alert text field,
   Rename Server included) shows the system clear button while editing (`AlertTextFields`).
 - Tapping the title plays `.tap` and opens the **Session sheet** (medium/large): title
-  (tap to rename), project, directory, model, context, cost (a root includes its
-  subagents), a **Media** row (Session Media, which replaces the sheet;
+  (tap to rename), project, directory, model, context (a ring that turns orange from
+  80% of the window and red from 95%, hidden when the window is unknown), cost (a root
+  includes its subagents), a **Media** row (Session Media, which replaces the sheet;
   [media.md](media.md#session-media)), then Compact, Fork, Export (Markdown or JSON),
   Pin, Mark as Read/Unread, Mute, Delete. The title's rename target grows downward over the location line to 44 pt
   or more as drawn: the sheet's grabber takes touches just above it.
@@ -813,9 +838,8 @@ server, the first run shows `WelcomeView` (`Settings/Onboarding/Welcome*.swift`)
   Problem** when Developer Mode is on (`ProblemReportSheet`, `TraceUploadsFeature`). Its
   whole 44 pt square takes taps (`.contentShape(.rect)` on the `Menu`): the glass blooms
   across the square, and a circle-only target let corner taps press it and open nothing
-  (`testHeaderControlsTakeTapsInsideTheEdgeContainer`). Its
-  rim is the context gauge, computed like the TUI's `contextUsage`: neutral below 80%,
-  orange from 80%, red from 95%, hidden when unknown. Read context from the first 8
+  (`testHeaderControlsTakeTapsInsideTheEdgeContainer`). Context usage (the Session
+  sheet's Context row) is read from the first 8
   messages of the page refresh transcript response (no second message fetch) and on
   settlement after `session.step.ended` (`limit=8`), never by polling.
 - **Send Feedback** (the session header's **…** menu, `session-menu-feedback`): see

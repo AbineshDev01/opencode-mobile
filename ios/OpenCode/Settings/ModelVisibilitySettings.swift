@@ -97,7 +97,7 @@ struct ModelVisibilitySettingsFeature {
 
       case let .modelsLoaded(.failure(error)):
         state.isLoading = false
-        if state.models.isEmpty { state.loadError = error.localizedDescription }
+        if state.models.isEmpty { state.loadError = error.message }
         return .none
 
       case let .modeChanged(mode):

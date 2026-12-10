@@ -41,12 +41,20 @@ nonisolated enum OpenAtLaunch: Codable, Hashable, Sendable {
 
   /// The choice saved for `serverID`. #381 saved a bare session ID; it reads
   /// as that session until the server's choice is next written.
-  @MainActor static func stored(serverID: String) -> OpenAtLaunch {
-    @Shared(.openAtLaunchChoices) var choices
-    @Shared(.openAtLaunchSessionIDs) var legacy
+  static func resolve(
+    serverID: String,
+    choices: [String: OpenAtLaunch],
+    legacy: [String: String]
+  ) -> OpenAtLaunch {
     if let choice = choices[serverID] { return choice }
     if let id = legacy[serverID] { return .session(id, unchecked: defaultBase) }
     return defaultBase.choice
+  }
+
+  @MainActor static func stored(serverID: String) -> OpenAtLaunch {
+    @Shared(.openAtLaunchChoices) var choices
+    @Shared(.openAtLaunchSessionIDs) var legacy
+    return resolve(serverID: serverID, choices: choices, legacy: legacy)
   }
 
   /// Saves `next` for `serverID` and drops #381's entry. Reducers only.
@@ -62,10 +70,11 @@ nonisolated enum OpenAtLaunch: Codable, Hashable, Sendable {
 extension HomeFeature.State {
   /// Read through Home's own `@Shared` keys, so the screens observe it.
   var openAtLaunch: OpenAtLaunch {
-    let serverID = server.persistenceID
-    if let choice = openAtLaunchChoices[serverID] { return choice }
-    if let id = openAtLaunchSessionIDs[serverID] { return .session(id, unchecked: OpenAtLaunch.defaultBase) }
-    return OpenAtLaunch.defaultBase.choice
+    OpenAtLaunch.resolve(
+      serverID: server.persistenceID,
+      choices: openAtLaunchChoices,
+      legacy: openAtLaunchSessionIDs
+    )
   }
 
   func isOpenAtLaunch(_ sessionID: String) -> Bool { openAtLaunch.sessionID == sessionID }

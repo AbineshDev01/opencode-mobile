@@ -2,13 +2,13 @@ import ComposableArchitecture
 import SwiftUI
 
 /// The transcript's layout and motion tunables (Developer Mode → Tuning Panel → Transcript).
-/// Sections: `Arrivals`, `Growth`, `Follow`, `Promotion`, `Send`, `Jump`, `Reveal`,
+/// Sections: `Arrivals`, `Growth`, `Disclosure`, `Follow`, `Promotion`, `Send`, `Jump`, `Reveal`,
 /// `Row`, `Bubble`, `Card`, and `Typography`. Motion parameters are captured when each motion
 /// begins, so dragging a slider mid-animation never causes a jump.
 nonisolated enum TranscriptTunables {
   /// The Tuning Panel sections it registers (the key segment after the group), in order.
   /// TuningTests checks a group shows exactly its enums' sections.
-  static let sectionTitles = ["Arrivals", "Text Reveal", "Growth", "Follow", "Promotion", "Send", "Jump", "Reveal", "Divider", "Typography", "Row", "Bubble", "Card"]
+  static let sectionTitles = ["Arrivals", "Text Reveal", "Growth", "Disclosure", "Follow", "Promotion", "Send", "Jump", "Reveal", "Divider", "Typography", "Row", "Bubble", "Card"]
 
   // MARK: Arrivals
   static let textFadeDuration = Tunable<Double>("transcript.textReveal.duration", "Reveal duration (s)", default: 0.2, in: 0.05...0.8, step: 0.01)
@@ -20,6 +20,10 @@ nonisolated enum TranscriptTunables {
   static let growthMaxDuration = Tunable<Double>("transcript.growth.maxDuration", "Max growth duration", default: 0.55, in: 0.2...1.5, step: 0.05)
   static let growthMaxFrameChange = Tunable<CGFloat>("transcript.growth.maxFrameChange", "Max frame Δ (pt/frame²)", default: 1.5, in: 0.25...6.0, step: 0.25)
   static let growthSoftEdge = Tunable<CGFloat>("transcript.growth.softEdge", "Soft edge fade (pt)", default: 28, in: 0...64, step: 2)
+
+  // MARK: Disclosure
+  static let disclosureOpen = TunableSpring("transcript.disclosure.open", "Disclosure open", duration: 0.26, bounce: 0.0)
+  static let disclosureClose = TunableSpring("transcript.disclosure.close", "Disclosure close", duration: 0.20, bounce: 0.0)
 
   // MARK: Follow
   static let arrivalOmega = Tunable<Double>("transcript.follow.arrivalOmega", "Arrival spring ω", default: 20, in: 10...60, step: 1)
@@ -149,6 +153,8 @@ nonisolated enum TranscriptTunables {
   static func register(in store: TuningStore = .shared) {
     store.register(workingFinale, workingHandoff, textFadeDuration, growthMinDuration, growthMaxDuration)
     store.register(growthMaxFrameChange, growthSoftEdge)
+    store.register(disclosureOpen)
+    store.register(disclosureClose)
     store.register(arrivalOmega, viewportOmega, maxFrameStep)
     store.register(arrivalReach)
     store.register(promotionLabelRise)

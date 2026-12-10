@@ -70,18 +70,24 @@ struct WindowAppFeature<Base: Reducer>: Reducer where Base.State == AppFeature.S
     guard SceneWindows.isSupported else { return base.reduce(into: &state, action: action) }
     let hadCall = state.hasLiveCall
     if !hadCall, SceneWindows.callIsElsewhere(window) {
-      let before = state
-      let effect = base.reduce(into: &state, action: action)
-      guard state.hasLiveCall else { return effect }
-      state = before
-      haptics.play(.warning)
-      AppLog.voice.notice("Call refused: another window has one")
-      return .none
+      return reduceCheckingCallElsewhere(into: &state, action: action)
     }
     let effect = base.reduce(into: &state, action: action)
     let hasCall = state.hasLiveCall
     if hasCall != hadCall { SceneWindows.noteCall(window, active: hasCall) }
     return effect
+  }
+
+  @available(*, deprecated, message: "The store runs it; never call it directly")
+  @inline(never)
+  private func reduceCheckingCallElsewhere(into state: inout State, action: Action) -> Effect<Action> {
+    let before = state
+    let effect = base.reduce(into: &state, action: action)
+    guard state.hasLiveCall else { return effect }
+    state = before
+    haptics.play(.warning)
+    AppLog.voice.notice("Call refused: another window has one")
+    return .none
   }
 }
 

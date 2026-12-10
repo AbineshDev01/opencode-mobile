@@ -91,14 +91,11 @@ enum InlineMath {
   }
 
   static func text(_ text: AttributedString, fontSize: CGFloat) -> Text {
-    var result: Text?
+    var parts: [Text] = []
     var pending = AttributedString()
-    func append(_ piece: Text) {
-      result = result.map { Text("\($0)\(piece)") } ?? piece
-    }
     func flush() {
       guard !pending.characters.isEmpty else { return }
-      append(Text(pending))
+      parts.append(Text(pending))
       pending = AttributedString()
     }
     for run in text.runs {
@@ -110,14 +107,14 @@ enum InlineMath {
       let source = String(slice.characters)
       if let rendered = MathRenderer.render(source, fontSize: fontSize, display: delimiter == .doubleDollar) {
         flush()
-        append(Text(Image(uiImage: rendered.image).renderingMode(.template)).baselineOffset(-rendered.descent))
+        parts.append(Text(Image(uiImage: rendered.image).renderingMode(.template)).baselineOffset(-rendered.descent))
       } else {
         // Source SwiftMath can't typeset reads as code, as written.
         pending += AttributedString(delimiter.open + source + delimiter.close, attributes: run.attributes)
       }
     }
     flush()
-    return result ?? Text(verbatim: "")
+    return Text.concatenated(parts)
   }
 
   /// What VoiceOver reads: the text, with each formula's source.

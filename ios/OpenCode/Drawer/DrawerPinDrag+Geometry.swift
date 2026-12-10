@@ -419,7 +419,8 @@ extension DrawerPinDrag {
   }
 
   func step(tick: MotionDisplayLink.Tick) -> MotionDisplayLink.Action {
-    guard let collectionView = activeCollectionView, collectionView.window != nil else {
+    guard let collectionView = activeCollectionView, ViewVisibilityObserver.isShown(collectionView) else {
+      DrawerRowInteraction.Coordinator.cancelAllHeld()
       resetAllCellsAndCleanup()
       return .stop
     }
