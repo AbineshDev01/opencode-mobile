@@ -1,25 +1,31 @@
-name: Deploy
+name: Relay deploy
 
-# Deploys the relay Worker. The stage follows the branch: dev deploys the dev relay, and production, which moves
-# only by a fast-forward from dev, deploys the live one.
+# Deploys the notify relay Worker (relay/). The stage follows the branch: dev deploys the dev relay, and
+# production, which moves only by a fast-forward from dev, deploys the live one. A push deploys only when
+# relay/ or these release files changed.
 #
 # - build runs repository code (typecheck, tests, `wrangler deploy --dry-run`) with no environment and no
 #   secrets, and uploads only the bundled index.js, whose SHA-256 it reports.
-# - deploy runs in the stage's environment. It checks out only .github/release/, installs the wrangler CLI locked
-#   in .github/release/wrangler, assumes github/opencode-notify-relay-<stage>, mints a short-lived Cloudflare
-#   token and runs only .github/release/deploy.sh. The Worker's name, host, vars and bindings are the pinned
-#   wrangler.json in .github/release/targets/<stage>/; nothing in the artifact can name another destination.
+# - deploy runs in the stage's environment. It checks out only .github/release/relay/, installs the wrangler
+#   CLI locked in .github/release/relay/wrangler, assumes github/opencode-mobile-<stage>, mints a short-lived
+#   Cloudflare token and runs only .github/release/relay/deploy.sh. The Worker's name, host, vars and bindings
+#   are the pinned wrangler.json in .github/release/relay/targets/<stage>/; nothing in the artifact can name
+#   another destination.
 # - verify checks the live relay without secrets.
 on:
   push:
     branches: [dev, production]
+    paths:
+      - relay/**
+      - .github/release/relay/**
+      - .github/workflows/relay-deploy.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-${{ github.ref_name }}
+  group: relay-deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -27,6 +33,9 @@ jobs:
     if: github.ref_name == 'dev' || github.ref_name == 'production'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: relay
     outputs:
       digest: ${{ steps.bundle.outputs.digest }}
     steps:
@@ -67,7 +76,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          sparse-checkout: /.github/release/
+          sparse-checkout: /.github/release/relay/
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -76,7 +85,7 @@ jobs:
           # Nothing from the Actions cache, which jobs running repository code share.
           package-manager-cache: false
       - name: Install the pinned wrangler CLI
-        working-directory: .github/release/wrangler
+        working-directory: .github/release/relay/wrangler
         run: npm ci --ignore-scripts --no-audit --no-fund
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -87,8 +96,8 @@ jobs:
         name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: arn:aws:iam::604439173067:role/github/opencode-notify-relay-${{ github.ref_name }}
-          role-session-name: opencode-notify-relay-${{ github.run_id }}
+          role-to-assume: arn:aws:iam::604439173067:role/github/opencode-mobile-${{ github.ref_name }}
+          role-session-name: opencode-mobile-relay-${{ github.run_id }}
           role-duration-seconds: 900
           aws-region: us-east-1
           output-env-credentials: false
@@ -100,7 +109,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
           AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
           AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
-        run: bash .github/release/cloudflare-token.sh
+        run: bash .github/release/relay/cloudflare-token.sh
       - name: Deploy
         env:
           DIGEST: ${{ needs.build.outputs.digest }}
@@ -108,7 +117,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
           AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
           AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
-        run: bash .github/release/deploy.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/relay" "$DIGEST"
+        run: bash .github/release/relay/deploy.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/relay" "$DIGEST"
 
   verify:
     needs: deploy

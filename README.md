@@ -11,9 +11,6 @@ The OpenCode apps for iOS and Android, the notification relay, and the packages 
 
 ## Branches and releases
 
-`dev` is the only long-lived branch; every change merges there. Each project ships to production
-on its own: a `ios/v*`, `android/v*` or `relay/v*` tag cut from `dev` releases only that project.
-
-The relay's workflows copied from its old repo still sit in `relay/.github`, where GitHub ignores
-them. They move to the root `.github/workflows` once they are
-rewritten for these paths and tags.
+Every change merges to `dev`. Each project ships on its own, from the workflows in
+`.github/workflows`: the apps release from `dev` and are tagged `ios/v*` and `android/v*`. The relay
+deploys its dev stage from `dev`, and the live relay when `production` is fast-forwarded from `dev`.

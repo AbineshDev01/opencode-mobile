@@ -1,2 +1,0 @@
-# The deploy workflow and its locked scripts (.github/release/) hold the deploy credentials; changing them needs Dax.
-/.github/ @thdxr

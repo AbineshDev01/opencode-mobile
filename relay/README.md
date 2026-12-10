@@ -181,17 +181,18 @@ names as above (FCM included).
 
 ## Release
 
-The stage follows the branch. A push to `dev` deploys the dev relay
-(`notify.dev.opencode.ai`). `production` moves only by
+The stage follows the branch. A push to `dev` that changes `relay/` deploys the
+dev relay (`notify.dev.opencode.ai`). `production` moves only by
 `git push origin dev:production` and deploys the live relay
-(`opencode-notify-relay.anomalyco.workers.dev`). **Deploy** can also be run by
-hand on either branch. It typechecks, tests and bundles the Worker without
-credentials, deploys that bundle with the pinned config in
-`.github/release/targets/<stage>/`, then checks registration without
+(`opencode-notify-relay.anomalyco.workers.dev`). **Relay deploy**
+(`.github/workflows/relay-deploy.yml`) can also be run by hand on either
+branch. It typechecks, tests and bundles the Worker without credentials,
+deploys that bundle with the pinned config in
+`.github/release/relay/targets/<stage>/`, then checks registration without
 registering a phone or sending a notification.
 
 Each deploy copies the stage's secrets from AWS Secrets Manager
-(`opencode-notify-relay/<stage>/`) to the Worker: `SEAL_KEY`,
+(`opencode-mobile/<stage>/`) to the Worker: `SEAL_KEY`,
 `FCM_CLIENT_EMAIL` and `FCM_PRIVATE_KEY` for dev, and the two FCM ones for
 production. The live Worker's `SEAL_KEY`, `APNS_KEY_ID` and `APNS_PRIVATE_KEY`
 exist only on the Worker, and a deploy keeps them. Replacing the live

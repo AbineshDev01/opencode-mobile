@@ -6,7 +6,7 @@
 # about the Worker is the complete pinned wrangler.json in targets/<stage>/, so nothing in the artifact can name
 # another Worker, host or binding.
 #
-# The stage's secrets are copied from AWS Secrets Manager (opencode-notify-relay/<stage>/<NAME>) into a private
+# The stage's secrets are copied from AWS Secrets Manager (opencode-mobile/<stage>/<NAME>) into a private
 # temporary file that wrangler reads and that is deleted on exit.
 set -euo pipefail
 
@@ -41,14 +41,14 @@ target="$release/targets/$stage/wrangler.json"
 [ "$(sha256sum "$src/index.js" | cut -c1-64)" = "$digest" ] || die "index.js is not the bundle the build job reported"
 
 wrangler="$release/wrangler/node_modules/.bin/wrangler"
-[ -x "$wrangler" ] || die "Install the pinned wrangler CLI first: npm ci --ignore-scripts in .github/release/wrangler"
+[ -x "$wrangler" ] || die "Install the pinned wrangler CLI first: npm ci --ignore-scripts in .github/release/relay/wrangler"
 
 umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 for name in $names; do
-  aws secretsmanager get-secret-value --region us-east-1 --secret-id "opencode-notify-relay/$stage/$name" --output json |
+  aws secretsmanager get-secret-value --region us-east-1 --secret-id "opencode-mobile/$stage/$name" --output json |
     jq --arg name "$name" '{($name): .SecretString}'
 done | jq -s add > "$work/secrets.json"
 jq -e --argjson count "$(wc -w <<< "$names")" 'length == $count and all(.[]; type == "string" and length > 0)' \
