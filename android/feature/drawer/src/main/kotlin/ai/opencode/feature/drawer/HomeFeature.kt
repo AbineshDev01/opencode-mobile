@@ -670,6 +670,11 @@ class HomeFeature : Reducer<HomeFeature.State, HomeFeature.Action> {
         /** The network path came back or moved to another interface. */
         data object NetworkRerouted : Action
         data class ServerEvent(val event: OpenCodeServerEvent) : Action
+        /**
+         * Sync Pinned Sessions: the server's pinned session IDs, the ones its last complete sync sent,
+         * and whether this sync reached its last page (`HomeFeaturePinSync.kt`).
+         */
+        data class PinSpaceChanged(val sessionIDs: List<String>, val previous: List<String>? = null, val isSyncComplete: Boolean = true) : Action
         /** Handled by `AppFeature`. */
         data class Delegate(val action: DelegateAction) : Action
         data class Notifications(val action: HomeNotificationsFeature.Action) : Action
@@ -804,6 +809,7 @@ class HomeFeature : Reducer<HomeFeature.State, HomeFeature.Action> {
         data class ViewReceipt(val sessionID: String) : CancelID
         data object SessionSearch : CancelID
         data object OlderSessions : CancelID
+        data object PinSync : CancelID
     }
 
     /** The assembled body (`HomeFeatureComposition.kt`). */

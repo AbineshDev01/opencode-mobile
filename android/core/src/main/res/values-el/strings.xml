@@ -25,6 +25,7 @@
     <string name="core_experiment_session_live_activity_title">Ζωντανές ενημερώσεις συνεδρίας</string>
     <string name="core_experiment_sound_effects_title">Ηχητικά εφέ</string>
     <string name="core_experiment_server_address_links_title">Άνοιγμα συνδέσμων βάσει διεύθυνσης διακομιστή</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Συγχρονισμός καρφιτσωμένων συνεδριών</string>
     <string name="core_experiment_in_app_browser_title">Πρόγραμμα περιήγησης εντός εφαρμογής</string>
     <string name="core_experiment_since_you_left_title">Όσο λείπατε</string>
     <string name="core_experiment_session_switcher_title">Εναλλαγή συνεδριών</string>

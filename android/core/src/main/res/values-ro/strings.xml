@@ -25,6 +25,7 @@
     <string name="core_experiment_session_live_activity_title">Actualizări live ale sesiunii</string>
     <string name="core_experiment_sound_effects_title">Efecte sonore</string>
     <string name="core_experiment_server_address_links_title">Deschide linkuri după adresa serverului</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Sincronizează sesiunile fixate</string>
     <string name="core_experiment_in_app_browser_title">Browser în aplicație</string>
     <string name="core_experiment_since_you_left_title">De când ai plecat</string>
     <string name="core_experiment_session_switcher_title">Selector de sesiuni</string>

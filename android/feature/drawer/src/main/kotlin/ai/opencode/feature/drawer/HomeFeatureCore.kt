@@ -130,6 +130,7 @@ private fun HomeFeature.coreRoute(state: State, action: Action): Reduced<State, 
     -> reduceConnection(state, action)
 
     is Action.ServerEvent -> reduceServerEvent(state, action.event)
+    is Action.PinSpaceChanged -> pinSpaceChanged(state, action.sessionIDs, action.previous, action.isSyncComplete)
 
     is Action.SessionPages -> reduceSessionPages(state, action.action)
 
@@ -261,6 +262,9 @@ private fun HomeFeature.coreRoute(state: State, action: Action): Reduced<State, 
         val reduced = reducePreferences(state, action.action)
         if (action.action is HomeSettingsFeature.Action.ShowThinkingChanged) {
             Reduced(reduced.state, Effect.merge(reduced.effect, rereadTranscripts(reduced.state)))
+        } else if (action.action.pinSyncSwitch != null) {
+            val switched = pinSyncSwitched(reduced.state, action.action.pinSyncSwitch == true)
+            Reduced(switched.state, Effect.merge(reduced.effect, switched.effect))
         } else if (!action.action.switchesOffSessionLiveActivity) {
             reduced
         } else {

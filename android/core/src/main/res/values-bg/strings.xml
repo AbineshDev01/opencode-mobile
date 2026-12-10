@@ -25,6 +25,7 @@
     <string name="core_experiment_session_live_activity_title">Актуализации на сесията на живо</string>
     <string name="core_experiment_sound_effects_title">Звукови ефекти</string>
     <string name="core_experiment_server_address_links_title">Отваряне на връзки по адрес на сървъра</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Синхронизиране на закачените сесии</string>
     <string name="core_experiment_in_app_browser_title">Вграден браузър</string>
     <string name="core_experiment_since_you_left_title">Докато ви нямаше</string>
     <string name="core_experiment_session_switcher_title">Превключване между сесии</string>

@@ -25,6 +25,7 @@
     <string name="core_experiment_session_live_activity_title">Munkamenet élő frissítései</string>
     <string name="core_experiment_sound_effects_title">Hangeffektusok</string>
     <string name="core_experiment_server_address_links_title">Linkek megnyitása szervercím alapján</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Rögzített munkamenetek szinkronizálása</string>
     <string name="core_experiment_in_app_browser_title">Beépített böngésző</string>
     <string name="core_experiment_since_you_left_title">A távollétében</string>
     <string name="core_experiment_session_switcher_title">Munkamenetváltó</string>

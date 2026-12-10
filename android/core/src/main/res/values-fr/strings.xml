@@ -25,6 +25,7 @@
     <string name="core_experiment_session_live_activity_title">Suivi de session en direct</string>
     <string name="core_experiment_sound_effects_title">Effets sonores</string>
     <string name="core_experiment_server_address_links_title">Ouvrir les liens selon l’URL du serveur</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Synchroniser les sessions épinglées</string>
     <string name="core_experiment_in_app_browser_title">Navigateur intégré</string>
     <string name="core_experiment_since_you_left_title">Depuis votre départ</string>
     <string name="core_experiment_session_switcher_title">Changement de session</string>

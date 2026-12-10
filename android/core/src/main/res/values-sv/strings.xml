@@ -25,6 +25,7 @@
     <string name="core_experiment_session_live_activity_title">Sessionsuppdateringar i realtid</string>
     <string name="core_experiment_sound_effects_title">Ljudeffekter</string>
     <string name="core_experiment_server_address_links_title">Öppna länkar via serveradress</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Synkronisera fästa sessioner</string>
     <string name="core_experiment_in_app_browser_title">Webbläsare i appen</string>
     <string name="core_experiment_since_you_left_title">Sedan sist</string>
     <string name="core_experiment_session_switcher_title">Sessionsväxlare</string>

@@ -25,6 +25,7 @@
     <string name="core_experiment_session_live_activity_title">Sprotne posodobitve sej</string>
     <string name="core_experiment_sound_effects_title">Zvočni učinki</string>
     <string name="core_experiment_server_address_links_title">Odpiranje povezav po naslovu strežnika</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Sinhroniziraj pripete seje</string>
     <string name="core_experiment_in_app_browser_title">Brskalnik v aplikaciji</string>
     <string name="core_experiment_since_you_left_title">Od zadnjega obiska</string>
     <string name="core_experiment_session_switcher_title">Preklopnik sej</string>
