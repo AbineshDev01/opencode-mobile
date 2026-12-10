@@ -53,9 +53,9 @@ the run number, so if Play already took that code, start a new run instead.
 ## Credentials
 
 Nothing is stored in GitHub secrets. The `publish` job assumes
-`arn:aws:iam::604439173067:role/github/opencode-android-release` over GitHub OIDC; the role
+`arn:aws:iam::604439173067:role/github/opencode-mobile-release` over GitHub OIDC; the role
 trusts only `android-release.yml` on `refs/heads/dev` in environment `release` (`anomalyco/secrets`).
-It reads `opencode-android/release/*` from AWS Secrets Manager, step by step
+It reads `opencode-mobile/release/*` from AWS Secrets Manager, step by step
 (`with-secrets.sh`):
 
 - `ANDROID_UPLOAD_KEYSTORE_BASE64` and `ANDROID_UPLOAD_KEYSTORE_PASSWORD`: the Play upload key
@@ -80,7 +80,7 @@ It reads `opencode-android/release/*` from AWS Secrets Manager, step by step
   `opencode-android-play` in the anoma.ly org), invited in Play Console with only *View app
   information* and *Release apps to testing tracks* on OpenCode, so it can't publish to
   production. Rotate it with `gcloud iam service-accounts keys create` and `put-secret-value` on
-  `opencode-android/release/PLAY_SERVICE_ACCOUNT_JSON`, then delete the old key.
+  `opencode-mobile/release/PLAY_SERVICE_ACCOUNT_JSON`, then delete the old key.
 - Internal testing: email list **Anomaly team** (everyone on Anomaly's Slack, up to 100).
   Testers opt in once at https://play.google.com/apps/internaltest/4698009188042349382, then
   install OpenCode from Play. Add people by editing that list in Play Console (Testing →

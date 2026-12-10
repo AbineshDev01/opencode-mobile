@@ -149,7 +149,7 @@ jobs:
         name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: arn:aws:iam::604439173067:role/github/opencode-android-release
+          role-to-assume: arn:aws:iam::604439173067:role/github/opencode-mobile-release
           role-session-name: opencode-mobile-android-${{ github.run_id }}
           role-duration-seconds: 900
           aws-region: us-east-1
@@ -164,8 +164,8 @@ jobs:
           OC_UPLOAD_KEY_ALIAS: ${{ vars.ANDROID_UPLOAD_KEY_ALIAS }}
         run: |
           bash .github/release/android/with-secrets.sh \
-            ANDROID_UPLOAD_KEYSTORE_BASE64=opencode-android/release/ANDROID_UPLOAD_KEYSTORE_BASE64 \
-            ANDROID_UPLOAD_KEYSTORE_PASSWORD=opencode-android/release/ANDROID_UPLOAD_KEYSTORE_PASSWORD \
+            ANDROID_UPLOAD_KEYSTORE_BASE64=opencode-mobile/release/ANDROID_UPLOAD_KEYSTORE_BASE64 \
+            ANDROID_UPLOAD_KEYSTORE_PASSWORD=opencode-mobile/release/ANDROID_UPLOAD_KEYSTORE_PASSWORD \
             -- bash .github/release/android/sign-bundle.sh \
             "$RUNNER_TEMP/in/bundle/opencode-android.aab" "$RUNNER_TEMP/opencode-android-$OC_VERSION.aab"
 
@@ -177,8 +177,8 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/release"
           bash .github/release/android/with-secrets.sh \
-            ANDROID_SIDELOAD_KEYSTORE_BASE64=opencode-android/release/ANDROID_SIDELOAD_KEYSTORE_BASE64 \
-            ANDROID_SIDELOAD_KEYSTORE_PASSWORD=opencode-android/release/ANDROID_SIDELOAD_KEYSTORE_PASSWORD \
+            ANDROID_SIDELOAD_KEYSTORE_BASE64=opencode-mobile/release/ANDROID_SIDELOAD_KEYSTORE_BASE64 \
+            ANDROID_SIDELOAD_KEYSTORE_PASSWORD=opencode-mobile/release/ANDROID_SIDELOAD_KEYSTORE_PASSWORD \
             -- bash .github/release/android/sign-apk.sh \
             "$RUNNER_TEMP/in/bundle/opencode-android.apk" "$RUNNER_TEMP/release/opencode-android.apk"
 
@@ -190,7 +190,7 @@ jobs:
           PLAY_OPEN_TESTING: ${{ vars.PLAY_OPEN_TESTING }}
         run: |
           bash .github/release/android/with-secrets.sh \
-            PLAY_SERVICE_ACCOUNT_JSON=opencode-android/release/PLAY_SERVICE_ACCOUNT_JSON \
+            PLAY_SERVICE_ACCOUNT_JSON=opencode-mobile/release/PLAY_SERVICE_ACCOUNT_JSON \
             -- bash .github/release/android/ship-play.sh \
             "$RUNNER_TEMP/opencode-android-$OC_VERSION.aab" "$RUNNER_TEMP/in/bundle/mapping.txt"
 

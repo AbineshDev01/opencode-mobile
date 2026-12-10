@@ -2,7 +2,7 @@
 # ship-play.sh <bundle> <mapping>: uploads the signed bundle to Google Play
 # internal testing, then puts the same build on open testing (beta) when
 # PLAY_OPEN_TESTING is true. Open testing needs the store listing, content
-# rating, data safety form and privacy policy (docs/releasing.md).
+# rating, data safety form and privacy policy (android/docs/releasing.md).
 #
 # Environment: PLAY_SERVICE_ACCOUNT_JSON, OC_VERSION, OC_VERSION_CODE,
 # PLAY_OPEN_TESTING.
