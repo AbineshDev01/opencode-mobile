@@ -172,4 +172,38 @@
     <plurals name="transcript_link_preview_comments">
         <item quantity="other">%1$s ความคิดเห็น</item>
     </plurals>
+    <string name="transcript_widget_loading">กำลังโหลดวิดเจ็ต…</string>
+    <string name="transcript_widget_failed">แสดงวิดเจ็ตนี้ไม่ได้</string>
+    <string name="transcript_widget_sending">กำลังส่ง…</string>
+    <string name="transcript_widget_submitted">ส่งแล้ว</string>
+    <string name="transcript_widget_dismissed">ละทิ้งแล้ว</string>
+    <string name="transcript_widget_already_answered">วิดเจ็ตนี้ตอบแล้ว</string>
+    <string name="transcript_widget_not_open">วิดเจ็ตนี้ปิดไปแล้ว</string>
+    <string name="transcript_widget_step_failed">วิดเจ็ตตอบกลับไม่ได้</string>
+    <string name="transcript_widget_page">หน้า %1$d จาก %2$d</string>
+    <string name="transcript_widget_shader_failed">เรียกใช้เชดเดอร์นี้ไม่ได้</string>
+    <string name="transcript_widget_gpu_unsupported">ไม่รองรับ GPU canvas</string>
+    <string name="transcript_widget_fullscreen">เต็มจอ</string>
+    <string name="transcript_widget_fullscreen_placeholder">เปิดแบบเต็มจอ</string>
+    <string name="transcript_widget_network">เครือข่าย: %1$s</string>
+    <string name="transcript_widget_storage">ที่เก็บข้อมูล</string>
+    <string name="transcript_widget_restart">รีสตาร์ท</string>
+    <string name="transcript_widget_older_runtime">วิดเจ็ตนี้สร้างด้วยรันไทม์วิดเจ็ตรุ่นเก่า ขอให้เอเจนต์โพสต์อีกครั้ง</string>
+    <string name="transcript_widget_newer_app">วิดเจ็ตนี้ต้องใช้แอปเวอร์ชันใหม่กว่า</string>
+    <string name="transcript_widget_failed_on">ล้มเหลวบน %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">ล้มเหลวบน %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">ขอให้เอเจนต์แก้ไข</string>
+    <string name="transcript_widget_agent_told">เอเจนต์ทราบข้อผิดพลาดนี้แล้ว</string>
+    <string name="transcript_widget_superseded">อัปเดตด้านล่าง</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">บันทึกเทมเพลตวิดเจ็ต %1$s v%2$d แล้ว</string>
+    <string name="transcript_widget_template_saved">บันทึกเทมเพลตวิดเจ็ต %1$s แล้ว</string>
+    <string name="transcript_widget_template_edited_revision">แก้ไขเทมเพลตวิดเจ็ต %1$s v%2$d แล้ว</string>
+    <string name="transcript_widget_template_edited">แก้ไขเทมเพลตวิดเจ็ต %1$s แล้ว</string>
+    <string name="transcript_widget_template_read">อ่านเทมเพลตวิดเจ็ต %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="other">แสดงเทมเพลตวิดเจ็ต %d รายการ</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">ปุ่มกดจะส่งไปที่วิดเจ็ตนี้ กด Esc เพื่อคืน</string>
 </resources>

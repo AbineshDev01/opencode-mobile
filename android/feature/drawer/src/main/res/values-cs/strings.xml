@@ -200,4 +200,24 @@
     <string name="drawer_appearance_preview_change_scroll">Zachovat pozici posuvu, když přibývá text.</string>
     <string name="drawer_appearance_preview_change_tools">Zpřehlednit **průběh nástrojů**.</string>
     <string name="drawer_notifications_change_error">Nepodařilo se změnit oznámení. Zkuste to znovu.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Miniaplikace</string>
+    <string name="drawer_mini_apps_dashboard">Nástěnka</string>
+    <string name="drawer_mini_apps_all_widgets">Všechny widgety</string>
+    <string name="drawer_mini_apps_add">Přidat na nástěnku</string>
+    <string name="drawer_mini_apps_on_dashboard">Na nástěnce</string>
+    <string name="drawer_mini_apps_empty_title">Zatím žádné miniaplikace</string>
+    <string name="drawer_mini_apps_empty_message">Přidejte widgety ze svých relací v sekci Všechny widgety a pak je tady uspořádejte.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Žádné widgety</string>
+    <string name="drawer_mini_apps_no_widgets_message">Tady se objeví widgety, které agenti zobrazí v relacích tohoto serveru.</string>
+    <string name="drawer_mini_apps_load_failed">Nepodařilo se načíst widgety</string>
+    <string name="drawer_mini_apps_missing">Tento widget už na serveru není.</string>
+    <string name="drawer_mini_apps_remove">Odebrat %1$s</string>
+    <string name="drawer_mini_apps_resize">Změnit velikost %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Otevřeno</string>
+    <string name="drawer_mini_apps_status_submitted">Odesláno</string>
+    <string name="drawer_mini_apps_status_dismissed">Zamítnuto</string>
+    <string name="drawer_mini_apps_status_failed">Nepodařilo se</string>
 </resources>

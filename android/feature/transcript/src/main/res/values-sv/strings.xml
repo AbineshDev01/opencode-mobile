@@ -179,4 +179,39 @@
         <item quantity="one">%1$s kommentar</item>
         <item quantity="other">%1$s kommentarer</item>
     </plurals>
+    <string name="transcript_widget_loading">Laddar widget…</string>
+    <string name="transcript_widget_failed">Kunde inte visa denna widget</string>
+    <string name="transcript_widget_sending">Skickar…</string>
+    <string name="transcript_widget_submitted">Inskickad</string>
+    <string name="transcript_widget_dismissed">Avfärdad</string>
+    <string name="transcript_widget_already_answered">Denna widget har redan besvarats.</string>
+    <string name="transcript_widget_not_open">Denna widget är inte öppen längre.</string>
+    <string name="transcript_widget_step_failed">Widgeten kunde inte svara.</string>
+    <string name="transcript_widget_page">Sida %1$d av %2$d</string>
+    <string name="transcript_widget_shader_failed">Kunde inte köra denna shader</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-canvas stöds inte</string>
+    <string name="transcript_widget_fullscreen">Helskärm</string>
+    <string name="transcript_widget_fullscreen_placeholder">Öppna i helskärm</string>
+    <string name="transcript_widget_network">Nätverk: %1$s</string>
+    <string name="transcript_widget_storage">Lagring</string>
+    <string name="transcript_widget_restart">Starta om</string>
+    <string name="transcript_widget_older_runtime">Den här widgeten byggdes med en äldre körtid – be agenten att posta den igen.</string>
+    <string name="transcript_widget_newer_app">Den här widgeten behöver en nyare version av den här appen.</string>
+    <string name="transcript_widget_failed_on">Misslyckades på %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Misslyckades på %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Be agenten fixa det</string>
+    <string name="transcript_widget_agent_told">Agenten informerades om felet.</string>
+    <string name="transcript_widget_superseded">Uppdaterad nedan</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Sparad widgetmall %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Sparad widgetmall %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Redigerad widgetmall %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Redigerad widgetmall %1$s</string>
+    <string name="transcript_widget_template_read">Läst widgetmall %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Listad %d widgetmall</item>
+        <item quantity="other">Listade %d widgetmallar</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Tangenttryckningar går till denna widget. Tryck på Esc för att ge tillbaka dem.</string>
 </resources>

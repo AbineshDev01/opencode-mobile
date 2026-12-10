@@ -193,4 +193,41 @@
         <item quantity="many">%1$s komentarzy</item>
         <item quantity="other">%1$s komentarza</item>
     </plurals>
+    <string name="transcript_widget_loading">Ładowanie widżetu…</string>
+    <string name="transcript_widget_failed">Nie udało się pokazać tego widżetu</string>
+    <string name="transcript_widget_sending">Wysyłanie…</string>
+    <string name="transcript_widget_submitted">Przesłano</string>
+    <string name="transcript_widget_dismissed">Odrzucono</string>
+    <string name="transcript_widget_already_answered">Na ten widżet już udzielono odpowiedzi.</string>
+    <string name="transcript_widget_not_open">Ten widżet nie jest już otwarty.</string>
+    <string name="transcript_widget_step_failed">Widżet nie mógł odpowiedzieć.</string>
+    <string name="transcript_widget_page">Strona %1$d z %2$d</string>
+    <string name="transcript_widget_shader_failed">Nie udało się uruchomić tego shadera</string>
+    <string name="transcript_widget_gpu_unsupported">Obszar rysowania GPU nieobsługiwany</string>
+    <string name="transcript_widget_fullscreen">Pełny ekran</string>
+    <string name="transcript_widget_fullscreen_placeholder">Otwórz na pełnym ekranie</string>
+    <string name="transcript_widget_network">Sieć: %1$s</string>
+    <string name="transcript_widget_storage">Pamięć</string>
+    <string name="transcript_widget_restart">Uruchom ponownie</string>
+    <string name="transcript_widget_older_runtime">Ten widżet używa starszego środowiska wykonawczego; poproś agenta o ponowne opublikowanie go</string>
+    <string name="transcript_widget_newer_app">Ten widżet wymaga nowszej wersji tej aplikacji</string>
+    <string name="transcript_widget_failed_on">Błąd w %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Błąd w %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Poproś agenta o naprawę</string>
+    <string name="transcript_widget_agent_told">Agent został poinformowany o tym błędzie.</string>
+    <string name="transcript_widget_superseded">Zaktualizowano poniżej</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Zapisano szablon widżetu %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Zapisano szablon widżetu %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Edytowano szablon widżetu %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Edytowano szablon widżetu %1$s</string>
+    <string name="transcript_widget_template_read">Odczytano szablon widżetu %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Wyświetlono %d szablon widżetu</item>
+        <item quantity="few">Wyświetlono %d szablony widżetu</item>
+        <item quantity="many">Wyświetlono %d szablonów widżetu</item>
+        <item quantity="other">Wyświetlono %d szablonów widżetu</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Klawisze trafiają do tego widżetu. Naciśnij Esc, aby je zwrócić.</string>
 </resources>

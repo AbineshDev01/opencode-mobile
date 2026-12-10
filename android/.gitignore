@@ -23,3 +23,6 @@ secrets.properties
 .externalNativeBuild/
 .cxx/
 __pycache__/
+# The widget runtime: opencode's widgets-rs checkout and its build (scripts/psychoscript.sh)
+/.widgets-rs/
+/vendor/psychoscript/

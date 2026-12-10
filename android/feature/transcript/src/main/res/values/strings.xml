@@ -179,4 +179,40 @@
         <item quantity="one">%1$s comment</item>
         <item quantity="other">%1$s comments</item>
     </plurals>
+    <string name="transcript_widget_loading">Loading widget…</string>
+    <string name="transcript_widget_failed">Couldn’t show this widget</string>
+    <string name="transcript_widget_sending">Sending…</string>
+    <string name="transcript_widget_submitted">Submitted</string>
+    <string name="transcript_widget_dismissed">Dismissed</string>
+    <string name="transcript_widget_already_answered">This widget was already answered.</string>
+    <string name="transcript_widget_not_open">This widget isn’t open any more.</string>
+    <string name="transcript_widget_step_failed">The widget couldn’t respond.</string>
+    <string name="transcript_widget_page">Page %1$d of %2$d</string>
+    <string name="transcript_widget_shader_failed">Couldn’t run this shader</string>
+    <string name="transcript_widget_gpu_unsupported">GPU canvas not supported</string>
+    <string name="transcript_widget_fullscreen">Full Screen</string>
+    <string name="transcript_widget_fullscreen_placeholder">Open in full screen</string>
+    <string name="transcript_widget_network">Network: %1$s</string>
+    <string name="transcript_widget_storage">Storage</string>
+    <string name="transcript_widget_restart">Restart</string>
+    <string name="transcript_widget_older_runtime">This widget was built with an older widget runtime; ask the agent to post it again</string>
+    <string name="transcript_widget_newer_app">This widget needs a newer version of this app</string>
+    <string name="transcript_widget_failed_on">Failed on %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Failed on %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Ask Agent to Fix It</string>
+    <string name="transcript_widget_agent_told">The agent was told about this error.</string>
+    <string name="transcript_widget_keyboard_hint" translatable="false">Esc</string>
+    <string name="transcript_widget_superseded">Updated below</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Saved widget template %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Saved widget template %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Edited widget template %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Edited widget template %1$s</string>
+    <string name="transcript_widget_template_read">Read widget template %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Listed %d widget template</item>
+        <item quantity="other">Listed %d widget templates</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Keys go to this widget. Press Esc to give them back.</string>
 </resources>

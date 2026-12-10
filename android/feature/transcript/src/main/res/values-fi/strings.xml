@@ -179,4 +179,39 @@
         <item quantity="one">%1$s kommentti</item>
         <item quantity="other">%1$s kommenttia</item>
     </plurals>
+    <string name="transcript_widget_loading">Ladataan widgettiä…</string>
+    <string name="transcript_widget_failed">Widgetin näyttäminen epäonnistui</string>
+    <string name="transcript_widget_sending">Lähetetään…</string>
+    <string name="transcript_widget_submitted">Lähetetty</string>
+    <string name="transcript_widget_dismissed">Hylätty</string>
+    <string name="transcript_widget_already_answered">Tähän widgettiin on jo vastattu.</string>
+    <string name="transcript_widget_not_open">Tämä widgetti ei ole enää auki.</string>
+    <string name="transcript_widget_step_failed">Widgetti ei voinut vastata.</string>
+    <string name="transcript_widget_page">Sivu %1$d / %2$d</string>
+    <string name="transcript_widget_shader_failed">Tätä shaderia ei voitu suorittaa</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-piirtoaluetta ei tueta</string>
+    <string name="transcript_widget_fullscreen">Koko näyttö</string>
+    <string name="transcript_widget_fullscreen_placeholder">Avaa koko näytössä</string>
+    <string name="transcript_widget_network">Verkko: %1$s</string>
+    <string name="transcript_widget_storage">Tallennustila</string>
+    <string name="transcript_widget_restart">Käynnistä uudelleen</string>
+    <string name="transcript_widget_older_runtime">Tämä widgetti on rakennettu vanhemmalla widgetti-ajoympäristöllä; pyydä agenttia julkaisemaan se uudelleen</string>
+    <string name="transcript_widget_newer_app">Tämä widgetti vaatii sovelluksen uudemman version</string>
+    <string name="transcript_widget_failed_on">Epäonnistui: %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Epäonnistui: %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Pyydä agenttia korjaamaan</string>
+    <string name="transcript_widget_agent_told">Agentille kerrottiin tästä virheestä.</string>
+    <string name="transcript_widget_superseded">Päivitetty alla</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Tallennettu widgetti-mallipohja %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Tallennettu widgetti-mallipohja %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Muokattu widgetti-mallipohja %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Muokattu widgetti-mallipohja %1$s</string>
+    <string name="transcript_widget_template_read">Luettu widgetti-mallipohja %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Listattu %d widgetti-mallipohja</item>
+        <item quantity="other">Listattu %d widgetti-mallipohjaa</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Näppäimet menevät tähän widgettiin. Paina Esc palauttaaksesi ne.</string>
 </resources>

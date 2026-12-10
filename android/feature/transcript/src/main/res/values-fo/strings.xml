@@ -179,4 +179,39 @@
         <item quantity="one">%1$s viðmerking</item>
         <item quantity="other">%1$s viðmerkingar</item>
     </plurals>
+    <string name="transcript_widget_loading">Heintar widget…</string>
+    <string name="transcript_widget_failed">Kundi ikki vísa henda widget</string>
+    <string name="transcript_widget_sending">Sendir…</string>
+    <string name="transcript_widget_submitted">Sent inn</string>
+    <string name="transcript_widget_dismissed">Vístur burtur</string>
+    <string name="transcript_widget_already_answered">Hesin widget er longu svaraður.</string>
+    <string name="transcript_widget_not_open">Hesin widget er ikki opin longur.</string>
+    <string name="transcript_widget_step_failed">Widgeturin kundi ikki svara.</string>
+    <string name="transcript_widget_page">Síða %1$d av %2$d</string>
+    <string name="transcript_widget_shader_failed">Kundi ikki koyra hendan shader</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-fløta ikki stuðlað</string>
+    <string name="transcript_widget_fullscreen">Fullur skíggji</string>
+    <string name="transcript_widget_fullscreen_placeholder">Opna í fullum skíggja</string>
+    <string name="transcript_widget_network">Net: %1$s</string>
+    <string name="transcript_widget_storage">Goymsla</string>
+    <string name="transcript_widget_restart">Endurbyrja</string>
+    <string name="transcript_widget_older_runtime">Hesin widgeturin varð bygdur við eldri widget-runtime; bið agentin leggja hann út aftur.</string>
+    <string name="transcript_widget_newer_app">Hesin widgeturin krevur nýggjari útgáva av hesum forritinum.</string>
+    <string name="transcript_widget_failed_on">Mistókst á %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Mistókst á %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Spyr agentin at rætta tað</string>
+    <string name="transcript_widget_agent_told">Agentin varð kunnaður um henda feilin.</string>
+    <string name="transcript_widget_superseded">Dagført niðanfyri</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Goymdi widget skabelón %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Goymdi widget skabelón %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Rættaði widget skabelón %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Rættaði widget skabelón %1$s</string>
+    <string name="transcript_widget_template_read">Les widget skabelón %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Listaði %d widget skabelón</item>
+        <item quantity="other">Listaði %d widget skabelónir</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Knøttir fara til henda widget. Trýst á Esc fyri at geva teir aftur.</string>
 </resources>

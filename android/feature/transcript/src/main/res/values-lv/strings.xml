@@ -186,4 +186,40 @@
         <item quantity="one">%1$s komentārs</item>
         <item quantity="other">%1$s komentāri</item>
     </plurals>
+    <string name="transcript_widget_loading">Ielādējas logrīks…</string>
+    <string name="transcript_widget_failed">Neizdevās parādīt šo logrīku</string>
+    <string name="transcript_widget_sending">Notiek sūtīšana…</string>
+    <string name="transcript_widget_submitted">Iesniegts</string>
+    <string name="transcript_widget_dismissed">Noraidīts</string>
+    <string name="transcript_widget_already_answered">Uz šo logrīku jau ir atbildēts.</string>
+    <string name="transcript_widget_not_open">Šis logrīks vairs nav atvērts.</string>
+    <string name="transcript_widget_step_failed">Logrīks nevarēja atbildēt.</string>
+    <string name="transcript_widget_page">Lapa %1$d no %2$d</string>
+    <string name="transcript_widget_shader_failed">Neizdevās palaist šo šeideri</string>
+    <string name="transcript_widget_gpu_unsupported">GPU audekls nav atbalstīts</string>
+    <string name="transcript_widget_fullscreen">Pilnekrāns</string>
+    <string name="transcript_widget_fullscreen_placeholder">Atvērt pilnekrānā</string>
+    <string name="transcript_widget_network">Tīkls: %1$s</string>
+    <string name="transcript_widget_storage">Krātuve</string>
+    <string name="transcript_widget_restart">Restartēt</string>
+    <string name="transcript_widget_older_runtime">Šis logrīks veidots ar vecāku logrīku izpildvidi; palūdz aģentam to publicēt vēlreiz</string>
+    <string name="transcript_widget_newer_app">Šim logrīkam vajadzīga jaunāka šīs lietotnes versija</string>
+    <string name="transcript_widget_failed_on">Neizdevās — %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Neizdevās — %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Lūgt aģentam novērst</string>
+    <string name="transcript_widget_agent_told">Aģents tika informēts par šo kļūdu.</string>
+    <string name="transcript_widget_superseded">Atjaunināts zemāk</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Saglabāta logrīka veidne %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Saglabāta logrīka veidne %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Rediģēta logrīka veidne %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Rediģēta logrīka veidne %1$s</string>
+    <string name="transcript_widget_template_read">Lasīta logrīka veidne %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="zero">Uzskaitītas %d logrīka veidņu</item>
+        <item quantity="one">Uzskaitīta %d logrīka veidne</item>
+        <item quantity="other">Uzskaitītas %d logrīka veidnes</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Taustiņi nonāk šajā logrīkā. Nospiediet Esc, lai tos atgūtu.</string>
 </resources>

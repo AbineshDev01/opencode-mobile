@@ -172,4 +172,38 @@
     <plurals name="transcript_link_preview_comments">
         <item quantity="other">%1$s 条评论</item>
     </plurals>
+    <string name="transcript_widget_loading">正在加载小部件…</string>
+    <string name="transcript_widget_failed">无法显示此小部件</string>
+    <string name="transcript_widget_sending">正在发送…</string>
+    <string name="transcript_widget_submitted">已提交</string>
+    <string name="transcript_widget_dismissed">已忽略</string>
+    <string name="transcript_widget_already_answered">此小部件已回答。</string>
+    <string name="transcript_widget_not_open">此小部件已关闭。</string>
+    <string name="transcript_widget_step_failed">小部件无法响应。</string>
+    <string name="transcript_widget_page">第 %1$d 页，共 %2$d 页</string>
+    <string name="transcript_widget_shader_failed">无法运行此着色器</string>
+    <string name="transcript_widget_gpu_unsupported">不支持 GPU 画布</string>
+    <string name="transcript_widget_fullscreen">全屏</string>
+    <string name="transcript_widget_fullscreen_placeholder">全屏打开</string>
+    <string name="transcript_widget_network">网络：%1$s</string>
+    <string name="transcript_widget_storage">存储</string>
+    <string name="transcript_widget_restart">重启</string>
+    <string name="transcript_widget_older_runtime">此小部件使用旧版运行时构建，请让智能体重新发布</string>
+    <string name="transcript_widget_newer_app">此小部件需要更新版本的应用</string>
+    <string name="transcript_widget_failed_on">在 %1$s 上失败：%2$s：%3$s</string>
+    <string name="transcript_widget_failed_on_at">在 %1$s 上失败：%2$s：%3$s（%4$s）</string>
+    <string name="transcript_widget_ask_agent">让智能体修复</string>
+    <string name="transcript_widget_agent_told">已告知智能体此错误。</string>
+    <string name="transcript_widget_superseded">已在下方更新</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">已保存小部件模板 %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">已保存小部件模板 %1$s</string>
+    <string name="transcript_widget_template_edited_revision">已编辑小部件模板 %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">已编辑小部件模板 %1$s</string>
+    <string name="transcript_widget_template_read">已读取小部件模板 %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="other">已列出 %d 个小部件模板</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">按键将发送到此小部件。按 Esc 键可退出。</string>
 </resources>

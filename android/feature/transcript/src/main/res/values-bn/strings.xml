@@ -179,4 +179,39 @@
         <item quantity="one">%1$sটি মন্তব্য</item>
         <item quantity="other">%1$sটি মন্তব্য</item>
     </plurals>
+    <string name="transcript_widget_loading">উইজেট লোড হচ্ছে…</string>
+    <string name="transcript_widget_failed">এই উইজেট দেখানো যায়নি</string>
+    <string name="transcript_widget_sending">পাঠানো হচ্ছে…</string>
+    <string name="transcript_widget_submitted">জমা দেওয়া হয়েছে</string>
+    <string name="transcript_widget_dismissed">খারিজ করা হয়েছে</string>
+    <string name="transcript_widget_already_answered">এই উইজেটের উত্তর ইতিমধ্যে দেওয়া হয়েছে।</string>
+    <string name="transcript_widget_not_open">এই উইজেটটি আর খোলা নেই।</string>
+    <string name="transcript_widget_step_failed">উইজেটটি সাড়া দিতে পারেনি।</string>
+    <string name="transcript_widget_page">%2$d পাতার মধ্যে %1$d</string>
+    <string name="transcript_widget_shader_failed">এই শেডার চালানো যায়নি</string>
+    <string name="transcript_widget_gpu_unsupported">GPU ক্যানভাস সমর্থিত নয়</string>
+    <string name="transcript_widget_fullscreen">পূর্ণ স্ক্রিন</string>
+    <string name="transcript_widget_fullscreen_placeholder">পূর্ণ স্ক্রিনে খুলুন</string>
+    <string name="transcript_widget_network">নেটওয়ার্ক: %1$s</string>
+    <string name="transcript_widget_storage">স্টোরেজ</string>
+    <string name="transcript_widget_restart">রিস্টার্ট করুন</string>
+    <string name="transcript_widget_older_runtime">এই উইজেটটি পুরোনো উইজেট রানটাইম দিয়ে তৈরি; এজেন্টকে আবার পোস্ট করতে বলুন</string>
+    <string name="transcript_widget_newer_app">এই উইজেটটির জন্য অ্যাপের নতুন সংস্করণ প্রয়োজন</string>
+    <string name="transcript_widget_failed_on">%1$s-এ ব্যর্থ হয়েছে: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$s-এ ব্যর্থ হয়েছে: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">এজেন্টকে ঠিক করতে বলুন</string>
+    <string name="transcript_widget_agent_told">এই ত্রুটি সম্পর্কে এজেন্টকে জানানো হয়েছে।</string>
+    <string name="transcript_widget_superseded">নিচে আপডেট হয়েছে</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">উইজেট টেমপ্লেট %1$s v%2$d সেভ করা হয়েছে</string>
+    <string name="transcript_widget_template_saved">উইজেট টেমপ্লেট %1$s সেভ করা হয়েছে</string>
+    <string name="transcript_widget_template_edited_revision">উইজেট টেমপ্লেট %1$s v%2$d সম্পাদিত</string>
+    <string name="transcript_widget_template_edited">উইজেট টেমপ্লেট %1$s সম্পাদিত</string>
+    <string name="transcript_widget_template_read">উইজেট টেমপ্লেট %1$s পড়া</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%dটি উইজেট টেমপ্লেট তালিকাভুক্ত</item>
+        <item quantity="other">%dটি উইজেট টেমপ্লেট তালিকাভুক্ত</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">কীগুলো এই উইজেটে যায়। সেগুলো ফিরিয়ে দিতে Esc চাপুন।</string>
 </resources>

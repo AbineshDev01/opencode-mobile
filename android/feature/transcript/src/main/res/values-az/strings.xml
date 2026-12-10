@@ -179,4 +179,39 @@
         <item quantity="one">%1$s şərh</item>
         <item quantity="other">%1$s şərh</item>
     </plurals>
+    <string name="transcript_widget_loading">Vidcet yüklənir…</string>
+    <string name="transcript_widget_failed">Bu vidceti göstərmək mümkün olmadı</string>
+    <string name="transcript_widget_sending">Göndərilir…</string>
+    <string name="transcript_widget_submitted">Göndərildi</string>
+    <string name="transcript_widget_dismissed">Rədd edildi</string>
+    <string name="transcript_widget_already_answered">Bu vidcet artıq cavablandırılıb.</string>
+    <string name="transcript_widget_not_open">Bu vidcet artıq açıq deyil.</string>
+    <string name="transcript_widget_step_failed">Vidcet cavab verə bilmədi.</string>
+    <string name="transcript_widget_page">Səhifə %1$d / %2$d</string>
+    <string name="transcript_widget_shader_failed">Bu shader-i işə salmaq mümkün olmadı</string>
+    <string name="transcript_widget_gpu_unsupported">GPU lövhəsi dəstəklənmir</string>
+    <string name="transcript_widget_fullscreen">Tam ekran</string>
+    <string name="transcript_widget_fullscreen_placeholder">Tam ekranda aç</string>
+    <string name="transcript_widget_network">Şəbəkə: %1$s</string>
+    <string name="transcript_widget_storage">Yaddaş</string>
+    <string name="transcript_widget_restart">Yenidən başlat</string>
+    <string name="transcript_widget_older_runtime">Bu vidcet köhnə vidcet işləmə mühiti ilə qurulub; agentdən onu yenidən paylaşmasını istəyin.</string>
+    <string name="transcript_widget_newer_app">Bu vidcet tətbiqin daha yeni versiyasını tələb edir.</string>
+    <string name="transcript_widget_failed_on">%1$s üzərində uğursuz oldu: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$s üzərində uğursuz oldu: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Agentdən düzəltməsini istə</string>
+    <string name="transcript_widget_agent_told">Agentə bu xəta haqqında məlumat verildi.</string>
+    <string name="transcript_widget_superseded">Aşağıda yeniləndi</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Vidcet şablonu %1$s v%2$d saxlanılıb</string>
+    <string name="transcript_widget_template_saved">Vidcet şablonu %1$s saxlanılıb</string>
+    <string name="transcript_widget_template_edited_revision">Vidcet şablonu %1$s v%2$d redaktə edildi</string>
+    <string name="transcript_widget_template_edited">Vidcet şablonu %1$s redaktə edildi</string>
+    <string name="transcript_widget_template_read">Vidcet şablonu %1$s oxundu</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d vidcet şablonu listələndi</item>
+        <item quantity="other">%d vidcet şablonu listələndi</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Düymələr bu vidcetə gedir. Onları geri qaytarmaq üçün Esc düyməsinə basın.</string>
 </resources>

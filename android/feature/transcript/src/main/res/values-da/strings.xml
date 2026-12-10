@@ -179,4 +179,39 @@
         <item quantity="one">%1$s kommentar</item>
         <item quantity="other">%1$s kommentarer</item>
     </plurals>
+    <string name="transcript_widget_loading">Indlæser widget…</string>
+    <string name="transcript_widget_failed">Kunne ikke vise denne widget</string>
+    <string name="transcript_widget_sending">Sender…</string>
+    <string name="transcript_widget_submitted">Sendt</string>
+    <string name="transcript_widget_dismissed">Afvist</string>
+    <string name="transcript_widget_already_answered">Denne widget er allerede besvaret.</string>
+    <string name="transcript_widget_not_open">Denne widget er ikke længere åben.</string>
+    <string name="transcript_widget_step_failed">Widgeten kunne ikke svare.</string>
+    <string name="transcript_widget_page">Side %1$d af %2$d</string>
+    <string name="transcript_widget_shader_failed">Kunne ikke køre denne shader</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-lærred ikke understøttet</string>
+    <string name="transcript_widget_fullscreen">Fuld skærm</string>
+    <string name="transcript_widget_fullscreen_placeholder">Åbn i fuld skærm</string>
+    <string name="transcript_widget_network">Netværk: %1$s</string>
+    <string name="transcript_widget_storage">Lagring</string>
+    <string name="transcript_widget_restart">Genstart</string>
+    <string name="transcript_widget_older_runtime">Denne widget er bygget med en ældre widget-runtime; bed agenten om at opslå den igen</string>
+    <string name="transcript_widget_newer_app">Denne widget kræver en nyere version af denne app</string>
+    <string name="transcript_widget_failed_on">Mislykkedes på %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Mislykkedes på %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Bed agenten om at rette det</string>
+    <string name="transcript_widget_agent_told">Agenten fik besked om denne fejl.</string>
+    <string name="transcript_widget_superseded">Opdateret nedenfor</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Gemt widget-skabelon %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Gemt widget-skabelon %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Redigeret widget-skabelon %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Redigeret widget-skabelon %1$s</string>
+    <string name="transcript_widget_template_read">Læst widget-skabelon %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Vist %d widget-skabelon</item>
+        <item quantity="other">Vist %d widget-skabeloner</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Taster sendes til denne widget. Tryk på Esc for at få dem tilbage.</string>
 </resources>

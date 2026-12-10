@@ -170,4 +170,24 @@
     <string name="drawer_appearance_preview_change_scroll">텍스트가 들어와도 스크롤 위치를 고정해요.</string>
     <string name="drawer_appearance_preview_change_tools">**도구 진행 상황**을 한눈에 보기 쉽게 만들어요.</string>
     <string name="drawer_notifications_change_error">알림 설정을 변경할 수 없어요. 다시 시도해 주세요.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">미니 앱</string>
+    <string name="drawer_mini_apps_dashboard">대시보드</string>
+    <string name="drawer_mini_apps_all_widgets">모든 위젯</string>
+    <string name="drawer_mini_apps_add">대시보드에 추가</string>
+    <string name="drawer_mini_apps_on_dashboard">대시보드에 있음</string>
+    <string name="drawer_mini_apps_empty_title">아직 미니 앱 없음</string>
+    <string name="drawer_mini_apps_empty_message">\'모든 위젯\'에서 세션의 위젯을 추가한 뒤 여기에 배치하세요.</string>
+    <string name="drawer_mini_apps_no_widgets_title">위젯 없음</string>
+    <string name="drawer_mini_apps_no_widgets_message">에이전트가 이 서버의 세션에 표시하는 위젯이 여기에 나타나요.</string>
+    <string name="drawer_mini_apps_load_failed">위젯을 불러올 수 없어요</string>
+    <string name="drawer_mini_apps_missing">이 위젯은 더 이상 서버에 없어요.</string>
+    <string name="drawer_mini_apps_remove">%1$s 제거</string>
+    <string name="drawer_mini_apps_resize">%1$s 크기 조절</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">열림</string>
+    <string name="drawer_mini_apps_status_submitted">제출됨</string>
+    <string name="drawer_mini_apps_status_dismissed">무시됨</string>
+    <string name="drawer_mini_apps_status_failed">실패</string>
 </resources>

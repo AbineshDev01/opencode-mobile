@@ -179,4 +179,39 @@
         <item quantity="one">%1$s коментар</item>
         <item quantity="other">%1$s коментара</item>
     </plurals>
+    <string name="transcript_widget_loading">Зареждане на уиджета…</string>
+    <string name="transcript_widget_failed">Неуспешно показване на този уиджет</string>
+    <string name="transcript_widget_sending">Изпращане…</string>
+    <string name="transcript_widget_submitted">Изпратено</string>
+    <string name="transcript_widget_dismissed">Отхвърлен</string>
+    <string name="transcript_widget_already_answered">На този уиджет вече е отговорено.</string>
+    <string name="transcript_widget_not_open">Този уиджет вече не е отворен.</string>
+    <string name="transcript_widget_step_failed">Уиджетът не можа да отговори.</string>
+    <string name="transcript_widget_page">Страница %1$d от %2$d</string>
+    <string name="transcript_widget_shader_failed">Неуспешно изпълнение на този шейдър</string>
+    <string name="transcript_widget_gpu_unsupported">GPU платното не се поддържа</string>
+    <string name="transcript_widget_fullscreen">Цял екран</string>
+    <string name="transcript_widget_fullscreen_placeholder">Отворете на цял екран</string>
+    <string name="transcript_widget_network">Мрежа: %1$s</string>
+    <string name="transcript_widget_storage">Хранилище</string>
+    <string name="transcript_widget_restart">Рестартирайте</string>
+    <string name="transcript_widget_older_runtime">Този уиджет е създаден с по-стара среда за изпълнение на уиджети; помолете агента да го публикува отново</string>
+    <string name="transcript_widget_newer_app">Този уиджет изисква по-нова версия на това приложение</string>
+    <string name="transcript_widget_failed_on">Неуспешно в %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Неуспешно в %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Помолете агента да го поправи</string>
+    <string name="transcript_widget_agent_told">Агентът беше уведомен за тази грешка.</string>
+    <string name="transcript_widget_superseded">Обновено по-долу</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Запазен шаблон на уиджет %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Запазен шаблон на уиджет %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Редактиран шаблон на уиджет %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Редактиран шаблон на уиджет %1$s</string>
+    <string name="transcript_widget_template_read">Прочетен шаблон на уиджет %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Изброен %d шаблон на уиджет</item>
+        <item quantity="other">Изброени %d шаблона на уиджет</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Клавишите се изпращат към този уиджет. Натиснете Esc, за да ги върнете.</string>
 </resources>

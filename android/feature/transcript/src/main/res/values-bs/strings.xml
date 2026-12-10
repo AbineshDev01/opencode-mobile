@@ -186,4 +186,40 @@
         <item quantity="few">%1$s komentara</item>
         <item quantity="other">%1$s komentara</item>
     </plurals>
+    <string name="transcript_widget_loading">Učitavanje widgeta…</string>
+    <string name="transcript_widget_failed">Nije moguće prikazati ovaj widget</string>
+    <string name="transcript_widget_sending">Slanje…</string>
+    <string name="transcript_widget_submitted">Poslano</string>
+    <string name="transcript_widget_dismissed">Odbačeno</string>
+    <string name="transcript_widget_already_answered">Na ovaj widget je već odgovoreno.</string>
+    <string name="transcript_widget_not_open">Ovaj widget više nije otvoren.</string>
+    <string name="transcript_widget_step_failed">Widget nije mogao odgovoriti.</string>
+    <string name="transcript_widget_page">Stranica %1$d od %2$d</string>
+    <string name="transcript_widget_shader_failed">Nije moguće pokrenuti ovaj shader</string>
+    <string name="transcript_widget_gpu_unsupported">GPU platno nije podržano</string>
+    <string name="transcript_widget_fullscreen">Cijeli ekran</string>
+    <string name="transcript_widget_fullscreen_placeholder">Otvori na cijelom ekranu</string>
+    <string name="transcript_widget_network">Mreža: %1$s</string>
+    <string name="transcript_widget_storage">Pohrana</string>
+    <string name="transcript_widget_restart">Ponovo pokreni</string>
+    <string name="transcript_widget_older_runtime">Ovaj widget je napravljen sa starijim widget runtime-om; zatraži od agenta da ga ponovo objavi</string>
+    <string name="transcript_widget_newer_app">Ovaj widget zahtijeva noviju verziju ove aplikacije</string>
+    <string name="transcript_widget_failed_on">Neuspješno na %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Neuspješno na %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Pitaj agenta da to popravi</string>
+    <string name="transcript_widget_agent_told">Agent je obaviješten o ovoj grešci.</string>
+    <string name="transcript_widget_superseded">Ažurirano ispod</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Sačuvan šablon widgeta %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Sačuvan šablon widgeta %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Uređen šablon widgeta %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Uređen šablon widgeta %1$s</string>
+    <string name="transcript_widget_template_read">Pročitan šablon widgeta %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Izlistan %d šablon widgeta</item>
+        <item quantity="few">Izlistana %d šablona widgeta</item>
+        <item quantity="other">Izlistano %d šablona widgeta</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Unos tipki ide ovom widgetu. Pritisnite Esc da ih vratite.</string>
 </resources>

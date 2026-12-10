@@ -13,6 +13,7 @@ import ai.opencode.core.dependencies.dependency
 import ai.opencode.core.store.Effect
 import ai.opencode.core.store.PresentationAction
 import ai.opencode.core.store.Reduced
+import ai.opencode.feature.drawer.miniapps.MiniAppsFeature
 import ai.opencode.feature.settings.SettingsFeature
 import ai.opencode.feature.settings.serverdetails.ServerDetailsFeature
 import ai.opencode.feature.drawer.HomeFeature.Action
@@ -24,6 +25,7 @@ import ai.opencode.feature.voice.ServerVoiceSupport
 import ai.opencode.server.OpenCodeLiveContentEvent
 import ai.opencode.server.OpenCodeServerEvent
 import ai.opencode.server.model.OpenCodeProject
+import ai.opencode.server.spaces.SpacesClient
 
 /*
  * The event stream projected onto Home's list and forwarded to the screens that care. REST
@@ -48,6 +50,12 @@ internal fun HomeFeature.reduceServerEvent(state: State, event: OpenCodeServerEv
             if (key in s.manuallyUnreadSessionKeys) s = s.updatingManuallyUnreadSessionKeys { it - key }
             if (becameRead) s = s.clearingUnseenBaseline(event.sessionID)
             return Reduced(s)
+        }
+
+        is OpenCodeServerEvent.StreamOpened, is OpenCodeServerEvent.SpaceEvent -> {
+            val spaces = dependency(SpacesClient)
+            val server = state.server
+            return Reduced(state, Effect.run { spaces.receive(server, event) })
         }
 
         OpenCodeServerEvent.Connected -> {
@@ -129,6 +137,24 @@ internal fun HomeFeature.reduceServerEvent(state: State, event: OpenCodeServerEv
             val s = state.notingDirtyCachedTranscript(event.sessionID)
             return Reduced(s, forwardToSession(s, event.sessionID, SessionFeature.Action.MessageInvalidated(event.sessionID)))
         }
+
+        is OpenCodeServerEvent.PluginsUpdated ->
+            return Reduced(
+                state,
+                Effect.merge(
+                    forwardToScreens(state, SessionFeature.Action.PluginsUpdated(event.directory)),
+                    toMiniApps(state, MiniAppsFeature.Action.PluginsUpdated),
+                ),
+            )
+
+        is OpenCodeServerEvent.WidgetChanged ->
+            return Reduced(
+                state,
+                Effect.merge(
+                    forwardToSession(state, event.sessionID, SessionFeature.Action.WidgetChanged(event.sessionID, event.state)),
+                    toMiniApps(state, MiniAppsFeature.Action.WidgetChanged(event.sessionID, event.state)),
+                ),
+            )
 
         is OpenCodeServerEvent.RevertChanged -> {
             val s = state.updatingSession(event.sessionID) { it.copy(revertMessageID = event.messageID) }
@@ -469,3 +495,7 @@ private fun removingSnapshotQueuedInput(state: State, sessionID: String, inputID
     state.updatingSnapshot(sessionID) { snapshot ->
         snapshot.copy(queued = snapshot.queued.filterNot { it.id == inputID }, positions = snapshot.positions - inputID)
     }
+
+/** Mini Apps, while it's open, keeps its widgets current. */
+private fun toMiniApps(state: State, action: MiniAppsFeature.Action): Effect<Action> =
+    if (state.miniApps == null) Effect.none() else Effect.send(Action.MiniApps(PresentationAction.Presented(action)))

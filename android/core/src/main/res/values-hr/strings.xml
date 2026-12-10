@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">Ažuriranja sesije uživo</string>
     <string name="core_experiment_sound_effects_title">Zvučni efekti</string>
     <string name="core_experiment_server_address_links_title">Otvaranje veza prema adresi poslužitelja</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Sinkroniziraj prikvačene sjednice</string>
+    <string name="core_experiment_mini_apps_title">Mini aplikacije</string>
     <string name="core_experiment_in_app_browser_title">Preglednik u aplikaciji</string>
     <string name="core_experiment_since_you_left_title">Od vašeg odlaska</string>
     <string name="core_experiment_session_switcher_title">Prebacivanje sesija</string>

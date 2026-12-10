@@ -1,5 +1,6 @@
 package ai.opencode.server
 
+import ai.opencode.server.model.OpenCodeWidgetState
 import ai.opencode.server.model.OpenCodeJSONValue
 import ai.opencode.server.model.OpenCodePendingInput
 import ai.opencode.server.model.OpenCodeProject
@@ -46,6 +47,12 @@ sealed interface OpenCodeServerEvent {
     /** A durable event changed projected history in a way cheaper and safer to settle from REST. */
     data class MessageInvalidated(val sessionID: String) : OpenCodeServerEvent
 
+    /** A location's plugins loaded or changed (`plugin.updated`); [directory] null when the frame names no location. */
+    data class PluginsUpdated(val directory: String?) : OpenCodeServerEvent
+
+    /** The widget plugin posted or answered a widget (`rpc.opencode.widget.changed`). */
+    data class WidgetChanged(val sessionID: String, val state: OpenCodeWidgetState) : OpenCodeServerEvent
+
     /** An undo was staged ([messageID]), redone (null), or made final by a new prompt ([committed]). */
     data class RevertChanged(val sessionID: String, val messageID: String?, val committed: Boolean) : OpenCodeServerEvent
 
@@ -80,6 +87,20 @@ sealed interface OpenCodeServerEvent {
     /** `mcp.status.changed` or `integration.updated`: an MCP server's status or the server's sign-ins changed. */
     data object CapabilitiesChanged : OpenCodeServerEvent
 
+    /** Follows [Connected] when the server names the stream: requests that address it (space subscriptions) use [stream]. */
+    data class StreamOpened(val stream: String) : OpenCodeServerEvent
+
+    /** A change to a space this stream subscribed to (`experimental.space.*`). */
+    sealed interface SpaceEvent : OpenCodeServerEvent {
+        val space: String
+    }
+
+    data class SpaceUpdated(override val space: String, val key: String, val value: String, val revision: Long) : SpaceEvent
+    data class SpaceDeleted(override val space: String, val key: String, val revision: Long) : SpaceEvent
+
+    /** The changes didn't fit or the cursor is unusable: sync the space and subscribe again. */
+    data class SpaceResync(override val space: String) : SpaceEvent
+
     /** The single session this event is scoped to, when its ordering depends only on that session's pending deltas. */
     val targetSessionID: String?
         get() = when (this) {
@@ -95,11 +116,13 @@ sealed interface OpenCodeServerEvent {
             is InputCancelled -> sessionID
             is ContentBatch -> sessionID
             is MessageInvalidated -> sessionID
+            is WidgetChanged -> sessionID
             is RevertChanged -> sessionID
             is ShellStarted -> shell.sessionID
             is GoalChanged -> sessionID
-            Connected, is SessionCreated, is AttentionChanged, is ShellEnded, is JobUpdated, is ProjectUpdated,
-            ModelsChanged, AgentsChanged, CommandsChanged, SkillsChanged, CapabilitiesChanged -> null
+            Connected, is SessionCreated, is AttentionChanged, is PluginsUpdated, is ShellEnded, is JobUpdated, is ProjectUpdated,
+            ModelsChanged, AgentsChanged, CommandsChanged, SkillsChanged, CapabilitiesChanged,
+            is StreamOpened, is SpaceEvent -> null
         }
 }
 

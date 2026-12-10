@@ -160,6 +160,9 @@ private fun eventSource(server: OpenCodeServer, waiting: AtomicInteger): Flow<Op
                     }
                     if (event == OpenCodeServerEvent.ModelsChanged) OpenCodeReadCache.shared.forgetModelCatalogs(server.persistenceID)
                     batches.receive(event)
+                    if (event == OpenCodeServerEvent.Connected) {
+                        decodeStreamID(line.substring(5))?.let { batches.receive(OpenCodeServerEvent.StreamOpened(it)) }
+                    }
                 }
             }
             batches.flush()
@@ -417,6 +420,8 @@ internal data class EventPayload(
     @Serializable(with = LenientLocationSerializer::class) val location: Location? = null,
     /** `session.inbox.enqueued`'s admitted item; one the app can't read leaves the rest intact. */
     @Serializable(with = LenientInboxItemSerializer::class) val item: InboxItem? = null,
+    /** `rpc.opencode.widget.changed`'s widget state; read loosely, any JSON. */
+    val state: OpenCodeJSONValue? = null,
 ) {
     @Serializable data class Form(val sessionID: String)
     @Serializable data class Location(val directory: String? = null)
@@ -439,6 +444,8 @@ internal object LenientInboxItemSerializer : ElementSerializer<EventPayload.Inbo
 
 private val HANDLED_TYPES = setOf(
     "server.connected",
+    "rpc.opencode.widget.changed",
+    "plugin.updated",
     "session.execution.started",
     "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
     "session.created", "session.forked", "session.viewed",
@@ -454,11 +461,13 @@ private val HANDLED_TYPES = setOf(
     "session.agent.selected", "session.model.selected", "session.moved", "session.permissions",
     "session.retry.scheduled", "session.compaction.started",
     "session.compaction.ended", "session.compaction.failed", "session.shell.started", "session.shell.ended",
+    "session.widget.posted", "session.widget.responded",
     "permission.asked", "form.created", "permission.replied", "form.replied", "form.cancelled",
     "shell.created", "shell.exited", "shell.deleted", "experimental.job.updated", "rpc.opencode.goal.changed",
     "project.updated",
     "model.updated", "provider.updated", "agent.updated", "command.updated", "skill.updated",
     "mcp.status.changed", "integration.updated",
+    "experimental.space.updated", "experimental.space.deleted", "experimental.space.resync",
 )
 
 /**
@@ -478,11 +487,41 @@ internal fun decodeStreamFrame(text: String): OpenCodeServerEvent? {
     if (tag != null) throw OpenCodeClientError(localized(R.string.server_error_event_stream_server_failure))
     type ?: return null
     if (type !in HANDLED_TYPES) return null
+    if (type == "plugin.updated") {
+        val directory = (envelope["location"] as? kotlinx.serialization.json.JsonObject)?.get("directory")
+            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        return OpenCodeServerEvent.PluginsUpdated(directory)
+    }
     // A job's `info` isn't a shell's: it decodes on its own.
     if (type == "experimental.job.updated") return decodeJobUpdated(envelope["data"])
+    if (type.startsWith("experimental.space.")) return decodeSpaceEvent(type, envelope["data"])
     if (type == "rpc.opencode.goal.changed") return decodeGoalChanged(envelope["data"])
     val data: EventPayload? = envelope["data"]?.takeUnless { it is JsonNull }?.let(::decodePayload)
     return serverEvent(type, data)
+}
+
+/** `server.connected`'s stream ID, when the server sends one. */
+internal fun decodeStreamID(text: String): String? = try {
+    val data = WireJson.parseToJsonElement(text).obj()["data"] as? JsonObject
+    data?.opt("stream") { it.str() }
+} catch (_: Exception) {
+    null
+}
+
+@Serializable
+private data class SpacePayload(val space: String, val key: String? = null, val value: String? = null, val revision: Long? = null)
+
+private fun decodeSpaceEvent(type: String, element: JsonElement?): OpenCodeServerEvent? {
+    val data = try { WireJson.decodeFromJsonElement(SpacePayload.serializer(), element ?: return null) } catch (_: Exception) { return null }
+    return when (type) {
+        "experimental.space.updated" -> {
+            val key = data.key ?: return null
+            OpenCodeServerEvent.SpaceUpdated(data.space, key, data.value ?: return null, data.revision ?: return null)
+        }
+        "experimental.space.deleted" -> OpenCodeServerEvent.SpaceDeleted(data.space, data.key ?: return null, data.revision ?: return null)
+        "experimental.space.resync" -> OpenCodeServerEvent.SpaceResync(data.space)
+        else -> null
+    }
 }
 
 private fun decodeJobUpdated(element: JsonElement?): OpenCodeServerEvent? {
@@ -524,6 +563,10 @@ private fun serverEvent(type: String, data: EventPayload?): OpenCodeServerEvent?
     }
     return when (type) {
         "server.connected" -> OpenCodeServerEvent.Connected
+        "rpc.opencode.widget.changed" -> {
+            val state = decodeWidgetState(data?.state?.let(OpenCodeJSONValue::toElement)) ?: return null
+            OpenCodeServerEvent.WidgetChanged(data?.sessionID ?: state.sessionID, state)
+        }
         "session.execution.started" -> data?.sessionID?.let(OpenCodeServerEvent::ExecutionStarted)
         "session.execution.succeeded", "session.execution.failed" ->
             data?.sessionID?.let(OpenCodeServerEvent::ExecutionEnded)
@@ -638,6 +681,7 @@ private fun serverEvent(type: String, data: EventPayload?): OpenCodeServerEvent?
         "session.agent.selected", "session.model.selected", "session.permissions",
         "session.retry.scheduled", "session.compaction.started",
         "session.compaction.ended", "session.compaction.failed", "session.shell.started", "session.shell.ended",
+        "session.widget.posted", "session.widget.responded",
         -> data?.sessionID?.let(OpenCodeServerEvent::MessageInvalidated)
         "permission.asked", "form.created" -> {
             val id = data?.sessionID ?: data?.form?.sessionID ?: return null

@@ -1,5 +1,7 @@
 package ai.opencode.feature.drawer
 
+import ai.opencode.feature.drawer.miniapps.isMiniAppsOn
+import ai.opencode.feature.drawer.miniapps.miniAppsSwitch
 import ai.opencode.feature.session.*
 import ai.opencode.core.dependencies.dependency
 import ai.opencode.core.experiments.ExperimentalFeatures
@@ -11,6 +13,7 @@ import ai.opencode.core.store.Effect
 import ai.opencode.core.store.PresentationAction
 import ai.opencode.core.store.Reduced
 import ai.opencode.core.store.cancellable
+import ai.opencode.feature.drawer.miniapps.MiniAppsFeature
 import ai.opencode.feature.drawer.HomeFeature.Action
 import ai.opencode.feature.drawer.HomeFeature.State
 import ai.opencode.feature.session.SessionFeature
@@ -93,6 +96,9 @@ private fun HomeFeature.coreRoute(state: State, action: Action): Reduced<State, 
     is Action.CatchUp -> reduceCatchUp(state, action.action)
     // The scoped `TraceUploadsFeature` reduces it (`HomeFeature+Composition`).
     is Action.Traces -> Reduced(state)
+    is Action.MiniApps -> Reduced(state)
+    Action.MiniAppsTapped ->
+        if (!isMiniAppsOn) Reduced(state) else Reduced(state.copy(miniApps = state.miniApps ?: MiniAppsFeature.State(server = state.server)))
     // The scoped `InboxSidebarFeature` owns Archive and Unarchive; Home stamps a confirmed archive
     // and restores an unarchived one, refetching the list.
     is Action.InboxSidebar -> when (val inbox = action.action) {
@@ -130,6 +136,7 @@ private fun HomeFeature.coreRoute(state: State, action: Action): Reduced<State, 
     -> reduceConnection(state, action)
 
     is Action.ServerEvent -> reduceServerEvent(state, action.event)
+    is Action.PinSpaceChanged -> pinSpaceChanged(state, action.sessionIDs, action.previous, action.isSyncComplete)
 
     is Action.SessionPages -> reduceSessionPages(state, action.action)
 
@@ -259,7 +266,13 @@ private fun HomeFeature.coreRoute(state: State, action: Action): Reduced<State, 
 
     is Action.Settings -> {
         val reduced = reducePreferences(state, action.action)
-        if (action.action is HomeSettingsFeature.Action.ShowThinkingChanged) {
+        if (action.action.miniAppsSwitch == false) {
+            // Experimental › Mini Apps off: nothing of it shows, the page included.
+            Reduced(reduced.state.copy(miniApps = null), reduced.effect)
+        } else if (action.action.pinSyncSwitch != null) {
+            val switched = pinSyncSwitched(reduced.state, action.action.pinSyncSwitch == true)
+            Reduced(switched.state, Effect.merge(reduced.effect, switched.effect))
+        } else if (action.action is HomeSettingsFeature.Action.ShowThinkingChanged) {
             Reduced(reduced.state, Effect.merge(reduced.effect, rereadTranscripts(reduced.state)))
         } else if (!action.action.switchesOffSessionLiveActivity) {
             reduced

@@ -180,4 +180,24 @@
     <string name="drawer_appearance_preview_change_scroll">Metin geldikçe kaydırma konumunu koru.</string>
     <string name="drawer_appearance_preview_change_tools">**Araç ilerlemesini** kolayca taranabilir yap.</string>
     <string name="drawer_notifications_change_error">Bildirimler değiştirilemedi. Tekrar deneyin.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Mini uygulamalar</string>
+    <string name="drawer_mini_apps_dashboard">Kontrol paneli</string>
+    <string name="drawer_mini_apps_all_widgets">Tüm widget\'lar</string>
+    <string name="drawer_mini_apps_add">Kontrol paneline ekle</string>
+    <string name="drawer_mini_apps_on_dashboard">Kontrol panelinde</string>
+    <string name="drawer_mini_apps_empty_title">Henüz mini uygulama yok</string>
+    <string name="drawer_mini_apps_empty_message">Tüm widget\'lar bölümünden oturumlarınızdaki widget\'ları ekleyin, sonra burada düzenleyin.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Widget yok</string>
+    <string name="drawer_mini_apps_no_widgets_message">Ajanların bu sunucudaki oturumlarda gösterdiği widget\'lar burada görünür.</string>
+    <string name="drawer_mini_apps_load_failed">Widget\'lar yüklenemedi</string>
+    <string name="drawer_mini_apps_missing">Bu widget artık sunucuda değil.</string>
+    <string name="drawer_mini_apps_remove">%1$s öğesini kaldır</string>
+    <string name="drawer_mini_apps_resize">%1$s öğesini yeniden boyutlandır</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Açık</string>
+    <string name="drawer_mini_apps_status_submitted">Gönderildi</string>
+    <string name="drawer_mini_apps_status_dismissed">Kapatıldı</string>
+    <string name="drawer_mini_apps_status_failed">Başarısız</string>
 </resources>

@@ -2,7 +2,9 @@ package ai.opencode.feature.session
 
 import ai.opencode.core.strings.localized
 import ai.opencode.feature.composer.RequestDockFeature
+import ai.opencode.core.log.AppLog
 import ai.opencode.core.store.Effect
+import ai.opencode.server.OpenCodeClientError
 import ai.opencode.core.store.Reduced
 import ai.opencode.core.store.cancellable
 import ai.opencode.core.store.map
@@ -227,7 +229,27 @@ internal fun SessionFeature.reduceStream(
         else Reduced(state, Effect.send(Action.RefreshRequested(RefreshReason.Invalidation)))
     is Action.RefreshRequested -> {
         val refreshed = refreshRequested(state, action.reason)
-        Reduced(refreshed.state, Effect.merge(refreshed.effect, recheckFiles(state, action.reason)))
+        Reduced(refreshed.state, Effect.merge(refreshed.effect, recheckFiles(state, action.reason), readWidgetStates(state, action.reason)))
+    }
+    is Action.WidgetStatesRead ->
+        if (action.sessionID != state.session?.id) Reduced(state)
+        else Reduced(state.copy(widgetStates = state.widgetStates + action.states.associateBy { it.key }, widgetStatesUnread = false))
+    is Action.WidgetStatesFailed ->
+        if (action.sessionID != state.session?.id || state.widgetStatesUnread) Reduced(state)
+        else Reduced(state.copy(widgetStatesUnread = true))
+    is Action.PluginsUpdated -> {
+        val session = state.session
+        val here = action.directory == null || action.directory == session?.directory
+        Reduced(state, if (state.widgetStatesUnread && session != null && here) readWidgetStates(state, RefreshReason.Reconnect) else Effect.none())
+    }
+    is Action.WidgetChanged -> {
+        if (action.sessionID != state.session?.id) {
+            Reduced(state)
+        } else {
+            val s = if (state.widgetStates[action.state.key] == action.state) state else state.copy(widgetStates = state.widgetStates + (action.state.key to action.state))
+            // A change after a failed read: the plugin answers now, so read the rest.
+            Reduced(s, if (state.widgetStatesUnread) readWidgetStates(s, RefreshReason.Reconnect) else Effect.none())
+        }
     }
     is Action.RefreshResponse -> refreshResponse(state, action)
     is Action.SceneActiveChanged -> sceneActiveChanged(state, action.isActive)
@@ -1057,3 +1079,27 @@ private fun upsertLiveTool(
 }
 
 // endregion
+
+/**
+ * The widget plugin's states, read when the session opens, comes back or the stream reconnects
+ * (changes published meanwhile were missed). A failed read (`rpc.unavailable` while a cold
+ * server loads its plugins) goes again on the location's `plugin.updated`, the next refresh or a
+ * `changed` event; `changed` events keep them current in between.
+ */
+private fun SessionFeature.readWidgetStates(state: SessionFeature.State, reason: RefreshReason): Effect<Action> {
+    val due = reason == RefreshReason.Open || reason == RefreshReason.Resume || reason == RefreshReason.Reconnect || state.widgetStatesUnread
+    if (!due) return Effect.none()
+    val session = state.session ?: return Effect.none()
+    val server = state.server
+    val client = widgetClient
+    return Effect.run<Action> { send ->
+        val states = try {
+            client.states(server, session.directory, session.id)
+        } catch (error: OpenCodeClientError) {
+            AppLog.network.notice { "Widget states didn't load: ${error.rpcErrorType ?: error.statusCode ?: "transport"}" }
+            send(Action.WidgetStatesFailed(session.id))
+            return@run
+        }
+        if (states.isNotEmpty() || state.widgetStatesUnread) send(Action.WidgetStatesRead(session.id, states))
+    }.cancellable(SessionFeature.CancelID.WidgetStates, cancelInFlight = true)
+}

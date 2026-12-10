@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">Sesjonsoppdateringer i sanntid</string>
     <string name="core_experiment_sound_effects_title">Lydeffekter</string>
     <string name="core_experiment_server_address_links_title">Åpne lenker basert på server-URL</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Synkroniser festede sesjoner</string>
+    <string name="core_experiment_mini_apps_title">Miniapper</string>
     <string name="core_experiment_in_app_browser_title">Nettleser i appen</string>
     <string name="core_experiment_since_you_left_title">Siden sist</string>
     <string name="core_experiment_session_switcher_title">Sesjonsbytter</string>

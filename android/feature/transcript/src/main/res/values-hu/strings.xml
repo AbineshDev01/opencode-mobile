@@ -179,4 +179,39 @@
         <item quantity="one">%1$s megjegyzés</item>
         <item quantity="other">%1$s megjegyzés</item>
     </plurals>
+    <string name="transcript_widget_loading">Widget betöltése…</string>
+    <string name="transcript_widget_failed">Nem sikerült megjeleníteni ezt a widgetet</string>
+    <string name="transcript_widget_sending">Küldés…</string>
+    <string name="transcript_widget_submitted">Elküldve</string>
+    <string name="transcript_widget_dismissed">Elutasítva</string>
+    <string name="transcript_widget_already_answered">Ez a widget már meg lett válaszolva.</string>
+    <string name="transcript_widget_not_open">Ez a widget már nincs nyitva.</string>
+    <string name="transcript_widget_step_failed">A widget nem tudott válaszolni.</string>
+    <string name="transcript_widget_page">%1$d. oldal (összesen %2$d)</string>
+    <string name="transcript_widget_shader_failed">Nem sikerült futtatni ezt a shadert.</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-vászon nem támogatott</string>
+    <string name="transcript_widget_fullscreen">Teljes képernyő</string>
+    <string name="transcript_widget_fullscreen_placeholder">Megnyitás teljes képernyőn</string>
+    <string name="transcript_widget_network">Hálózat: %1$s</string>
+    <string name="transcript_widget_storage">Tárhely</string>
+    <string name="transcript_widget_restart">Újraindítás</string>
+    <string name="transcript_widget_older_runtime">Ez a widget régebbi futtatókörnyezettel készült; kérje meg az ügynököt, hogy tegye közzé újra.</string>
+    <string name="transcript_widget_newer_app">Ez a widget az alkalmazás újabb verzióját igényli.</string>
+    <string name="transcript_widget_failed_on">Sikertelen: %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Sikertelen: %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Kérje meg az ügynököt a javításra</string>
+    <string name="transcript_widget_agent_told">Az ügynököt értesítettük a hibáról.</string>
+    <string name="transcript_widget_superseded">Frissítve alább</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Widgetsablon mentve: %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Widgetsablon mentve: %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Widgetsablon szerkesztve: %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Widgetsablon szerkesztve: %1$s</string>
+    <string name="transcript_widget_template_read">Widgetsablon olvasva: %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Listázva: %d widgetsablon</item>
+        <item quantity="other">Listázva: %d widgetsablon</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">A billentyűleütések ehhez a widgethez kerülnek. Nyomja meg az Esc-et a visszaadásukhoz.</string>
 </resources>

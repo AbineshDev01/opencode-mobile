@@ -180,4 +180,24 @@
     <string name="drawer_appearance_preview_change_scroll">ጽሑፍ ሲመጣ የማሸብለያ ቦታውን መጠበቅ።</string>
     <string name="drawer_appearance_preview_change_tools">**የመሳሪያ ሂደትን** ለማየት ቀላል ማድረግ።</string>
     <string name="drawer_notifications_change_error">ማሳወቂያዎችን መቀየር አልተቻለም። እንደገና ሞክር።</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">አነስተኛ መተግበሪያዎች</string>
+    <string name="drawer_mini_apps_dashboard">ዳሽቦርድ</string>
+    <string name="drawer_mini_apps_all_widgets">ሁሉም መግብሮች</string>
+    <string name="drawer_mini_apps_add">ወደ ዳሽቦርድ አክል</string>
+    <string name="drawer_mini_apps_on_dashboard">በዳሽቦርድ ላይ</string>
+    <string name="drawer_mini_apps_empty_title">ገና አነስተኛ መተግበሪያዎች የሉም</string>
+    <string name="drawer_mini_apps_empty_message">ከክፍለ ጊዜዎችዎ መግብሮችን በሁሉም መግብሮች ውስጥ ያክሉ፣ ከዚያ እዚህ ያደራጇቸው።</string>
+    <string name="drawer_mini_apps_no_widgets_title">መግብሮች የሉም</string>
+    <string name="drawer_mini_apps_no_widgets_message">ወኪሎች በዚህ አገልጋይ ክፍለ ጊዜዎች ውስጥ የሚያሳዩዋቸው መግብሮች እዚህ ይታያሉ።</string>
+    <string name="drawer_mini_apps_load_failed">መግብሮችን መጫን አልተቻለም</string>
+    <string name="drawer_mini_apps_missing">ይህ መግብር ከአሁን በኋላ በአገልጋዩ ላይ የለም።</string>
+    <string name="drawer_mini_apps_remove">%1$s አስወግድ</string>
+    <string name="drawer_mini_apps_resize">የ%1$s መጠን ቀይር</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">ክፍት</string>
+    <string name="drawer_mini_apps_status_submitted">ተልኳል</string>
+    <string name="drawer_mini_apps_status_dismissed">ውድቅ ተደርጓል</string>
+    <string name="drawer_mini_apps_status_failed">አልተሳካም</string>
 </resources>

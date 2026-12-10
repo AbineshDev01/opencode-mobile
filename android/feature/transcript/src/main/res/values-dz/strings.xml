@@ -172,4 +172,38 @@
     <plurals name="transcript_link_preview_comments">
         <item quantity="other">བསམ་འཆར་ %1$s</item>
     </plurals>
+    <string name="transcript_widget_loading">ཝི་ཇེཊི་མངོན་གསལ་འབད་དོ།…</string>
+    <string name="transcript_widget_failed">ཝི་ཇེཊི་འདི་སྟོན་མ་ཚུགས།</string>
+    <string name="transcript_widget_sending">གཏང་དོ།…</string>
+    <string name="transcript_widget_submitted">ཕུལ་ཡོདཔ།</string>
+    <string name="transcript_widget_dismissed">ཕྱིར་འབུད་འབད་ཡོདཔ།</string>
+    <string name="transcript_widget_already_answered">ཝི་ཇེཊི་འདི་ལུ་ཧེ་མ་ལས་ལན་བཏབ་ནུག།</string>
+    <string name="transcript_widget_not_open">ཝི་ཇེཊི་འདི་ད་ལྟོ་ཁ་མ་ཕྱེ་བས།</string>
+    <string name="transcript_widget_step_failed">ཝི་ཇེཊི་གིས་ལན་བཏབ་མ་ཚུགས།</string>
+    <string name="transcript_widget_page">ཤོག་ངོས་ %2$d ལས་ %1$d</string>
+    <string name="transcript_widget_shader_failed">ཤེ་ཌར་འདི་གཡོག་བཀོལ་མ་ཚུགས།</string>
+    <string name="transcript_widget_gpu_unsupported">GPU རི་མོ་བྲི་ས་རྒྱབ་སྐྱོར་མེདཔ།</string>
+    <string name="transcript_widget_fullscreen">གསལ་གཞི་ཆ་ཚང་།</string>
+    <string name="transcript_widget_fullscreen_placeholder">གསལ་གཞི་ཆ་ཚང་ནང་ཁ་ཕྱེ།</string>
+    <string name="transcript_widget_network">ཡོངས་འབྲེལ།: %1$s</string>
+    <string name="transcript_widget_storage">གསོག་མཛོད།</string>
+    <string name="transcript_widget_restart">ལོག་འགོ་བཙུགས།</string>
+    <string name="transcript_widget_older_runtime">ཝི་ཇེཊི་འདི་ རཱན་ཊའིམ་རྙིངམ་གྱིས་བཟོ་ཡོདཔ། ལས་ཚབ་ལུ་ལོག་འཛུལ་ཡིག་རྐྱབ་ཞུ།</string>
+    <string name="transcript_widget_newer_app">ཝི་ཇེཊི་འདི་ལུ་ གློག་རིམ་འདིའི་ཐོན་རིམ་གསརཔ་དགོ</string>
+    <string name="transcript_widget_failed_on">%1$s ནང་མཐར་མ་འཁྱོལ་བ། %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$s ནང་མཐར་མ་འཁྱོལ་བ། %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">ལས་ཚབ་ལུ་ནོར་བཅོས་ཞུ།</string>
+    <string name="transcript_widget_agent_told">ལས་ཚབ་ལུ་འཛོལ་བ་འདིའི་སྐོར་ལས་བཤད་ཡོདཔ།</string>
+    <string name="transcript_widget_superseded">འོག་ལུ་དུས་མཐུན་བཟོ་ཡོདཔ།</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">ཝི་ཇེཊི་མ་དཔེ་ %1$s ཐོན་རིམ་ %2$d བསྲུངས་ཡོདཔ།</string>
+    <string name="transcript_widget_template_saved">ཝི་ཇེཊི་མ་དཔེ་ %1$s བསྲུངས་ཡོདཔ།</string>
+    <string name="transcript_widget_template_edited_revision">ཝི་ཇེཊི་མ་དཔེ་ %1$s ཐོན་རིམ་ %2$d ཞུན་དག་འབད་ཡོདཔ།</string>
+    <string name="transcript_widget_template_edited">ཝི་ཇེཊི་མ་དཔེ་ %1$s ཞུན་དག་འབད་ཡོདཔ།</string>
+    <string name="transcript_widget_template_read">ཝི་ཇེཊི་མ་དཔེ་ %1$s ལྸག་ནི</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="other">ཝི་ཇེཊི་མ་དཔེ་ %d ཐོ་བཀོད་འབད་ཡོདཔ།</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">ལྡེ་མིག་ཚུ་ཝི་ཇེཊི་འདི་ལུ་འགྱོ་དོ། ཕྱིར་སྤྲོད་ནི་ལུ ESC ཨེབ་གནང་།</string>
 </resources>

@@ -179,4 +179,39 @@
         <item quantity="one">%1$s сэтгэгдэл</item>
         <item quantity="other">%1$s сэтгэгдэл</item>
     </plurals>
+    <string name="transcript_widget_loading">Виджетийг ачаалж байна…</string>
+    <string name="transcript_widget_failed">Энэ виджетийг харуулж чадсангүй</string>
+    <string name="transcript_widget_sending">Илгээж байна…</string>
+    <string name="transcript_widget_submitted">Илгээгдсэн</string>
+    <string name="transcript_widget_dismissed">Хаасан</string>
+    <string name="transcript_widget_already_answered">Энэ виджетэд аль хэдийн хариулсан.</string>
+    <string name="transcript_widget_not_open">Энэ виджет цаашид нээлттэй биш.</string>
+    <string name="transcript_widget_step_failed">Виджет хариу өгч чадсангүй.</string>
+    <string name="transcript_widget_page">%2$d хуудасны %1$d</string>
+    <string name="transcript_widget_shader_failed">Энэ шейдерийг ажиллуулж чадсангүй</string>
+    <string name="transcript_widget_gpu_unsupported">GPU самбар дэмжигдээгүй</string>
+    <string name="transcript_widget_fullscreen">Бүтэн дэлгэц</string>
+    <string name="transcript_widget_fullscreen_placeholder">Бүтэн дэлгэцээр нээх</string>
+    <string name="transcript_widget_network">Сүлжээ: %1$s</string>
+    <string name="transcript_widget_storage">Хадгалах сан</string>
+    <string name="transcript_widget_restart">Дахин эхлүүлэх</string>
+    <string name="transcript_widget_older_runtime">Энэ виджетийг хуучин ажиллах орчиноор бүтээсэн; агентаас дахин нийтлүүлэхийг хүс</string>
+    <string name="transcript_widget_newer_app">Энэ виджетэд аппын шинэ хувилбар хэрэгтэй</string>
+    <string name="transcript_widget_failed_on">%1$s дээр амжилтгүй: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$s дээр амжилтгүй: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Агентаар засуулах</string>
+    <string name="transcript_widget_agent_told">Энэ алдааны талаар агентад мэдэгдсэн.</string>
+    <string name="transcript_widget_superseded">Доор шинэчлэгдсэн</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Хадгалсан виджет загвар %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Хадгалсан виджет загвар %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Зассан виджет загвар %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Зассан виджет загвар %1$s</string>
+    <string name="transcript_widget_template_read">Уншсан виджет загвар %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Жагсаасан %d виджет загвар</item>
+        <item quantity="other">Жагсаасан %d виджет загвар</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Товчнууд энэ виджетэд очно. Буцааж авахын тулд Esc дарна уу.</string>
 </resources>

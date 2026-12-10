@@ -172,4 +172,38 @@
     <plurals name="transcript_link_preview_comments">
         <item quantity="other">មតិយោបល់ %1$s</item>
     </plurals>
+    <string name="transcript_widget_loading">កំពុងផ្ទុកវីជេត…</string>
+    <string name="transcript_widget_failed">មិនអាចបង្ហាញវីជេតនេះបានទេ</string>
+    <string name="transcript_widget_sending">កំពុងផ្ញើ…</string>
+    <string name="transcript_widget_submitted">បានដាក់ស្នើ</string>
+    <string name="transcript_widget_dismissed">បានច្រានចោល</string>
+    <string name="transcript_widget_already_answered">វីជេតនេះត្រូវបានឆ្លើយរួចហើយ</string>
+    <string name="transcript_widget_not_open">វីជេតនេះលែងបើកទៀតហើយ</string>
+    <string name="transcript_widget_step_failed">វីជេតមិនអាចឆ្លើយតបបានទេ</string>
+    <string name="transcript_widget_page">ទំព័រ %1$d ក្នុងចំណោម %2$d</string>
+    <string name="transcript_widget_shader_failed">មិនអាចដំណើរការ shader នេះបានទេ</string>
+    <string name="transcript_widget_gpu_unsupported">ផ្ទាំង GPU មិនបានគាំទ្រ</string>
+    <string name="transcript_widget_fullscreen">ពេញអេក្រង់</string>
+    <string name="transcript_widget_fullscreen_placeholder">បើកពេញអេក្រង់</string>
+    <string name="transcript_widget_network">បណ្តាញ៖ %1$s</string>
+    <string name="transcript_widget_storage">កន្លែងផ្ទុក</string>
+    <string name="transcript_widget_restart">ចាប់ផ្ដើមឡើងវិញ</string>
+    <string name="transcript_widget_older_runtime">វីជេតនេះប្រើ runtime ជំនាន់ចាស់ សូមឲ្យភ្នាក់ងារបង្ហោះវាម្តងទៀត</string>
+    <string name="transcript_widget_newer_app">វីជេតនេះត្រូវការកម្មវិធីកំណែថ្មីជាង</string>
+    <string name="transcript_widget_failed_on">បរាជ័យលើ %1$s៖ %2$s៖ %3$s</string>
+    <string name="transcript_widget_failed_on_at">បរាជ័យលើ %1$s៖ %2$s៖ %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">សួរភ្នាក់ងារឲ្យជួសជុល</string>
+    <string name="transcript_widget_agent_told">បានប្រាប់ភ្នាក់ងារអំពីកំហុសនេះហើយ</string>
+    <string name="transcript_widget_superseded">បានធ្វើបច្ចុប្បន្នភាពនៅខាងក្រោម</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">បានរក្សាទុកគំរូវីជេត %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">បានរក្សាទុកគំរូវីជេត %1$s</string>
+    <string name="transcript_widget_template_edited_revision">បានកែសម្រួលគំរូវីជេត %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">បានកែសម្រួលគំរូវីជេត %1$s</string>
+    <string name="transcript_widget_template_read">បានអានគំរូវីជេត %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="other">បានរាយបញ្ជីគំរូវីជេត %d</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">គ្រាប់ចុចទៅកាន់វីជេតនេះ។ ចុច Esc ដើម្បីប្រគល់វាមកវិញ។</string>
 </resources>

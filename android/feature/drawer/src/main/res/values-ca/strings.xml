@@ -190,4 +190,24 @@
     <string name="drawer_appearance_preview_change_scroll">Conservar la posició de desplaçament mentre arriba text.</string>
     <string name="drawer_appearance_preview_change_tools">Fer que el **progrés de les eines** sigui fàcil de llegir.</string>
     <string name="drawer_notifications_change_error">No s\'han pogut canviar les notificacions. Torna-ho a provar.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Miniaplicacions</string>
+    <string name="drawer_mini_apps_dashboard">Tauler</string>
+    <string name="drawer_mini_apps_all_widgets">Tots els ginys</string>
+    <string name="drawer_mini_apps_add">Afegeix al tauler</string>
+    <string name="drawer_mini_apps_on_dashboard">Al tauler</string>
+    <string name="drawer_mini_apps_empty_title">Encara no hi ha miniaplicacions</string>
+    <string name="drawer_mini_apps_empty_message">Afegeix ginys de les teves sessions a Tots els ginys i organitza\'ls aquí.</string>
+    <string name="drawer_mini_apps_no_widgets_title">No hi ha ginys</string>
+    <string name="drawer_mini_apps_no_widgets_message">Els ginys que mostren els agents a les sessions d\'aquest servidor apareixen aquí.</string>
+    <string name="drawer_mini_apps_load_failed">No s\'han pogut carregar els ginys</string>
+    <string name="drawer_mini_apps_missing">Aquest giny ja no és al servidor.</string>
+    <string name="drawer_mini_apps_remove">Elimina %1$s</string>
+    <string name="drawer_mini_apps_resize">Redimensiona %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Obert</string>
+    <string name="drawer_mini_apps_status_submitted">Enviat</string>
+    <string name="drawer_mini_apps_status_dismissed">Desestimat</string>
+    <string name="drawer_mini_apps_status_failed">Ha fallat</string>
 </resources>

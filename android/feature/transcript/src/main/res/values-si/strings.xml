@@ -179,4 +179,39 @@
         <item quantity="one">අදහස් %1$sක්</item>
         <item quantity="other">අදහස් %1$sක්</item>
     </plurals>
+    <string name="transcript_widget_loading">විජට් එක පූරණය කරමින්…</string>
+    <string name="transcript_widget_failed">මෙම විජට් එක පෙන්විය නොහැකි විය</string>
+    <string name="transcript_widget_sending">යවමින්…</string>
+    <string name="transcript_widget_submitted">ඉදිරිපත් කරන ලදී</string>
+    <string name="transcript_widget_dismissed">ඉවත දමන ලදී</string>
+    <string name="transcript_widget_already_answered">මෙම විජට් එකට දැනටමත් පිළිතුරු දී ඇත.</string>
+    <string name="transcript_widget_not_open">මෙම විජට් එක තවදුරටත් විවෘතව නැත.</string>
+    <string name="transcript_widget_step_failed">විජට් එකට ප්‍රතිචාර දැක්වීමට නොහැකි විය.</string>
+    <string name="transcript_widget_page">පිටු %2$dන් %1$d</string>
+    <string name="transcript_widget_shader_failed">මෙම ෂේඩරය ධාවනය කිරීමට නොහැකි විය</string>
+    <string name="transcript_widget_gpu_unsupported">GPU කැන්වසය සහාය නොදක්වයි</string>
+    <string name="transcript_widget_fullscreen">පූර්ණ තිරය</string>
+    <string name="transcript_widget_fullscreen_placeholder">පූර්ණ තිරයේ විවෘත කරන්න</string>
+    <string name="transcript_widget_network">ජාලය: %1$s</string>
+    <string name="transcript_widget_storage">ආචයනය</string>
+    <string name="transcript_widget_restart">යළි අරඹන්න</string>
+    <string name="transcript_widget_older_runtime">මෙම විජට් එක පැරණි විජට් ධාවන කාලයකින් තැනී ඇත; එය නැවත පළ කරන ලෙස නියෝජිතයාට කියන්න</string>
+    <string name="transcript_widget_newer_app">මෙම විජට් එකට මෙම යෙදුමේ අලුත් අනුවාදයක් අවශ්යයි</string>
+    <string name="transcript_widget_failed_on">%1$s හිදී අසාර්ථකයි: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$s හිදී අසාර්ථකයි: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">නිවැරදි කිරීමට නියෝජිතයාගෙන් අසන්න</string>
+    <string name="transcript_widget_agent_told">මෙම දෝෂය ගැන නියෝජිතයාට දන්වා ඇත.</string>
+    <string name="transcript_widget_superseded">පහත යාවත්කාලීනයි</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">විජට් සැකිල්ල %1$s v%2$d සුරැකුවා</string>
+    <string name="transcript_widget_template_saved">විජට් සැකිල්ල %1$s සුරැකුවා</string>
+    <string name="transcript_widget_template_edited_revision">විජට් සැකිල්ල %1$s v%2$d සංස්කරණය කළා</string>
+    <string name="transcript_widget_template_edited">විජට් සැකිල්ල %1$s සංස්කරණය කළා</string>
+    <string name="transcript_widget_template_read">විජට් සැකිල්ල %1$s කියෙව්වා</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d විජට් සැකිල්ලක් ලැයිස්තුගත කළා</item>
+        <item quantity="other">විජට් සැකිලි %dක් ලැයිස්තුගත කළා</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">යතුරු මෙම විජට් එකට යයි. ඒවා ආපසු ලබා ගැනීමට Esc ඔබන්න.</string>
 </resources>

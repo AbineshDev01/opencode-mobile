@@ -180,4 +180,24 @@
     <string name="drawer_appearance_preview_change_scroll">පෙළ ලැබෙන විට අනුචලන ස්ථානය රඳවා ගන්න.</string>
     <string name="drawer_appearance_preview_change_tools">**මෙවලම් ප්‍රගතිය** බැලීමට පහසු කරන්න.</string>
     <string name="drawer_notifications_change_error">දැනුම්දීම් වෙනස් කිරීමට නොහැකි විය. නැවත උත්සාහ කරන්න.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">කුඩා යෙදුම්</string>
+    <string name="drawer_mini_apps_dashboard">ඩෑෂ්බෝඩය</string>
+    <string name="drawer_mini_apps_all_widgets">සියලු විජට්</string>
+    <string name="drawer_mini_apps_add">ඩෑෂ්බෝඩයට එකතු කරන්න</string>
+    <string name="drawer_mini_apps_on_dashboard">ඩෑෂ්බෝඩයේ</string>
+    <string name="drawer_mini_apps_empty_title">තවම කුඩා යෙදුම් නැත</string>
+    <string name="drawer_mini_apps_empty_message">සියලු විජට් වෙතින් ඔබේ සැසිවල විජට් එකතු කර, ඒවා මෙහි පෙළගස්වන්න.</string>
+    <string name="drawer_mini_apps_no_widgets_title">විජට් නැත</string>
+    <string name="drawer_mini_apps_no_widgets_message">මෙම සේවාදායකයේ සැසිවල නියෝජිතයන් පෙන්වන විජට් මෙහි දිස්වේ.</string>
+    <string name="drawer_mini_apps_load_failed">විජට් පූරණය කළ නොහැකි විය</string>
+    <string name="drawer_mini_apps_missing">මෙම විජට් එක තවදුරටත් සේවාදායකයේ නැත.</string>
+    <string name="drawer_mini_apps_remove">%1$s ඉවත් කරන්න</string>
+    <string name="drawer_mini_apps_resize">%1$s හි ප්‍රමාණය වෙනස් කරන්න</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">විවෘතයි</string>
+    <string name="drawer_mini_apps_status_submitted">ඉදිරිපත් කරන ලදී</string>
+    <string name="drawer_mini_apps_status_dismissed">ඉවත දමන ලදී</string>
+    <string name="drawer_mini_apps_status_failed">අසාර්ථකයි</string>
 </resources>

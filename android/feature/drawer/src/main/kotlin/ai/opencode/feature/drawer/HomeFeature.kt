@@ -38,6 +38,7 @@ import ai.opencode.feature.system.liveactivity.SessionLiveActivity
 import ai.opencode.feature.voice.VoiceSharedKeys
 import ai.opencode.feature.voice.VoiceEngine
 import ai.opencode.feature.settings.SettingsFeature
+import ai.opencode.feature.drawer.miniapps.MiniAppsFeature
 import ai.opencode.feature.settings.SettingsPage
 import ai.opencode.feature.settings.whatsnew.WhatsNewFeature
 import ai.opencode.server.OpenCodeClientError
@@ -179,6 +180,8 @@ class HomeFeature : Reducer<HomeFeature.State, HomeFeature.Action> {
          * is this with `root = whatsNew`.
          */
         val settings: SettingsFeature.State? = null,
+        /** Mini Apps, full screen over the drawer and the session, like Settings. */
+        val miniApps: MiniAppsFeature.State? = null,
         /**
          * The Voice page Settings opens at, when a call asked for it; the cog and What's New open
          * Settings' root.
@@ -647,6 +650,9 @@ class HomeFeature : Reducer<HomeFeature.State, HomeFeature.Action> {
         data class Settings(val action: HomeSettingsFeature.Action) : Action
         /** The presented Settings ([State.settings]); its delegates are handled in `HomeFeatureSettings.kt`. */
         data class SettingsScreen(val action: PresentationAction<SettingsFeature.Action>) : Action
+        /** The presented Mini Apps ([State.miniApps]). */
+        data class MiniApps(val action: PresentationAction<MiniAppsFeature.Action>) : Action
+        data object MiniAppsTapped : Action
         data class SearchChanged(val text: String) : Action
         /** The view popped (or pushed) Settings. */
         data class SettingsShownChanged(val isShown: Boolean) : Action
@@ -670,6 +676,11 @@ class HomeFeature : Reducer<HomeFeature.State, HomeFeature.Action> {
         /** The network path came back or moved to another interface. */
         data object NetworkRerouted : Action
         data class ServerEvent(val event: OpenCodeServerEvent) : Action
+        /**
+         * Sync Pinned Sessions: the server's pinned session IDs, the ones its last complete sync sent,
+         * and whether this sync reached its last page (`HomeFeaturePinSync.kt`).
+         */
+        data class PinSpaceChanged(val sessionIDs: List<String>, val previous: List<String>? = null, val isSyncComplete: Boolean = true) : Action
         /** Handled by `AppFeature`. */
         data class Delegate(val action: DelegateAction) : Action
         data class Notifications(val action: HomeNotificationsFeature.Action) : Action
@@ -804,6 +815,7 @@ class HomeFeature : Reducer<HomeFeature.State, HomeFeature.Action> {
         data class ViewReceipt(val sessionID: String) : CancelID
         data object SessionSearch : CancelID
         data object OlderSessions : CancelID
+        data object PinSync : CancelID
     }
 
     /** The assembled body (`HomeFeatureComposition.kt`). */

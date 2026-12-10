@@ -10,6 +10,7 @@ import ai.opencode.core.store.Effect
 import ai.opencode.core.store.PresentationAction
 import ai.opencode.core.store.Reduced
 import ai.opencode.core.store.Reducer
+import ai.opencode.feature.drawer.miniapps.MiniAppsFeature
 import ai.opencode.core.store.combine
 import ai.opencode.core.store.forEach
 import ai.opencode.core.store.ifLet
@@ -47,6 +48,7 @@ import java.util.UUID
 
 private object SessionDetailSlot
 private object SettingsSlot
+private object MiniAppsSlot
 private object SubagentStackSlot
 
 internal fun HomeFeature.builtBody(): Reducer<State, Action> {
@@ -60,6 +62,7 @@ internal fun HomeFeature.builtBody(): Reducer<State, Action> {
             val synced = syncSessionActivity(reduced.state)
             reduced = Reduced(synced.state, Effect.merge(reduced.effect, synced.effect))
         }
+        reduced = syncingPins(state, reduced, action)
         var s = reduced.state
         // The Catch Up preview's revision bumps when its inputs change for the same session.
         val oldSlice = state.catchUpPreviewSlice
@@ -86,7 +89,15 @@ internal fun HomeFeature.builtBody(): Reducer<State, Action> {
 private fun HomeFeature.fullBody(): Reducer<State, Action> =
     ifLet<State, Action, SettingsFeature.State, SettingsFeature.Action>(
         id = SettingsSlot,
-        parent = homeReducers(),
+        parent = ifLet<State, Action, MiniAppsFeature.State, MiniAppsFeature.Action>(
+            id = MiniAppsSlot,
+            parent = homeReducers(),
+            state = { it.miniApps },
+            setState = { s: State, c: MiniAppsFeature.State? -> s.copy(miniApps = c) },
+            action = { (it as? Action.MiniApps)?.action },
+            embed = Action::MiniApps,
+            child = MiniAppsFeature(),
+        ),
         state = { it.settings },
         setState = { s: State, c: SettingsFeature.State? -> s.copy(settings = c) },
         action = { (it as? Action.SettingsScreen)?.action },

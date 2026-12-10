@@ -186,4 +186,40 @@
         <item quantity="many">%1$s comentários</item>
         <item quantity="other">%1$s comentários</item>
     </plurals>
+    <string name="transcript_widget_loading">Carregando widget…</string>
+    <string name="transcript_widget_failed">Não foi possível mostrar este widget</string>
+    <string name="transcript_widget_sending">Enviando…</string>
+    <string name="transcript_widget_submitted">Enviado</string>
+    <string name="transcript_widget_dismissed">Descartado</string>
+    <string name="transcript_widget_already_answered">Este widget já foi respondido.</string>
+    <string name="transcript_widget_not_open">Este widget não está mais aberto.</string>
+    <string name="transcript_widget_step_failed">O widget não conseguiu responder.</string>
+    <string name="transcript_widget_page">Página %1$d de %2$d</string>
+    <string name="transcript_widget_shader_failed">Não foi possível executar este shader</string>
+    <string name="transcript_widget_gpu_unsupported">Canvas GPU não suportado</string>
+    <string name="transcript_widget_fullscreen">Tela cheia</string>
+    <string name="transcript_widget_fullscreen_placeholder">Abrir em tela cheia</string>
+    <string name="transcript_widget_network">Rede: %1$s</string>
+    <string name="transcript_widget_storage">Armazenamento</string>
+    <string name="transcript_widget_restart">Reiniciar</string>
+    <string name="transcript_widget_older_runtime">Este widget foi criado com um runtime de widget mais antigo; peça ao agente para publicá-lo novamente</string>
+    <string name="transcript_widget_newer_app">Este widget precisa de uma versão mais recente deste app</string>
+    <string name="transcript_widget_failed_on">Falhou em %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Falhou em %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Pedir ao agente para corrigir</string>
+    <string name="transcript_widget_agent_told">O agente foi informado sobre este erro.</string>
+    <string name="transcript_widget_superseded">Atualizado abaixo</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Salvou o modelo de widget %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Salvou o modelo de widget %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Editou o modelo de widget %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Editou o modelo de widget %1$s</string>
+    <string name="transcript_widget_template_read">Leu o modelo de widget %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Listou %d modelo de widget</item>
+        <item quantity="many">Listou %d modelos de widget</item>
+        <item quantity="other">Listou %d modelos de widget</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">As teclas vão para este widget. Pressione Esc para devolvê-las.</string>
 </resources>

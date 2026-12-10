@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">Seansi reaalajauuendused</string>
     <string name="core_experiment_sound_effects_title">Heliefektid</string>
     <string name="core_experiment_server_address_links_title">Ava lingid serveri aadressi järgi</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Sünkrooni kinnitatud seansid</string>
+    <string name="core_experiment_mini_apps_title">Minirakendused</string>
     <string name="core_experiment_in_app_browser_title">Rakendusesisene brauser</string>
     <string name="core_experiment_since_you_left_title">Vahepeal toimunu</string>
     <string name="core_experiment_session_switcher_title">Seansivahetaja</string>

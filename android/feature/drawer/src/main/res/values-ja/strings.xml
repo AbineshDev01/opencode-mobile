@@ -170,4 +170,24 @@
     <string name="drawer_appearance_preview_change_scroll">テキストが届いてもスクロール位置を維持する。</string>
     <string name="drawer_appearance_preview_change_tools">**ツールの進行状況**を見やすくする。</string>
     <string name="drawer_notifications_change_error">通知設定を変更できませんでした。もう一度試してください。</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">ミニアプリ</string>
+    <string name="drawer_mini_apps_dashboard">ダッシュボード</string>
+    <string name="drawer_mini_apps_all_widgets">すべてのウィジェット</string>
+    <string name="drawer_mini_apps_add">ダッシュボードに追加</string>
+    <string name="drawer_mini_apps_on_dashboard">ダッシュボードに追加済み</string>
+    <string name="drawer_mini_apps_empty_title">まだミニアプリはありません</string>
+    <string name="drawer_mini_apps_empty_message">「すべてのウィジェット」からセッションのウィジェットを追加して、ここで配置できます。</string>
+    <string name="drawer_mini_apps_no_widgets_title">ウィジェットがありません</string>
+    <string name="drawer_mini_apps_no_widgets_message">このサーバーのセッションでエージェントが表示したウィジェットがここに並びます。</string>
+    <string name="drawer_mini_apps_load_failed">ウィジェットを読み込めませんでした</string>
+    <string name="drawer_mini_apps_missing">このウィジェットはもうサーバーにありません。</string>
+    <string name="drawer_mini_apps_remove">%1$sを削除</string>
+    <string name="drawer_mini_apps_resize">%1$sのサイズを変更</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">オープン</string>
+    <string name="drawer_mini_apps_status_submitted">送信済み</string>
+    <string name="drawer_mini_apps_status_dismissed">スキップ済み</string>
+    <string name="drawer_mini_apps_status_failed">失敗</string>
 </resources>

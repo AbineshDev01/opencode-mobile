@@ -190,4 +190,24 @@
     <string name="drawer_appearance_preview_change_scroll">Menține poziția de derulare pe măsură ce apare textul.</string>
     <string name="drawer_appearance_preview_change_tools">Fă **progresul instrumentelor** ușor de urmărit.</string>
     <string name="drawer_notifications_change_error">Nu s-au putut modifica notificările. Încearcă din nou.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Miniaplicații</string>
+    <string name="drawer_mini_apps_dashboard">Tablou de bord</string>
+    <string name="drawer_mini_apps_all_widgets">Toate widgeturile</string>
+    <string name="drawer_mini_apps_add">Adaugă pe tabloul de bord</string>
+    <string name="drawer_mini_apps_on_dashboard">Pe tabloul de bord</string>
+    <string name="drawer_mini_apps_empty_title">Încă nicio miniaplicație</string>
+    <string name="drawer_mini_apps_empty_message">Adaugă widgeturi din sesiunile tale în Toate widgeturile, apoi aranjează-le aici.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Niciun widget</string>
+    <string name="drawer_mini_apps_no_widgets_message">Widgeturile afișate de agenți în sesiunile acestui server apar aici.</string>
+    <string name="drawer_mini_apps_load_failed">Nu s-au putut încărca widgeturile</string>
+    <string name="drawer_mini_apps_missing">Acest widget nu mai este pe server.</string>
+    <string name="drawer_mini_apps_remove">Elimină %1$s</string>
+    <string name="drawer_mini_apps_resize">Redimensionează %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Deschis</string>
+    <string name="drawer_mini_apps_status_submitted">Trimis</string>
+    <string name="drawer_mini_apps_status_dismissed">Respins</string>
+    <string name="drawer_mini_apps_status_failed">Eroare</string>
 </resources>

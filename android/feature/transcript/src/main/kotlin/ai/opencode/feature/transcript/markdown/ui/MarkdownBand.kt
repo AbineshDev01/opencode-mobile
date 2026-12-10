@@ -126,6 +126,7 @@ class TableRules {
  * still scrolls and cancels its tap.
  *
  * @param bandModifier applied to the whole block: a drag source there lifts the whole band.
+ * @param verticalPadding from the border to the content; content that pads itself passes 0.
  * @param fillsWidth false makes the block only as wide as its content, up to the available width.
  */
 @Composable
@@ -134,6 +135,7 @@ fun MarkdownBand(
     rules: TableRules? = null,
     bandModifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
+    verticalPadding: Dp = TranscriptBandStyle.verticalPadding,
     fillsWidth: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -161,7 +163,7 @@ fun MarkdownBand(
         ) {
             Box(
                 width
-                    .padding(vertical = TranscriptBandStyle.verticalPadding)
+                    .padding(vertical = verticalPadding)
                     .drawWithContent {
                         drawContent()
                         val offsets = rules?.offsets ?: return@drawWithContent

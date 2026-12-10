@@ -179,4 +179,39 @@
         <item quantity="one">%1$s kommentaar</item>
         <item quantity="other">%1$s kommentaari</item>
     </plurals>
+    <string name="transcript_widget_loading">Vidina laadimine…</string>
+    <string name="transcript_widget_failed">Seda vidinat ei õnnestunud kuvada</string>
+    <string name="transcript_widget_sending">Saatmine…</string>
+    <string name="transcript_widget_submitted">Esitatud</string>
+    <string name="transcript_widget_dismissed">Tagasi lükatud</string>
+    <string name="transcript_widget_already_answered">Sellele vidinale on juba vastatud.</string>
+    <string name="transcript_widget_not_open">See vidin pole enam avatud.</string>
+    <string name="transcript_widget_step_failed">Vidin ei suutnud vastata.</string>
+    <string name="transcript_widget_page">Lehekülg %1$d / %2$d</string>
+    <string name="transcript_widget_shader_failed">Varjuti käivitamine ebaõnnestus</string>
+    <string name="transcript_widget_gpu_unsupported">GPU lõuend pole toetatud</string>
+    <string name="transcript_widget_fullscreen">Täisekraan</string>
+    <string name="transcript_widget_fullscreen_placeholder">Ava täisekraanil</string>
+    <string name="transcript_widget_network">Võrk: %1$s</string>
+    <string name="transcript_widget_storage">Salvestusruum</string>
+    <string name="transcript_widget_restart">Taaskäivita</string>
+    <string name="transcript_widget_older_runtime">See vidin loodi vanema vidinakäitusajaga; palu agentil see uuesti postitada.</string>
+    <string name="transcript_widget_newer_app">See vidin vajab selle rakenduse uuemat versiooni.</string>
+    <string name="transcript_widget_failed_on">Ebaõnnestus %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Ebaõnnestus %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Palu agendil parandada</string>
+    <string name="transcript_widget_agent_told">Agendile teatati sellest veast.</string>
+    <string name="transcript_widget_superseded">Uuendatud allpool</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Salvestatud vidinamall %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Salvestatud vidinamall %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Muudetud vidinamall %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Muudetud vidinamall %1$s</string>
+    <string name="transcript_widget_template_read">Loetud vidinamall %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Loetletud %d vidinamall</item>
+        <item quantity="other">Loetletud %d vidinamalli</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Klahvivajutused lähevad sellele vidinale. Nende tagasi saamiseks vajuta Esc.</string>
 </resources>

@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">සැසියේ සජීවී යාවත්කාලීන</string>
     <string name="core_experiment_sound_effects_title">ශබ්ද ප්රයෝග</string>
     <string name="core_experiment_server_address_links_title">සේවාදායක ලිපිනය අනුව සබැඳි විවෘත කරන්න</string>
+    <string name="core_experiment_sync_pinned_sessions_title">ඉහළ රඳවා ඇති සැසි සමමුහුර්ත කරන්න</string>
+    <string name="core_experiment_mini_apps_title">කුඩා යෙදුම්</string>
     <string name="core_experiment_in_app_browser_title">යෙදුම තුළ බ්‍රවුසරය</string>
     <string name="core_experiment_since_you_left_title">ඔබ ගිය පසු</string>
     <string name="core_experiment_session_switcher_title">සැසි මාරුකරණය</string>

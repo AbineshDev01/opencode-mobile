@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">Навсозиҳои зиндаи сессия</string>
     <string name="core_experiment_sound_effects_title">Таъсири садо</string>
     <string name="core_experiment_server_address_links_title">Кушодани истинодҳо аз рӯи суроғаи сервер</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Ҳамоҳангсозии сеансҳои собитшуда</string>
+    <string name="core_experiment_mini_apps_title">Мини-барномаҳо</string>
     <string name="core_experiment_in_app_browser_title">Браузери дохили барнома</string>
     <string name="core_experiment_since_you_left_title">Пас аз рафтани шумо</string>
     <string name="core_experiment_session_switcher_title">Ивазкунандаи сессия</string>

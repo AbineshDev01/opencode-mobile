@@ -172,4 +172,38 @@
     <plurals name="transcript_link_preview_comments">
         <item quantity="other">%1$s 則留言</item>
     </plurals>
+    <string name="transcript_widget_loading">正在載入小工具…</string>
+    <string name="transcript_widget_failed">無法顯示此小工具</string>
+    <string name="transcript_widget_sending">傳送中…</string>
+    <string name="transcript_widget_submitted">已提交</string>
+    <string name="transcript_widget_dismissed">已略過</string>
+    <string name="transcript_widget_already_answered">此小工具已被回答。</string>
+    <string name="transcript_widget_not_open">此小工具已不再開啟。</string>
+    <string name="transcript_widget_step_failed">小工具無法回應。</string>
+    <string name="transcript_widget_page">第 %1$d 頁，共 %2$d 頁</string>
+    <string name="transcript_widget_shader_failed">無法執行此著色器</string>
+    <string name="transcript_widget_gpu_unsupported">不支援 GPU 繪圖畫布</string>
+    <string name="transcript_widget_fullscreen">全螢幕</string>
+    <string name="transcript_widget_fullscreen_placeholder">在全螢幕開啟</string>
+    <string name="transcript_widget_network">網路：%1$s</string>
+    <string name="transcript_widget_storage">儲存空間</string>
+    <string name="transcript_widget_restart">重新啟動</string>
+    <string name="transcript_widget_older_runtime">此小工具以舊版小工具執行階段建立，請代理程式重新貼文</string>
+    <string name="transcript_widget_newer_app">此小工具需要較新版本的應用程式</string>
+    <string name="transcript_widget_failed_on">在 %1$s 失敗：%2$s：%3$s</string>
+    <string name="transcript_widget_failed_on_at">在 %1$s 失敗：%2$s：%3$s（%4$s）</string>
+    <string name="transcript_widget_ask_agent">要求代理程式修復</string>
+    <string name="transcript_widget_agent_told">已告知代理程式此錯誤</string>
+    <string name="transcript_widget_superseded">下方已更新</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">已儲存小工具範本 %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">已儲存小工具範本 %1$s</string>
+    <string name="transcript_widget_template_edited_revision">已編輯小工具範本 %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">已編輯小工具範本 %1$s</string>
+    <string name="transcript_widget_template_read">讀取小工具範本 %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="other">列出 %d 個小工具範本</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">按鍵會傳送到此小工具。按 Esc 即可取回。</string>
 </resources>

@@ -180,4 +180,24 @@
     <string name="drawer_appearance_preview_change_scroll">Задржи ја позицијата на лизгање додека пристигнува текст.</string>
     <string name="drawer_appearance_preview_change_tools">Направи го **напредокот на алатките** прегледен.</string>
     <string name="drawer_notifications_change_error">Не успеа промената на известувањата. Обиди се повторно.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Мини-апликации</string>
+    <string name="drawer_mini_apps_dashboard">Контролна табла</string>
+    <string name="drawer_mini_apps_all_widgets">Сите виџети</string>
+    <string name="drawer_mini_apps_add">Додај на контролна табла</string>
+    <string name="drawer_mini_apps_on_dashboard">На контролна табла</string>
+    <string name="drawer_mini_apps_empty_title">Сѐ уште нема мини-апликации</string>
+    <string name="drawer_mini_apps_empty_message">Додај виџети од твоите сесии во „Сите виџети“, па распореди ги овде.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Нема виџети</string>
+    <string name="drawer_mini_apps_no_widgets_message">Виџетите што агентите ги прикажуваат во сесиите на овој сервер се појавуваат овде.</string>
+    <string name="drawer_mini_apps_load_failed">Виџетите не можеа да се вчитаат</string>
+    <string name="drawer_mini_apps_missing">Овој виџет повеќе не е на серверот.</string>
+    <string name="drawer_mini_apps_remove">Отстрани %1$s</string>
+    <string name="drawer_mini_apps_resize">Промени големина на %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Отворено</string>
+    <string name="drawer_mini_apps_status_submitted">Поднесено</string>
+    <string name="drawer_mini_apps_status_dismissed">Отфрлено</string>
+    <string name="drawer_mini_apps_status_failed">Не успеа</string>
 </resources>

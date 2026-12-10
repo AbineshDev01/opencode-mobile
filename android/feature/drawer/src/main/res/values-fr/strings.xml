@@ -190,4 +190,24 @@
     <string name="drawer_appearance_preview_change_scroll">Maintenir la position de défilement à l’arrivée du texte.</string>
     <string name="drawer_appearance_preview_change_tools">Rendre la **progression des outils** facile à parcourir.</string>
     <string name="drawer_notifications_change_error">Impossible de modifier les notifications. Réessayez.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Mini-apps</string>
+    <string name="drawer_mini_apps_dashboard">Tableau de bord</string>
+    <string name="drawer_mini_apps_all_widgets">Tous les widgets</string>
+    <string name="drawer_mini_apps_add">Ajouter au tableau de bord</string>
+    <string name="drawer_mini_apps_on_dashboard">Sur le tableau de bord</string>
+    <string name="drawer_mini_apps_empty_title">Pas encore de mini-apps</string>
+    <string name="drawer_mini_apps_empty_message">Ajoutez des widgets de vos sessions dans Tous les widgets, puis organisez-les ici.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Aucun widget</string>
+    <string name="drawer_mini_apps_no_widgets_message">Les widgets affichés par les agents dans les sessions de ce serveur apparaissent ici.</string>
+    <string name="drawer_mini_apps_load_failed">Impossible de charger les widgets</string>
+    <string name="drawer_mini_apps_missing">Ce widget n’est plus sur le serveur.</string>
+    <string name="drawer_mini_apps_remove">Supprimer %1$s</string>
+    <string name="drawer_mini_apps_resize">Redimensionner %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Ouvert</string>
+    <string name="drawer_mini_apps_status_submitted">Soumis</string>
+    <string name="drawer_mini_apps_status_dismissed">Ignoré</string>
+    <string name="drawer_mini_apps_status_failed">Échec</string>
 </resources>

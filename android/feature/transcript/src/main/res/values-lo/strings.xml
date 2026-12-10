@@ -172,4 +172,38 @@
     <plurals name="transcript_link_preview_comments">
         <item quantity="other">%1$s ຄໍາເຫັນ</item>
     </plurals>
+    <string name="transcript_widget_loading">ກຳລັງໂຫຼດ widget…</string>
+    <string name="transcript_widget_failed">ສະແດງ widget ນີ້ບໍ່ໄດ້</string>
+    <string name="transcript_widget_sending">ກຳລັງສົ່ງ…</string>
+    <string name="transcript_widget_submitted">ສົ່ງແລ້ວ</string>
+    <string name="transcript_widget_dismissed">ປິດແລ້ວ</string>
+    <string name="transcript_widget_already_answered">widget ນີ້ຕອບແລ້ວ.</string>
+    <string name="transcript_widget_not_open">widget ນີ້ບໍ່ເປີດຢູ່ແລ້ວ.</string>
+    <string name="transcript_widget_step_failed">widget ຕອບບໍ່ໄດ້.</string>
+    <string name="transcript_widget_page">ໜ້າ %1$d ຈາກ %2$d</string>
+    <string name="transcript_widget_shader_failed">ແລ່ນ shader ນີ້ບໍ່ໄດ້</string>
+    <string name="transcript_widget_gpu_unsupported">ບໍ່ຮອງຮັບພື້ນທີ່ GPU</string>
+    <string name="transcript_widget_fullscreen">ເຕັມຈໍ</string>
+    <string name="transcript_widget_fullscreen_placeholder">ເປີດແບບເຕັມຈໍ</string>
+    <string name="transcript_widget_network">ເຄືອຂ່າຍ: %1$s</string>
+    <string name="transcript_widget_storage">ບ່ອນຈັດເກັບຂໍ້ມູນ</string>
+    <string name="transcript_widget_restart">ຣີສະຕາດ</string>
+    <string name="transcript_widget_older_runtime">widget ນີ້ສ້າງດ້ວຍ runtime ຮຸ່ນເກົ່າ; ຂໍໃຫ້ຕົວແທນໂພສມັນອີກຄັ້ງ</string>
+    <string name="transcript_widget_newer_app">widget ນີ້ຕ້ອງການແອັບເວີຊັນໃໝ່ກວ່າ</string>
+    <string name="transcript_widget_failed_on">ລົ້ມເຫລວຢູ່ %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">ລົ້ມເຫລວຢູ່ %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">ຖາມຕົວແທນໃຫ້ແກ້ໄຂ</string>
+    <string name="transcript_widget_agent_told">ໄດ້ແຈ້ງຕົວແທນກ່ຽວກັບຄວາມຜິດພາດນີ້ແລ້ວ</string>
+    <string name="transcript_widget_superseded">ອັບເດດຢູ່ລຸ່ມ</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">ບັນທຶກແມ່ແບບ widget %1$s v%2$d ແລ້ວ</string>
+    <string name="transcript_widget_template_saved">ບັນທຶກແມ່ແບບ widget %1$s ແລ້ວ</string>
+    <string name="transcript_widget_template_edited_revision">ແກ້ໄຂແມ່ແບບ widget %1$s v%2$d ແລ້ວ</string>
+    <string name="transcript_widget_template_edited">ແກ້ໄຂແມ່ແບບ widget %1$s ແລ້ວ</string>
+    <string name="transcript_widget_template_read">ອ່ານແມ່ແບບ widget %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="other">ສະແດງແມ່ແບບ widget %d ລາຍການ</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">ປຸ່ມກົດຈະໄປທີ່ widget ນີ້. ກົດ Esc ເພື່ອສົ່ງກັບຄືນ.</string>
 </resources>

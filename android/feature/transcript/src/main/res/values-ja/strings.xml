@@ -172,4 +172,38 @@
     <plurals name="transcript_link_preview_comments">
         <item quantity="other">%1$s件のコメント</item>
     </plurals>
+    <string name="transcript_widget_loading">ウィジェットを読み込み中…</string>
+    <string name="transcript_widget_failed">このウィジェットを表示できませんでした</string>
+    <string name="transcript_widget_sending">送信中…</string>
+    <string name="transcript_widget_submitted">送信済み</string>
+    <string name="transcript_widget_dismissed">スキップ済み</string>
+    <string name="transcript_widget_already_answered">このウィジェットには回答済みです。</string>
+    <string name="transcript_widget_not_open">このウィジェットはもう開いていません。</string>
+    <string name="transcript_widget_step_failed">ウィジェットが応答できませんでした。</string>
+    <string name="transcript_widget_page">%2$dページ中%1$dページ目</string>
+    <string name="transcript_widget_shader_failed">このシェーダーを実行できませんでした</string>
+    <string name="transcript_widget_gpu_unsupported">GPUキャンバス非対応</string>
+    <string name="transcript_widget_fullscreen">全画面</string>
+    <string name="transcript_widget_fullscreen_placeholder">全画面で開く</string>
+    <string name="transcript_widget_network">ネットワーク: %1$s</string>
+    <string name="transcript_widget_storage">ストレージ</string>
+    <string name="transcript_widget_restart">再起動</string>
+    <string name="transcript_widget_older_runtime">古いウィジェットランタイムで作成されています。エージェントに再投稿を依頼してください</string>
+    <string name="transcript_widget_newer_app">このウィジェットにはアプリの新しいバージョンが必要です</string>
+    <string name="transcript_widget_failed_on">%1$sで失敗: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$sで失敗: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">エージェントに修正を依頼</string>
+    <string name="transcript_widget_agent_told">エージェントにこのエラーを通知しました。</string>
+    <string name="transcript_widget_superseded">下で更新</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">ウィジェットテンプレート %1$s v%2$d を保存</string>
+    <string name="transcript_widget_template_saved">ウィジェットテンプレート %1$s を保存</string>
+    <string name="transcript_widget_template_edited_revision">ウィジェットテンプレート %1$s v%2$d を編集</string>
+    <string name="transcript_widget_template_edited">ウィジェットテンプレート %1$s を編集</string>
+    <string name="transcript_widget_template_read">ウィジェットテンプレート %1$s を読み込み</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="other">ウィジェットテンプレート %d 件を一覧表示</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">キー操作はこのウィジェットに送られます。Escを押すと元に戻ります。</string>
 </resources>

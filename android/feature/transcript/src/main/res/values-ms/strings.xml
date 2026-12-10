@@ -172,4 +172,38 @@
     <plurals name="transcript_link_preview_comments">
         <item quantity="other">%1$s komen</item>
     </plurals>
+    <string name="transcript_widget_loading">Memuatkan widget…</string>
+    <string name="transcript_widget_failed">Tidak dapat menunjukkan widget ini</string>
+    <string name="transcript_widget_sending">Menghantar…</string>
+    <string name="transcript_widget_submitted">Dihantar</string>
+    <string name="transcript_widget_dismissed">Diketepikan</string>
+    <string name="transcript_widget_already_answered">Widget ini sudah dijawab.</string>
+    <string name="transcript_widget_not_open">Widget ini tidak lagi dibuka.</string>
+    <string name="transcript_widget_step_failed">Widget tidak dapat memberi respons.</string>
+    <string name="transcript_widget_page">Laman %1$d daripada %2$d</string>
+    <string name="transcript_widget_shader_failed">Tidak dapat menjalankan shader ini</string>
+    <string name="transcript_widget_gpu_unsupported">Kanvas GPU tidak disokong</string>
+    <string name="transcript_widget_fullscreen">Skrin penuh</string>
+    <string name="transcript_widget_fullscreen_placeholder">Buka dalam skrin penuh</string>
+    <string name="transcript_widget_network">Rangkaian: %1$s</string>
+    <string name="transcript_widget_storage">Storan</string>
+    <string name="transcript_widget_restart">Mulakan semula</string>
+    <string name="transcript_widget_older_runtime">Widget ini dibina dengan runtime widget yang lebih lama; minta ejen menyiarkannya semula</string>
+    <string name="transcript_widget_newer_app">Widget ini memerlukan versi aplikasi yang lebih baharu</string>
+    <string name="transcript_widget_failed_on">Gagal pada %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Gagal pada %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Minta Ejen Baiki</string>
+    <string name="transcript_widget_agent_told">Ejen dimaklumkan tentang ralat ini.</string>
+    <string name="transcript_widget_superseded">Dikemas kini di bawah</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Templat widget %1$s v%2$d disimpan</string>
+    <string name="transcript_widget_template_saved">Templat widget %1$s disimpan</string>
+    <string name="transcript_widget_template_edited_revision">Templat widget %1$s v%2$d disunting</string>
+    <string name="transcript_widget_template_edited">Templat widget %1$s disunting</string>
+    <string name="transcript_widget_template_read">Baca templat widget %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="other">Disenaraikan %d templat widget</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Kekunci dihantar ke widget ini. Tekan Esc untuk mengembalikannya.</string>
 </resources>

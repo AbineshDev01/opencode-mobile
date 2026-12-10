@@ -179,4 +179,39 @@
         <item quantity="one">%1$s Kommentar</item>
         <item quantity="other">%1$s Kommentare</item>
     </plurals>
+    <string name="transcript_widget_loading">Widget wird geladen…</string>
+    <string name="transcript_widget_failed">Dieses Widget konnte nicht angezeigt werden</string>
+    <string name="transcript_widget_sending">Wird gesendet…</string>
+    <string name="transcript_widget_submitted">Gesendet</string>
+    <string name="transcript_widget_dismissed">Verworfen</string>
+    <string name="transcript_widget_already_answered">Dieses Widget wurde bereits beantwortet.</string>
+    <string name="transcript_widget_not_open">Dieses Widget ist nicht mehr geöffnet.</string>
+    <string name="transcript_widget_step_failed">Das Widget konnte nicht antworten.</string>
+    <string name="transcript_widget_page">Seite %1$d von %2$d</string>
+    <string name="transcript_widget_shader_failed">Dieser Shader konnte nicht ausgeführt werden</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-Canvas nicht unterstützt</string>
+    <string name="transcript_widget_fullscreen">Vollbild</string>
+    <string name="transcript_widget_fullscreen_placeholder">Im Vollbild öffnen</string>
+    <string name="transcript_widget_network">Netzwerk: %1$s</string>
+    <string name="transcript_widget_storage">Speicher</string>
+    <string name="transcript_widget_restart">Neustart</string>
+    <string name="transcript_widget_older_runtime">Dieses Widget wurde mit einer älteren Widget-Runtime erstellt; bitte den Agenten, es erneut zu posten.</string>
+    <string name="transcript_widget_newer_app">Dieses Widget benötigt eine neuere Version dieser App.</string>
+    <string name="transcript_widget_failed_on">Fehlgeschlagen bei %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Fehlgeschlagen bei %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Agenten bitten, das zu beheben</string>
+    <string name="transcript_widget_agent_told">Der Agent wurde über diesen Fehler informiert.</string>
+    <string name="transcript_widget_superseded">Unten aktualisiert</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Widget-Vorlage %1$s v%2$d gespeichert</string>
+    <string name="transcript_widget_template_saved">Widget-Vorlage %1$s gespeichert</string>
+    <string name="transcript_widget_template_edited_revision">Widget-Vorlage %1$s v%2$d bearbeitet</string>
+    <string name="transcript_widget_template_edited">Widget-Vorlage %1$s bearbeitet</string>
+    <string name="transcript_widget_template_read">Widget-Vorlage %1$s gelesen</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d Widget-Vorlage aufgelistet</item>
+        <item quantity="other">%d Widget-Vorlagen aufgelistet</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Tasten gehen an dieses Widget. Drücke Esc, um sie wieder freizugeben.</string>
 </resources>

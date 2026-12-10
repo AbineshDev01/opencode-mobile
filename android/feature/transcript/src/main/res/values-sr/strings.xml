@@ -186,4 +186,40 @@
         <item quantity="few">%1$s коментара</item>
         <item quantity="other">%1$s коментара</item>
     </plurals>
+    <string name="transcript_widget_loading">Учитавање виџета…</string>
+    <string name="transcript_widget_failed">Није могуће приказати овај виџет</string>
+    <string name="transcript_widget_sending">Слање…</string>
+    <string name="transcript_widget_submitted">Послато</string>
+    <string name="transcript_widget_dismissed">Одбачено</string>
+    <string name="transcript_widget_already_answered">Овај виџет је већ одговорен.</string>
+    <string name="transcript_widget_not_open">Овај виџет више није отворен.</string>
+    <string name="transcript_widget_step_failed">Виџет није могао да одговори.</string>
+    <string name="transcript_widget_page">Страница %1$d од %2$d</string>
+    <string name="transcript_widget_shader_failed">Није могуће покренути овај шејдер</string>
+    <string name="transcript_widget_gpu_unsupported">GPU платно није подржано</string>
+    <string name="transcript_widget_fullscreen">Цео екран</string>
+    <string name="transcript_widget_fullscreen_placeholder">Отвори преко целог екрана</string>
+    <string name="transcript_widget_network">Мрежа: %1$s</string>
+    <string name="transcript_widget_storage">Складиште</string>
+    <string name="transcript_widget_restart">Поново покрени</string>
+    <string name="transcript_widget_older_runtime">Овај виџет је направљен са старијим извршним окружењем за виџете; замолите агента да га поново објави.</string>
+    <string name="transcript_widget_newer_app">Овом виџету је потребна новија верзија ове апликације.</string>
+    <string name="transcript_widget_failed_on">Неуспешно на %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Неуспешно на %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Замоли агента да то поправи</string>
+    <string name="transcript_widget_agent_told">Агент је обавештен о овој грешци.</string>
+    <string name="transcript_widget_superseded">Ажурирано испод</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Сачуван шаблон виџета %1$s в%2$d</string>
+    <string name="transcript_widget_template_saved">Сачуван шаблон виџета %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Измењен шаблон виџета %1$s в%2$d</string>
+    <string name="transcript_widget_template_edited">Измењен шаблон виџета %1$s</string>
+    <string name="transcript_widget_template_read">Прочитан шаблон виџета %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Приказан %d шаблон виџета</item>
+        <item quantity="few">Приказана %d шаблона виџета</item>
+        <item quantity="other">Приказано %d шаблона виџета</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Притисци на тастере се шаљу овом виџету. Притисните Esc да их вратите.</string>
 </resources>

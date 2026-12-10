@@ -180,4 +180,24 @@
     <string name="drawer_appearance_preview_change_scroll">Bevar rullepositionen, mens der kommer tekst.</string>
     <string name="drawer_appearance_preview_change_tools">Gør **værktøjets fremdrift** let at overskue.</string>
     <string name="drawer_notifications_change_error">Kunne ikke ændre meddelelser. Prøv igen.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Mini-apps</string>
+    <string name="drawer_mini_apps_dashboard">Dashboard</string>
+    <string name="drawer_mini_apps_all_widgets">Alle widgets</string>
+    <string name="drawer_mini_apps_add">Tilføj til dashboard</string>
+    <string name="drawer_mini_apps_on_dashboard">På dashboardet</string>
+    <string name="drawer_mini_apps_empty_title">Ingen mini-apps endnu</string>
+    <string name="drawer_mini_apps_empty_message">Tilføj widgets fra dine sessioner under Alle widgets, og arranger dem her.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Ingen widgets</string>
+    <string name="drawer_mini_apps_no_widgets_message">Widgets, som agenter viser i denne servers sessioner, dukker op her.</string>
+    <string name="drawer_mini_apps_load_failed">Kunne ikke indlæse widgets</string>
+    <string name="drawer_mini_apps_missing">Denne widget findes ikke længere på serveren.</string>
+    <string name="drawer_mini_apps_remove">Fjern %1$s</string>
+    <string name="drawer_mini_apps_resize">Tilpas størrelse på %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Åben</string>
+    <string name="drawer_mini_apps_status_submitted">Sendt</string>
+    <string name="drawer_mini_apps_status_dismissed">Afvist</string>
+    <string name="drawer_mini_apps_status_failed">Mislykkedes</string>
 </resources>

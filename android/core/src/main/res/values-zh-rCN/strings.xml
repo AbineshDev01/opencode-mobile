@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">会话实时更新</string>
     <string name="core_experiment_sound_effects_title">音效</string>
     <string name="core_experiment_server_address_links_title">按服务器地址打开链接</string>
+    <string name="core_experiment_sync_pinned_sessions_title">同步置顶会话</string>
+    <string name="core_experiment_mini_apps_title">小应用</string>
     <string name="core_experiment_in_app_browser_title">应用内浏览器</string>
     <string name="core_experiment_since_you_left_title">离开后的动态</string>
     <string name="core_experiment_session_switcher_title">会话切换器</string>

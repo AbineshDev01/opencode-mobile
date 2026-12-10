@@ -200,4 +200,24 @@
     <string name="drawer_appearance_preview_change_scroll">Зберігати позицію прокрутки, поки надходить текст.</string>
     <string name="drawer_appearance_preview_change_tools">Зробити **перебіг роботи інструментів** зручним для перегляду.</string>
     <string name="drawer_notifications_change_error">Не вдалося змінити налаштування сповіщень. Спробуйте ще раз.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Мінізастосунки</string>
+    <string name="drawer_mini_apps_dashboard">Панель</string>
+    <string name="drawer_mini_apps_all_widgets">Усі віджети</string>
+    <string name="drawer_mini_apps_add">Додати на панель</string>
+    <string name="drawer_mini_apps_on_dashboard">На панелі</string>
+    <string name="drawer_mini_apps_empty_title">Поки немає мінізастосунків</string>
+    <string name="drawer_mini_apps_empty_message">Додайте віджети зі своїх сесій у розділі «Усі віджети», а потім упорядкуйте їх тут.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Немає віджетів</string>
+    <string name="drawer_mini_apps_no_widgets_message">Тут з’являються віджети, які агенти показують у сесіях цього сервера.</string>
+    <string name="drawer_mini_apps_load_failed">Не вдалося завантажити віджети</string>
+    <string name="drawer_mini_apps_missing">Цього віджета більше немає на сервері.</string>
+    <string name="drawer_mini_apps_remove">Видалити %1$s</string>
+    <string name="drawer_mini_apps_resize">Змінити розмір %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Відкрито</string>
+    <string name="drawer_mini_apps_status_submitted">Надіслано</string>
+    <string name="drawer_mini_apps_status_dismissed">Відхилено</string>
+    <string name="drawer_mini_apps_status_failed">Помилка</string>
 </resources>

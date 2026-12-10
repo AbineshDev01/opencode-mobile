@@ -190,4 +190,24 @@
     <string name="drawer_appearance_preview_change_scroll">Zadrži poziciju skrolovanja dok tekst pristiže.</string>
     <string name="drawer_appearance_preview_change_tools">Učini **napredak alata** lako preglednim.</string>
     <string name="drawer_notifications_change_error">Nije moguće promijeniti obavještenja. Pokušaj ponovo.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Mini aplikacije</string>
+    <string name="drawer_mini_apps_dashboard">Kontrolna tabla</string>
+    <string name="drawer_mini_apps_all_widgets">Svi vidžeti</string>
+    <string name="drawer_mini_apps_add">Dodaj na kontrolnu tablu</string>
+    <string name="drawer_mini_apps_on_dashboard">Na kontrolnoj tabli</string>
+    <string name="drawer_mini_apps_empty_title">Još nema mini aplikacija</string>
+    <string name="drawer_mini_apps_empty_message">Dodaj vidžete iz svojih sesija u odjeljku Svi vidžeti, pa ih rasporedi ovdje.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Nema vidžeta</string>
+    <string name="drawer_mini_apps_no_widgets_message">Ovdje se pojavljuju vidžeti koje agenti prikažu u sesijama ovog servera.</string>
+    <string name="drawer_mini_apps_load_failed">Učitavanje vidžeta nije uspjelo</string>
+    <string name="drawer_mini_apps_missing">Ovaj vidžet više nije na serveru.</string>
+    <string name="drawer_mini_apps_remove">Ukloni %1$s</string>
+    <string name="drawer_mini_apps_resize">Promijeni veličinu za %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Otvoreno</string>
+    <string name="drawer_mini_apps_status_submitted">Poslano</string>
+    <string name="drawer_mini_apps_status_dismissed">Odbačeno</string>
+    <string name="drawer_mini_apps_status_failed">Neuspješno</string>
 </resources>

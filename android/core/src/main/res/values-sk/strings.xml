@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">Priebežné aktualizácie relácie</string>
     <string name="core_experiment_sound_effects_title">Zvukové efekty</string>
     <string name="core_experiment_server_address_links_title">Otvárať odkazy podľa adresy servera</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Synchronizovať pripnuté relácie</string>
+    <string name="core_experiment_mini_apps_title">Miniaplikácie</string>
     <string name="core_experiment_in_app_browser_title">Webový prehliadač v aplikácii</string>
     <string name="core_experiment_since_you_left_title">Kým ste tu neboli</string>
     <string name="core_experiment_session_switcher_title">Prepínač relácií</string>

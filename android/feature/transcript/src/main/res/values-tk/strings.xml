@@ -179,4 +179,39 @@
         <item quantity="one">%1$s düşündiriş</item>
         <item quantity="other">%1$s düşündiriş</item>
     </plurals>
+    <string name="transcript_widget_loading">Widget ýüklenýär…</string>
+    <string name="transcript_widget_failed">Bu widgeti görkezip bolmady</string>
+    <string name="transcript_widget_sending">Iberilýär…</string>
+    <string name="transcript_widget_submitted">Iberildi</string>
+    <string name="transcript_widget_dismissed">Ýatyryldy</string>
+    <string name="transcript_widget_already_answered">Bu widgete eýýäm jogap berildi.</string>
+    <string name="transcript_widget_not_open">Bu widget indi açyk däl.</string>
+    <string name="transcript_widget_step_failed">Widget jogap berip bilmedi.</string>
+    <string name="transcript_widget_page">Sahypa %1$d / %2$d</string>
+    <string name="transcript_widget_shader_failed">Bu shaderi işledip bolmady</string>
+    <string name="transcript_widget_gpu_unsupported">GPU meýdançasy goldanylmaýar</string>
+    <string name="transcript_widget_fullscreen">Doly ekran</string>
+    <string name="transcript_widget_fullscreen_placeholder">Doly ekranda açyň</string>
+    <string name="transcript_widget_network">Tor: %1$s</string>
+    <string name="transcript_widget_storage">Saklaýyş</string>
+    <string name="transcript_widget_restart">Gaýtadan açyň</string>
+    <string name="transcript_widget_older_runtime">Bu widget köne widget işleýiş wagty bilen guruldy; agentden täzeden paýlaşmagyny soraň</string>
+    <string name="transcript_widget_newer_app">Bu widget üçin bu programmanyň has täze wersiýasy gerek</string>
+    <string name="transcript_widget_failed_on">%1$s-de şowsuz: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$s-de şowsuz: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Agentden düzetmegini sora</string>
+    <string name="transcript_widget_agent_told">Agente bu ýalňyşlyk barada habar berildi.</string>
+    <string name="transcript_widget_superseded">Aşakda täzelendi</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Saklanan widjet şablony %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Saklanan widjet şablony %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Redaktirlenen widjet şablony %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Redaktirlenen widjet şablony %1$s</string>
+    <string name="transcript_widget_template_read">Okalan widjet şablony %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Sanawlanan %d widjet şablony</item>
+        <item quantity="other">Sanawlanan %d widjet şablony</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Düwmeler bu widgete gidýär. Olary yzyna gaýtarmak üçin Esc basyň.</string>
 </resources>

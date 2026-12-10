@@ -179,4 +179,39 @@
         <item quantity="one">%1$s մեկնաբանություն</item>
         <item quantity="other">%1$s մեկնաբանություն</item>
     </plurals>
+    <string name="transcript_widget_loading">Վիջեթը բեռնվում է…</string>
+    <string name="transcript_widget_failed">Չհաջողվեց ցուցադրել այս վիջեթը</string>
+    <string name="transcript_widget_sending">Ուղարկվում է…</string>
+    <string name="transcript_widget_submitted">Ուղարկված է</string>
+    <string name="transcript_widget_dismissed">Մերժված է</string>
+    <string name="transcript_widget_already_answered">Այս վիջեթն արդեն պատասխանվել է։</string>
+    <string name="transcript_widget_not_open">Այս վիջեթն այլևս բաց չէ։</string>
+    <string name="transcript_widget_step_failed">Վիջեթը չկարողացավ պատասխանել։</string>
+    <string name="transcript_widget_page">Էջ %1$d՝ %2$d-ից</string>
+    <string name="transcript_widget_shader_failed">Չհաջողվեց գործարկել այս շեյդերը</string>
+    <string name="transcript_widget_gpu_unsupported">GPU կտավը չի աջակցվում</string>
+    <string name="transcript_widget_fullscreen">Ամբողջ էկրանով</string>
+    <string name="transcript_widget_fullscreen_placeholder">Բացել ամբողջ էկրանով</string>
+    <string name="transcript_widget_network">Ցանց՝ %1$s</string>
+    <string name="transcript_widget_storage">Պահեստ</string>
+    <string name="transcript_widget_restart">Վերագործարկեք</string>
+    <string name="transcript_widget_older_runtime">Այս վիջեթը ստեղծվել է վիջեթի ավելի հին գործարկիչով․ խնդրեք գործակալին նորից տեղադրել այն</string>
+    <string name="transcript_widget_newer_app">Այս վիջեթի համար անհրաժեշտ է հավելվածի ավելի նոր տարբերակ</string>
+    <string name="transcript_widget_failed_on">Ձախողվեց %1$s-ում՝ %2$s՝ %3$s</string>
+    <string name="transcript_widget_failed_on_at">Ձախողվեց %1$s-ում՝ %2$s՝ %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Խնդրել գործակալին շտկել այն</string>
+    <string name="transcript_widget_agent_told">Գործակալը տեղեկացվել է այս սխալի մասին։</string>
+    <string name="transcript_widget_superseded">Թարմացվել է ներքևում</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Պահված վիջեթի կաղապար՝ %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Պահված վիջեթի կաղապար՝ %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Խմբագրված վիջեթի կաղապար՝ %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Խմբագրված վիջեթի կաղապար՝ %1$s</string>
+    <string name="transcript_widget_template_read">Կարդացված վիջեթի կաղապար՝ %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Ցուցակված՝ %d վիջեթի կաղապար</item>
+        <item quantity="other">Ցուցակված՝ %d վիջեթի կաղապար</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Ստեղների մուտքերն ուղարկվում են այս վիջեթին։ Սեղմեք Esc՝ դրանք հետ վերադարձնելու համար։</string>
 </resources>

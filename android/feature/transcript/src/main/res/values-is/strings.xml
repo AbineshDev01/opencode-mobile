@@ -179,4 +179,39 @@
         <item quantity="one">%1$s athugasemd</item>
         <item quantity="other">%1$s athugasemdir</item>
     </plurals>
+    <string name="transcript_widget_loading">Hleður græju…</string>
+    <string name="transcript_widget_failed">Ekki tókst að sýna þessa græju</string>
+    <string name="transcript_widget_sending">Sendir…</string>
+    <string name="transcript_widget_submitted">Sent inn</string>
+    <string name="transcript_widget_dismissed">Vísað frá</string>
+    <string name="transcript_widget_already_answered">Þessari græju var þegar svarað.</string>
+    <string name="transcript_widget_not_open">Þessi græja er ekki lengur opin.</string>
+    <string name="transcript_widget_step_failed">Græjan gat ekki svarað.</string>
+    <string name="transcript_widget_page">Síða %1$d af %2$d</string>
+    <string name="transcript_widget_shader_failed">Ekki tókst að keyra þennan skyggjara</string>
+    <string name="transcript_widget_gpu_unsupported">GPU teiknisvæði ekki stutt</string>
+    <string name="transcript_widget_fullscreen">Fullur skjár</string>
+    <string name="transcript_widget_fullscreen_placeholder">Opna í fullum skjá</string>
+    <string name="transcript_widget_network">Net: %1$s</string>
+    <string name="transcript_widget_storage">Geymsla</string>
+    <string name="transcript_widget_restart">Endurræstu</string>
+    <string name="transcript_widget_older_runtime">Þessi græja var búin til með eldra keyrsluumhverfi; biddu fulltrúann um að birta hana aftur</string>
+    <string name="transcript_widget_newer_app">Þessi græja þarf nýrri útgáfu af þessu forriti</string>
+    <string name="transcript_widget_failed_on">Mistókst á %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Mistókst á %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Biðja fulltrúa að laga þetta</string>
+    <string name="transcript_widget_agent_told">Fulltrúanum var sagt frá þessari villu.</string>
+    <string name="transcript_widget_superseded">Uppfært fyrir neðan</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Vistað græjusniðmát %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Vistað græjusniðmát %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Breytt græjusniðmát %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Breytt græjusniðmát %1$s</string>
+    <string name="transcript_widget_template_read">Lesið græjusniðmát %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Skráð %d græjusniðmát</item>
+        <item quantity="other">Skráð %d græjusniðmát</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Takkar fara í græjuna. Ýttu á Esc til að fá þá til baka.</string>
 </resources>

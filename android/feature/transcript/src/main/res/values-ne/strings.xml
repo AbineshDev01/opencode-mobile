@@ -179,4 +179,39 @@
         <item quantity="one">%1$s टिप्पणी</item>
         <item quantity="other">%1$s टिप्पणीहरू</item>
     </plurals>
+    <string name="transcript_widget_loading">विजेट लोड गर्दै…</string>
+    <string name="transcript_widget_failed">यो विजेट देखाउन सकिएन</string>
+    <string name="transcript_widget_sending">पठाउँदै…</string>
+    <string name="transcript_widget_submitted">पेस गरियो</string>
+    <string name="transcript_widget_dismissed">खारेज गरियो</string>
+    <string name="transcript_widget_already_answered">यो विजेटमा उत्तर दिइसकियो।</string>
+    <string name="transcript_widget_not_open">यो विजेट अब खुला छैन।</string>
+    <string name="transcript_widget_step_failed">विजेटले जवाफ दिन सकेन।</string>
+    <string name="transcript_widget_page">%2$d मध्ये पृष्ठ %1$d</string>
+    <string name="transcript_widget_shader_failed">यो शेडर चलाउन सकिएन</string>
+    <string name="transcript_widget_gpu_unsupported">GPU क्यानभास समर्थित छैन</string>
+    <string name="transcript_widget_fullscreen">पूर्ण स्क्रिन</string>
+    <string name="transcript_widget_fullscreen_placeholder">पूर्ण स्क्रिनमा खोल्नुहोस्</string>
+    <string name="transcript_widget_network">नेटवर्क: %1$s</string>
+    <string name="transcript_widget_storage">भण्डारण</string>
+    <string name="transcript_widget_restart">पुनः सुरु</string>
+    <string name="transcript_widget_older_runtime">यो विजेट पुरानो विजेट रनटाइमले बनाइएको हो; एजेन्टलाई फेरि पोस्ट गर्न भन्नुहोस्</string>
+    <string name="transcript_widget_newer_app">यो विजेटलाई यो एपको नयाँ संस्करण चाहिन्छ</string>
+    <string name="transcript_widget_failed_on">%1$s मा असफल: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$s मा असफल: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">एजेन्टलाई सच्याउन भन्नुहोस्</string>
+    <string name="transcript_widget_agent_told">यो त्रुटिबारे एजेन्टलाई भनियो।</string>
+    <string name="transcript_widget_superseded">तल अद्यावधिक भयो</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">विजेट टेम्प्लेट %1$s v%2$d सुरक्षित गरियो</string>
+    <string name="transcript_widget_template_saved">विजेट टेम्प्लेट %1$s सुरक्षित गरियो</string>
+    <string name="transcript_widget_template_edited_revision">विजेट टेम्प्लेट %1$s v%2$d सम्पादन गरियो</string>
+    <string name="transcript_widget_template_edited">विजेट टेम्प्लेट %1$s सम्पादन गरियो</string>
+    <string name="transcript_widget_template_read">विजेट टेम्प्लेट %1$s पढियो</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d वटा विजेट टेम्प्लेट सूचीबद्ध गरियो</item>
+        <item quantity="other">%d वटा विजेट टेम्प्लेट सूचीबद्ध गरियो</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">कुञ्जीहरू यो विजेटमा जान्छन्। तिनलाई फिर्ता दिन Esc थिच्नुहोस्।</string>
 </resources>

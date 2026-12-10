@@ -179,4 +179,39 @@
         <item quantity="one">%1$s kommentar</item>
         <item quantity="other">%1$s kommentarer</item>
     </plurals>
+    <string name="transcript_widget_loading">Laster widget…</string>
+    <string name="transcript_widget_failed">Kunne ikke vise denne widgeten</string>
+    <string name="transcript_widget_sending">Sender…</string>
+    <string name="transcript_widget_submitted">Sendt</string>
+    <string name="transcript_widget_dismissed">Avvist</string>
+    <string name="transcript_widget_already_answered">Denne widgeten er allerede besvart.</string>
+    <string name="transcript_widget_not_open">Denne widgeten er ikke åpen lenger.</string>
+    <string name="transcript_widget_step_failed">Widgeten kunne ikke svare.</string>
+    <string name="transcript_widget_page">Side %1$d av %2$d</string>
+    <string name="transcript_widget_shader_failed">Kunne ikke kjøre denne shaderen</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-tegneflate støttes ikke</string>
+    <string name="transcript_widget_fullscreen">Fullskjerm</string>
+    <string name="transcript_widget_fullscreen_placeholder">Åpne i fullskjerm</string>
+    <string name="transcript_widget_network">Nettverk: %1$s</string>
+    <string name="transcript_widget_storage">Lagring</string>
+    <string name="transcript_widget_restart">Start på nytt</string>
+    <string name="transcript_widget_older_runtime">Denne widgeten ble laget med et eldre widget-kjøremiljø; be agenten om å legge den ut på nytt</string>
+    <string name="transcript_widget_newer_app">Denne widgeten trenger en nyere versjon av denne appen</string>
+    <string name="transcript_widget_failed_on">Mislyktes på %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Mislyktes på %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Spør agenten om å fikse det</string>
+    <string name="transcript_widget_agent_told">Agenten fikk beskjed om denne feilen.</string>
+    <string name="transcript_widget_superseded">Oppdatert nedenfor</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Lagret widgetmal %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Lagret widgetmal %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Redigert widgetmal %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Redigert widgetmal %1$s</string>
+    <string name="transcript_widget_template_read">Lest widgetmal %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Listet %d widgetmal</item>
+        <item quantity="other">Listet %d widgetmaler</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Tastene går til denne widgeten. Trykk Esc for å gi dem tilbake.</string>
 </resources>

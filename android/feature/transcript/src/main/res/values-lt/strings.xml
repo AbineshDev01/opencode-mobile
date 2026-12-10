@@ -193,4 +193,41 @@
         <item quantity="many">%1$s komentaro</item>
         <item quantity="other">%1$s komentarų</item>
     </plurals>
+    <string name="transcript_widget_loading">Įkeliamas valdiklis…</string>
+    <string name="transcript_widget_failed">Nepavyko parodyti šio valdiklio</string>
+    <string name="transcript_widget_sending">Siunčiama…</string>
+    <string name="transcript_widget_submitted">Pateikta</string>
+    <string name="transcript_widget_dismissed">Atmesta</string>
+    <string name="transcript_widget_already_answered">Į šį valdiklį jau atsakyta.</string>
+    <string name="transcript_widget_not_open">Šis valdiklis nebėra atidarytas.</string>
+    <string name="transcript_widget_step_failed">Valdiklis negalėjo atsakyti.</string>
+    <string name="transcript_widget_page">Puslapis %1$d iš %2$d</string>
+    <string name="transcript_widget_shader_failed">Nepavyko paleisti šio šešėliuoklio</string>
+    <string name="transcript_widget_gpu_unsupported">GPU drobė nepalaikoma</string>
+    <string name="transcript_widget_fullscreen">Visas ekranas</string>
+    <string name="transcript_widget_fullscreen_placeholder">Atidaryti visame ekrane</string>
+    <string name="transcript_widget_network">Tinklas: %1$s</string>
+    <string name="transcript_widget_storage">Saugykla</string>
+    <string name="transcript_widget_restart">Paleisti iš naujo</string>
+    <string name="transcript_widget_older_runtime">Šis valdiklis sukurtas su senesne valdiklių vykdymo aplinka; paprašykite agento paskelbti jį iš naujo</string>
+    <string name="transcript_widget_newer_app">Šiam valdikliui reikia naujesnės šios programos versijos</string>
+    <string name="transcript_widget_failed_on">Nepavyko: %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Nepavyko: %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Prašyti agentą pataisyti</string>
+    <string name="transcript_widget_agent_told">Apie šią klaidą buvo pranešta agentui.</string>
+    <string name="transcript_widget_superseded">Atnaujinta žemiau</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Išsaugotas valdiklio šablonas %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Išsaugotas valdiklio šablonas %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Redaguotas valdiklio šablonas %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Redaguotas valdiklio šablonas %1$s</string>
+    <string name="transcript_widget_template_read">Perskaitytas valdiklio šablonas %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Išvardytas %d valdiklio šablonas</item>
+        <item quantity="few">Išvardyti %d valdiklio šablonai</item>
+        <item quantity="many">Išvardyta %d valdiklio šablonų</item>
+        <item quantity="other">Išvardyta %d valdiklio šablono</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Klavišai perduodami šiam valdikliui. Paspauskite Esc, kad juos grąžintumėte.</string>
 </resources>

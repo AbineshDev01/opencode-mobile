@@ -193,4 +193,41 @@
         <item quantity="many">%1$s komentáře</item>
         <item quantity="other">%1$s komentářů</item>
     </plurals>
+    <string name="transcript_widget_loading">Načítání widgetu…</string>
+    <string name="transcript_widget_failed">Tento widget se nepodařilo zobrazit</string>
+    <string name="transcript_widget_sending">Odesílání…</string>
+    <string name="transcript_widget_submitted">Odesláno</string>
+    <string name="transcript_widget_dismissed">Zamítnuto</string>
+    <string name="transcript_widget_already_answered">Tento widget byl již zodpovězen.</string>
+    <string name="transcript_widget_not_open">Tento widget už není otevřen.</string>
+    <string name="transcript_widget_step_failed">Widget nemohl odpovědět.</string>
+    <string name="transcript_widget_page">Stránka %1$d z %2$d</string>
+    <string name="transcript_widget_shader_failed">Tento shader se nepodařilo spustit</string>
+    <string name="transcript_widget_gpu_unsupported">GPU plátno není podporováno</string>
+    <string name="transcript_widget_fullscreen">Celá obrazovka</string>
+    <string name="transcript_widget_fullscreen_placeholder">Otevřít na celou obrazovku</string>
+    <string name="transcript_widget_network">Síť: %1$s</string>
+    <string name="transcript_widget_storage">Úložiště</string>
+    <string name="transcript_widget_restart">Restartovat</string>
+    <string name="transcript_widget_older_runtime">Tento widget byl vytvořen ve starším běhovém prostředí; požádejte agenta, aby ho zveřejnil znovu</string>
+    <string name="transcript_widget_newer_app">Tento widget vyžaduje novější verzi této aplikace</string>
+    <string name="transcript_widget_failed_on">Nepodařilo se na %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Nepodařilo se na %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Požádat agenta o opravu</string>
+    <string name="transcript_widget_agent_told">Agent byl o této chybě informován.</string>
+    <string name="transcript_widget_superseded">Aktualizováno níže</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Uložena šablona widgetu %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Uložena šablona widgetu %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Upravena šablona widgetu %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Upravena šablona widgetu %1$s</string>
+    <string name="transcript_widget_template_read">Přečtena šablona widgetu %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Vypsána %d šablona widgetu</item>
+        <item quantity="few">Vypsány %d šablony widgetu</item>
+        <item quantity="many">Vypsáno %d šablon widgetu</item>
+        <item quantity="other">Vypsáno %d šablon widgetu</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Klávesy směřují do tohoto widgetu. Stisknutím Esc je vrátíte zpět.</string>
 </resources>

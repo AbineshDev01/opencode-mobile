@@ -179,4 +179,39 @@
         <item quantity="one">%1$s opmerking</item>
         <item quantity="other">%1$s opmerkingen</item>
     </plurals>
+    <string name="transcript_widget_loading">Widget laden…</string>
+    <string name="transcript_widget_failed">Kan deze widget niet tonen</string>
+    <string name="transcript_widget_sending">Verzenden…</string>
+    <string name="transcript_widget_submitted">Verzonden</string>
+    <string name="transcript_widget_dismissed">Genegeerd</string>
+    <string name="transcript_widget_already_answered">Deze widget is al beantwoord.</string>
+    <string name="transcript_widget_not_open">Deze widget is niet meer open.</string>
+    <string name="transcript_widget_step_failed">De widget kon niet reageren.</string>
+    <string name="transcript_widget_page">Pagina %1$d van %2$d</string>
+    <string name="transcript_widget_shader_failed">Kan deze shader niet uitvoeren</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-canvas niet ondersteund</string>
+    <string name="transcript_widget_fullscreen">Volledig scherm</string>
+    <string name="transcript_widget_fullscreen_placeholder">Openen in volledig scherm</string>
+    <string name="transcript_widget_network">Netwerk: %1$s</string>
+    <string name="transcript_widget_storage">Opslag</string>
+    <string name="transcript_widget_restart">Opnieuw opstarten</string>
+    <string name="transcript_widget_older_runtime">Deze widget is gebouwd met een oudere widget-runtime; vraag de agent om hem opnieuw te plaatsen</string>
+    <string name="transcript_widget_newer_app">Deze widget heeft een nieuwere versie van deze app nodig</string>
+    <string name="transcript_widget_failed_on">Mislukt op %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Mislukt op %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Vraag agent om het op te lossen</string>
+    <string name="transcript_widget_agent_told">De agent is over deze fout geïnformeerd.</string>
+    <string name="transcript_widget_superseded">Hieronder bijgewerkt</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Widgetsjabloon %1$s v%2$d opgeslagen</string>
+    <string name="transcript_widget_template_saved">Widgetsjabloon %1$s opgeslagen</string>
+    <string name="transcript_widget_template_edited_revision">Widgetsjabloon %1$s v%2$d bewerkt</string>
+    <string name="transcript_widget_template_edited">Widgetsjabloon %1$s bewerkt</string>
+    <string name="transcript_widget_template_read">Widgetsjabloon %1$s gelezen</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d widgetsjabloon getoond</item>
+        <item quantity="other">%d widgetsjablonen getoond</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Toetsen gaan naar deze widget. Druk op Esc om ze terug te geven.</string>
 </resources>

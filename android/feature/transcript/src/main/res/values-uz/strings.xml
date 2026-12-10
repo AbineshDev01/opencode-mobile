@@ -179,4 +179,39 @@
         <item quantity="one">%1$s ta izoh</item>
         <item quantity="other">%1$s ta izoh</item>
     </plurals>
+    <string name="transcript_widget_loading">Vidjet yuklanmoqda…</string>
+    <string name="transcript_widget_failed">Bu vidjetni ko‘rsatib bo‘lmadi</string>
+    <string name="transcript_widget_sending">Yuborilmoqda…</string>
+    <string name="transcript_widget_submitted">Yuborildi</string>
+    <string name="transcript_widget_dismissed">Bekor qilindi</string>
+    <string name="transcript_widget_already_answered">Bu vidjetga allaqachon javob berilgan.</string>
+    <string name="transcript_widget_not_open">Bu vidjet endi ochiq emas.</string>
+    <string name="transcript_widget_step_failed">Vidjet javob bera olmadi.</string>
+    <string name="transcript_widget_page">%2$d sahifadan %1$d-sahifa</string>
+    <string name="transcript_widget_shader_failed">Bu shaderni ishga tushirib bo‘lmadi</string>
+    <string name="transcript_widget_gpu_unsupported">GPU chizish maydoni qo‘llab-quvvatlanmaydi</string>
+    <string name="transcript_widget_fullscreen">To‘liq ekran</string>
+    <string name="transcript_widget_fullscreen_placeholder">To‘liq ekranda ochish</string>
+    <string name="transcript_widget_network">Tarmoq: %1$s</string>
+    <string name="transcript_widget_storage">Xotira</string>
+    <string name="transcript_widget_restart">Qayta ishga tushirish</string>
+    <string name="transcript_widget_older_runtime">Bu vidjet eskiroq vidjet runtime bilan yaratilgan; agentdan uni qayta post qilishni so‘rang.</string>
+    <string name="transcript_widget_newer_app">Bu vidjetga ushbu ilovaning yangiroq versiyasi kerak.</string>
+    <string name="transcript_widget_failed_on">%1$s da muvaffaqiyatsiz: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">%1$s da muvaffaqiyatsiz: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Agentdan tuzatishni soʻrash</string>
+    <string name="transcript_widget_agent_told">Agentga bu xato haqida xabar berildi.</string>
+    <string name="transcript_widget_superseded">Quyida yangilandi</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">%1$s v%2$d vidjet shabloni saqlandi</string>
+    <string name="transcript_widget_template_saved">%1$s vidjet shabloni saqlandi</string>
+    <string name="transcript_widget_template_edited_revision">%1$s v%2$d vidjet shabloni tahrirlandi</string>
+    <string name="transcript_widget_template_edited">%1$s vidjet shabloni tahrirlandi</string>
+    <string name="transcript_widget_template_read">%1$s vidjet shabloni o\'qildi</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d ta vidjet shabloni ro\'yxatlandi</item>
+        <item quantity="other">%d ta vidjet shabloni ro\'yxatlandi</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Tugmalar ushbu vidjetga yo‘naltiriladi. Ularni qaytarish uchun Esc tugmasini bosing.</string>
 </resources>

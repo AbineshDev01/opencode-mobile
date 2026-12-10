@@ -193,4 +193,41 @@
         <item quantity="many">%1$s комментариев</item>
         <item quantity="other">%1$s комментария</item>
     </plurals>
+    <string name="transcript_widget_loading">Загрузка виджета…</string>
+    <string name="transcript_widget_failed">Не удалось показать этот виджет</string>
+    <string name="transcript_widget_sending">Отправка…</string>
+    <string name="transcript_widget_submitted">Отправлено</string>
+    <string name="transcript_widget_dismissed">Отклонён</string>
+    <string name="transcript_widget_already_answered">На этот виджет уже ответили.</string>
+    <string name="transcript_widget_not_open">Этот виджет больше не открыт.</string>
+    <string name="transcript_widget_step_failed">Виджет не смог ответить.</string>
+    <string name="transcript_widget_page">Страница %1$d из %2$d</string>
+    <string name="transcript_widget_shader_failed">Не удалось запустить этот шейдер</string>
+    <string name="transcript_widget_gpu_unsupported">GPU-холст не поддерживается</string>
+    <string name="transcript_widget_fullscreen">На весь экран</string>
+    <string name="transcript_widget_fullscreen_placeholder">Открыть на весь экран</string>
+    <string name="transcript_widget_network">Сеть: %1$s</string>
+    <string name="transcript_widget_storage">Хранилище</string>
+    <string name="transcript_widget_restart">Перезапустить</string>
+    <string name="transcript_widget_older_runtime">Этот виджет создан в более старой среде выполнения виджетов; попросите агента опубликовать его снова</string>
+    <string name="transcript_widget_newer_app">Для этого виджета нужна более новая версия приложения</string>
+    <string name="transcript_widget_failed_on">Ошибка на %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Ошибка на %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Попросить агента исправить</string>
+    <string name="transcript_widget_agent_told">Агенту сообщено об этой ошибке.</string>
+    <string name="transcript_widget_superseded">Обновлено ниже</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Сохранён шаблон виджета %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Сохранён шаблон виджета %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Изменён шаблон виджета %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Изменён шаблон виджета %1$s</string>
+    <string name="transcript_widget_template_read">Прочитан шаблон виджета %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Показан %d шаблон виджета</item>
+        <item quantity="few">Показано %d шаблона виджета</item>
+        <item quantity="many">Показано %d шаблонов виджета</item>
+        <item quantity="other">Показано %d шаблонов виджета</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Нажатия клавиш передаются в этот виджет. Нажмите Esc, чтобы вернуть их.</string>
 </resources>

@@ -186,4 +186,40 @@
         <item quantity="many">%1$s comentaris</item>
         <item quantity="other">%1$s comentaris</item>
     </plurals>
+    <string name="transcript_widget_loading">Carregant el giny…</string>
+    <string name="transcript_widget_failed">No s\'ha pogut mostrar aquest giny</string>
+    <string name="transcript_widget_sending">S\'està enviant…</string>
+    <string name="transcript_widget_submitted">Enviat</string>
+    <string name="transcript_widget_dismissed">Desestimada</string>
+    <string name="transcript_widget_already_answered">Aquest giny ja s\'ha respost.</string>
+    <string name="transcript_widget_not_open">Aquest giny ja no està obert.</string>
+    <string name="transcript_widget_step_failed">El giny no ha pogut respondre.</string>
+    <string name="transcript_widget_page">Pàgina %1$d de %2$d</string>
+    <string name="transcript_widget_shader_failed">No s\'ha pogut executar aquest shader</string>
+    <string name="transcript_widget_gpu_unsupported">Llenç de GPU no compatible</string>
+    <string name="transcript_widget_fullscreen">Pantalla completa</string>
+    <string name="transcript_widget_fullscreen_placeholder">Obre a pantalla completa</string>
+    <string name="transcript_widget_network">Xarxa: %1$s</string>
+    <string name="transcript_widget_storage">Emmagatzematge</string>
+    <string name="transcript_widget_restart">Reinicia</string>
+    <string name="transcript_widget_older_runtime">Aquest giny s\'ha creat amb un entorn d\'execució de ginys antic; demana a l\'agent que el torni a publicar</string>
+    <string name="transcript_widget_newer_app">Aquest giny necessita una versió més recent d\'aquesta aplicació</string>
+    <string name="transcript_widget_failed_on">Ha fallat a %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Ha fallat a %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Demana a l\'agent que ho arregli</string>
+    <string name="transcript_widget_agent_told">S\'ha informat l\'agent d\'aquest error.</string>
+    <string name="transcript_widget_superseded">Actualitzat a sota</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Plantilla de widget %1$s v%2$d desada</string>
+    <string name="transcript_widget_template_saved">Plantilla de widget %1$s desada</string>
+    <string name="transcript_widget_template_edited_revision">Plantilla de widget %1$s v%2$d editada</string>
+    <string name="transcript_widget_template_edited">Plantilla de widget %1$s editada</string>
+    <string name="transcript_widget_template_read">Plantilla de widget %1$s llegida</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d plantilla de widget llistada</item>
+        <item quantity="many">%d plantilles de widget llistades</item>
+        <item quantity="other">%d plantilles de widget llistades</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Les tecles van a aquest giny. Prem Esc per tornar-les.</string>
 </resources>

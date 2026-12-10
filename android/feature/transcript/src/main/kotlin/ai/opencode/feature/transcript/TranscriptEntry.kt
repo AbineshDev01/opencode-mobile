@@ -7,6 +7,7 @@ import ai.opencode.server.model.AgentFileReference
 import ai.opencode.server.model.OpenCodeImageAttachment
 import ai.opencode.server.model.OpenCodeModel
 import ai.opencode.server.model.OpenCodeQueuedInput
+import ai.opencode.feature.transcript.widgets.AgentWidgetAdapter
 import ai.opencode.server.model.OpenCodeToolCall
 import ai.opencode.server.model.OpenCodeTranscriptItem
 import ai.opencode.server.model.model
@@ -183,6 +184,9 @@ sealed interface TranscriptEntry {
                 (call.questions != null || call.status == OpenCodeToolCall.Status.Running || call.status == OpenCodeToolCall.Status.Streaming)
         }
 
+        private fun isWidget(item: OpenCodeTranscriptItem.Tool): Boolean =
+            AgentWidgetAdapter.isWidget(item.call) && item.call.status != OpenCodeToolCall.Status.Error
+
         private fun isRunningOrStreaming(call: OpenCodeToolCall): Boolean =
             call.status == OpenCodeToolCall.Status.Running || call.status == OpenCodeToolCall.Status.Streaming
 
@@ -249,6 +253,11 @@ sealed interface TranscriptEntry {
                         flush()
                         entries += Single(item)
                     }
+                    // A widget shows where its tool call sits; a failed call stays a tool row.
+                    is OpenCodeTranscriptItem.Tool if isWidget(item) -> {
+                        flush()
+                        entries += Single(item)
+                    }
                     is OpenCodeTranscriptItem.Notice if item.goal != null -> {
                         endReply()
                         turnHasRunError = false
@@ -287,6 +296,12 @@ sealed interface TranscriptEntry {
                         flush()
                         entries += Single(item.copy(name = models.model(item.model)?.name))
                     }
+                    is OpenCodeTranscriptItem.WidgetResponse -> {
+                        endReply()
+                        turnHasRunError = false
+                        flush()
+                        entries += Single(item)
+                    }
                     is OpenCodeTranscriptItem.SendFailure, is OpenCodeTranscriptItem.RunRetry -> continue
                 }
             }
@@ -303,6 +318,7 @@ sealed interface TranscriptEntry {
             fun kind(item: OpenCodeTranscriptItem): String = when {
                 item is OpenCodeTranscriptItem.Tool && isPendingQuestion(item) ->
                     if (isRunningOrStreaming(item.call)) "passes" else "breaks"
+                item is OpenCodeTranscriptItem.Tool && isWidget(item) -> "breaks"
                 item is OpenCodeTranscriptItem.Notice && item.goal != null -> "breaks"
                 item is OpenCodeTranscriptItem.Tool || item is OpenCodeTranscriptItem.Notice ||
                     item is OpenCodeTranscriptItem.Reasoning -> "run:tools"

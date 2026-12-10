@@ -1,5 +1,6 @@
 package ai.opencode.feature.drawer
 
+import ai.opencode.feature.drawer.miniapps.rememberMiniAppsOn
 import ai.opencode.core.R as CoreR
 import ai.opencode.core.motion.MotionRole
 import ai.opencode.core.motion.MotionPhase
@@ -633,6 +634,16 @@ private fun DrawerFooterTrailing(
             contentColor = OpenCodeTheme.colors.text,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (rememberMiniAppsOn()) {
+                    OpenCodeIconButton(
+                        symbol = SFSymbol.SquareGrid2x2,
+                        contentDescription = stringResource(R.string.drawer_mini_apps_title),
+                        onClick = { store.send(HomeFeature.Action.MiniAppsTapped) },
+                        style = OpenCodeIconButtonStyle.Standard,
+                        size = square,
+                        modifier = Modifier.testTag("drawer-mini-apps"),
+                    )
+                }
                 AnimatedVisibility(
                     visible = offersCall && showsCall,
                     // The call button comes on layout and goes on collapse.

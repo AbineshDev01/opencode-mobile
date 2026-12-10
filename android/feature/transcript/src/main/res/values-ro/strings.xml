@@ -186,4 +186,40 @@
         <item quantity="few">%1$s comentarii</item>
         <item quantity="other">%1$s de comentarii</item>
     </plurals>
+    <string name="transcript_widget_loading">Se încarcă widgetul…</string>
+    <string name="transcript_widget_failed">Widgetul nu a putut fi afișat</string>
+    <string name="transcript_widget_sending">Se trimite…</string>
+    <string name="transcript_widget_submitted">Trimis</string>
+    <string name="transcript_widget_dismissed">Respins</string>
+    <string name="transcript_widget_already_answered">Widgetul a primit deja răspuns.</string>
+    <string name="transcript_widget_not_open">Widgetul nu mai este deschis.</string>
+    <string name="transcript_widget_step_failed">Widgetul nu a putut răspunde.</string>
+    <string name="transcript_widget_page">Pagina %1$d din %2$d</string>
+    <string name="transcript_widget_shader_failed">Shaderul nu a putut fi rulat</string>
+    <string name="transcript_widget_gpu_unsupported">Pânză GPU neacceptată</string>
+    <string name="transcript_widget_fullscreen">Ecran întreg</string>
+    <string name="transcript_widget_fullscreen_placeholder">Deschide pe ecran întreg</string>
+    <string name="transcript_widget_network">Rețea: %1$s</string>
+    <string name="transcript_widget_storage">Stocare</string>
+    <string name="transcript_widget_restart">Repornește</string>
+    <string name="transcript_widget_older_runtime">Acest widget a fost construit cu un runtime de widget mai vechi; roagă agentul să îl posteze din nou</string>
+    <string name="transcript_widget_newer_app">Acest widget are nevoie de o versiune mai nouă a acestei aplicații</string>
+    <string name="transcript_widget_failed_on">Eșuat pe %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Eșuat pe %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Cere agentului să o repare</string>
+    <string name="transcript_widget_agent_told">Agentul a fost informat despre această eroare.</string>
+    <string name="transcript_widget_superseded">Actualizat mai jos</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Șablon de widget salvat %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Șablon de widget salvat %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Șablon de widget editat %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Șablon de widget editat %1$s</string>
+    <string name="transcript_widget_template_read">Șablon de widget citit %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">A enumerat %d șablon de widget</item>
+        <item quantity="few">A enumerat %d șabloane de widget</item>
+        <item quantity="other">A enumerat %d șabloane de widget</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Tastele ajung la acest widget. Apasă Esc pentru a le readuce.</string>
 </resources>

@@ -193,4 +193,41 @@
         <item quantity="few">%1$s komentarji</item>
         <item quantity="other">%1$s komentarjev</item>
     </plurals>
+    <string name="transcript_widget_loading">Nalaganje gradnika …</string>
+    <string name="transcript_widget_failed">Tega gradnika ni bilo mogoče prikazati</string>
+    <string name="transcript_widget_sending">Pošiljanje …</string>
+    <string name="transcript_widget_submitted">Oddano</string>
+    <string name="transcript_widget_dismissed">Zavrnjeno</string>
+    <string name="transcript_widget_already_answered">Ta gradnik je že odgovorjen.</string>
+    <string name="transcript_widget_not_open">Ta gradnik ni več odprt.</string>
+    <string name="transcript_widget_step_failed">Gradnik ni mogel odgovoriti.</string>
+    <string name="transcript_widget_page">Stran %1$d od %2$d</string>
+    <string name="transcript_widget_shader_failed">Tega senčilnika ni bilo mogoče zagnati</string>
+    <string name="transcript_widget_gpu_unsupported">GPU platno ni podprto</string>
+    <string name="transcript_widget_fullscreen">Cel zaslon</string>
+    <string name="transcript_widget_fullscreen_placeholder">Odpri čez cel zaslon</string>
+    <string name="transcript_widget_network">Omrežje: %1$s</string>
+    <string name="transcript_widget_storage">Shramba</string>
+    <string name="transcript_widget_restart">Znova zaženite</string>
+    <string name="transcript_widget_older_runtime">Ta gradnik je bil narejen s starejšim izvajalnim okoljem gradnikov; prosite agenta, naj ga znova objavi.</string>
+    <string name="transcript_widget_newer_app">Ta gradnik potrebuje novejšo različico te aplikacije.</string>
+    <string name="transcript_widget_failed_on">Na %1$s ni uspelo: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Na %1$s ni uspelo: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Prosite agenta, naj to odpravi</string>
+    <string name="transcript_widget_agent_told">Agent je bil obveščen o tej napaki.</string>
+    <string name="transcript_widget_superseded">Posodobljeno spodaj</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Shranjena predloga gradnika %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Shranjena predloga gradnika %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Urejena predloga gradnika %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Urejena predloga gradnika %1$s</string>
+    <string name="transcript_widget_template_read">Prebrana predloga gradnika %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d navedena predloga gradnika</item>
+        <item quantity="two">%d navedeni predlogi gradnika</item>
+        <item quantity="few">%d navedene predloge gradnika</item>
+        <item quantity="other">%d navedenih predlog gradnika</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Pritiski tipk se pošiljajo v ta gradnik. Pritisnite Esc, da jih dobite nazaj.</string>
 </resources>

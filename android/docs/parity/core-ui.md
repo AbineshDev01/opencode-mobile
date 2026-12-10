@@ -49,7 +49,7 @@ the OpenCode desktop design system (`packages/ui`, theme `oc-2`), not iOS's SF /
   (`danger`, read out by TalkBack) or `OpenCodeTextField`'s error state. A pane that has nothing
   to show (failed to load, empty, no results): `OpenCodeContentUnavailable`, a 48 dp glyph, a
   bold `title3`, a `subheadline` description and a primary action. Needing a decision:
-  `OpenCodeAlertDialog`. Anything else: a notice (below). `OpenCodeColors.warning` (systemOrange)
+  `OpenCodeAlertDialog`. Anything else: a notice (below). `OpenCodeColors.warning` (systemOrange) `OpenCodeColors.success` (green: the diff green, systemGreen for System) and `contentAccent` (Android-only: a saturated accent for drawn content, agent widgets' `accent` token; the theme accent, blue `#5B9CFF`/`#3B5CF6` for the neutral OpenCode accent, `link` for System, `primary` for dynamic colour).
   colours what needs attention without having failed. Android-only; iOS draws each by hand.
 - Notices (`ui/OpenCodeNotice.kt`): `OpenCodeNotice` is how a failure outside a form or a dialog
   is shown: a floating chip with a glyph (`danger` for a failure), what failed, why, and an
@@ -159,6 +159,7 @@ and `ellipsis` (every overflow menu) is the vertical `more_vert`, as on other An
 | `arrow.down.circle` | `arrow_circle_down` | `ms_arrow_circle_down` | `SFSymbol.ArrowDownCircle` | AgentImageGallery |
 | `arrow.down.circle.fill` | `arrow_circle_down` (fill) | `ms_arrow_circle_down_fill` | `SFSymbol.ArrowDownCircleFill` | VoiceProviderViews, VoiceProviderPage |
 | `arrow.down.right.and.arrow.up.left` | `close_fullscreen` | `ms_close_fullscreen` | `SFSymbol.ArrowDownRightAndArrowUpLeft` | TuningPanelView |
+| `arrow.up.left.and.arrow.down.right` | `open_in_full` | `ms_open_in_full` | `SFSymbol.ArrowUpLeftAndArrowDownRight` | Agent widget full screen (Android) |
 | `arrow.left.and.right` | `arrow_range` | `ms_arrow_range` | `SFSymbol.ArrowLeftAndRight` | WhatsNewList (Wider Composer While Typing) |
 | `arrow.left.and.right.text.vertical` | `arrow_range` | `ms_arrow_range` | `SFSymbol.ArrowLeftAndRightTextVertical` | AgentFileViewer, PastedTextViews |
 | `arrow.left.arrow.right` | `swap_horiz` | `ms_swap_horiz` | `SFSymbol.ArrowLeftArrowRight` | ConnectionCard |

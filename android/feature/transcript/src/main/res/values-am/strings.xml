@@ -179,4 +179,39 @@
         <item quantity="one">%1$s አስተያየት</item>
         <item quantity="other">%1$s አስተያየቶች</item>
     </plurals>
+    <string name="transcript_widget_loading">ዊጀቱን በመጫን ላይ…</string>
+    <string name="transcript_widget_failed">ይህን ዊጀት ማሳየት አልተቻለም</string>
+    <string name="transcript_widget_sending">በመላክ ላይ…</string>
+    <string name="transcript_widget_submitted">ተልኳል</string>
+    <string name="transcript_widget_dismissed">ውድቅ ተደርጓል</string>
+    <string name="transcript_widget_already_answered">ይህ ዊጀት አስቀድሞ ተመልሷል።</string>
+    <string name="transcript_widget_not_open">ይህ ዊጀት ከእንግዲህ ክፍት አይደለም።</string>
+    <string name="transcript_widget_step_failed">ዊጀቱ ምላሽ መስጠት አልቻለም።</string>
+    <string name="transcript_widget_page">ገጽ %1$d ከ%2$d</string>
+    <string name="transcript_widget_shader_failed">ይህን ሼደር ማስኬድ አልተቻለም</string>
+    <string name="transcript_widget_gpu_unsupported">GPU ሸራ አይደገፍም</string>
+    <string name="transcript_widget_fullscreen">ሙሉ ማያ</string>
+    <string name="transcript_widget_fullscreen_placeholder">በሙሉ ማያ ክፈት</string>
+    <string name="transcript_widget_network">አውታረ መረብ: %1$s</string>
+    <string name="transcript_widget_storage">ማከማቻ</string>
+    <string name="transcript_widget_restart">ዳግም አስጀምር</string>
+    <string name="transcript_widget_older_runtime">ይህ ዊጀት በቆየ ዊጀት አሂድ ተሰርቷል፤ ወኪሉን እንደገና እንዲለጥፈው ጠይቅ</string>
+    <string name="transcript_widget_newer_app">ይህ ዊጀት የዚህ መተግበሪያን አዲስ ስሪት ይፈልጋል</string>
+    <string name="transcript_widget_failed_on">በ%1$s ላይ አልተሳካም፦ %2$s፦ %3$s</string>
+    <string name="transcript_widget_failed_on_at">በ%1$s ላይ አልተሳካም፦ %2$s፦ %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">እንዲያስተካክለው ወኪሉን ጠይቅ</string>
+    <string name="transcript_widget_agent_told">ወኪሉ ስለዚህ ስህተት ተነግሮታል።</string>
+    <string name="transcript_widget_superseded">ከታች ተዘምኗል</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">ዊጀት አብነት %1$s v%2$d ተቀምጧል</string>
+    <string name="transcript_widget_template_saved">ዊጀት አብነት %1$s ተቀምጧል</string>
+    <string name="transcript_widget_template_edited_revision">ዊጀት አብነት %1$s v%2$d ተስተካክሏል</string>
+    <string name="transcript_widget_template_edited">ዊጀት አብነት %1$s ተስተካክሏል</string>
+    <string name="transcript_widget_template_read">ዊጀት አብነት %1$s ተነቧል</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">%d ዊጀት አብነት ተዘርዝሯል</item>
+        <item quantity="other">%d ዊጀት አብነቶች ተዘርዝረዋል</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">ቁልፎች ወደዚህ ዊጀት ይሄዳሉ። መልሰው ለማግኘት Esc ይጫኑ።</string>
 </resources>

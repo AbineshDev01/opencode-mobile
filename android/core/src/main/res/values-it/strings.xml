@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">Aggiornamenti sessione in tempo reale</string>
     <string name="core_experiment_sound_effects_title">Effetti sonori</string>
     <string name="core_experiment_server_address_links_title">Apri collegamenti in base all\'indirizzo del server</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Sincronizza le sessioni fissate</string>
+    <string name="core_experiment_mini_apps_title">Mini app</string>
     <string name="core_experiment_in_app_browser_title">Navigatore integrato</string>
     <string name="core_experiment_since_you_left_title">Mentre non c\'eri</string>
     <string name="core_experiment_session_switcher_title">Selettore sessioni</string>

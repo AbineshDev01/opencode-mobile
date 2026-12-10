@@ -179,4 +179,39 @@
         <item quantity="one">%1$s koment</item>
         <item quantity="other">%1$s komente</item>
     </plurals>
+    <string name="transcript_widget_loading">Po ngarkohet widget-i…</string>
+    <string name="transcript_widget_failed">Nuk u shfaq dot ky widget</string>
+    <string name="transcript_widget_sending">Po dërgohet…</string>
+    <string name="transcript_widget_submitted">U dërgua</string>
+    <string name="transcript_widget_dismissed">U hodh poshtë</string>
+    <string name="transcript_widget_already_answered">Ky widget ka marrë përgjigje tashmë.</string>
+    <string name="transcript_widget_not_open">Ky widget nuk është më i hapur.</string>
+    <string name="transcript_widget_step_failed">Widget-i nuk u përgjigj dot.</string>
+    <string name="transcript_widget_page">Faqja %1$d nga %2$d</string>
+    <string name="transcript_widget_shader_failed">Nuk u ekzekutua dot ky shader</string>
+    <string name="transcript_widget_gpu_unsupported">Kanavaca GPU nuk mbështetet</string>
+    <string name="transcript_widget_fullscreen">Ekran i plotë</string>
+    <string name="transcript_widget_fullscreen_placeholder">Hap në ekran të plotë</string>
+    <string name="transcript_widget_network">Rrjeti: %1$s</string>
+    <string name="transcript_widget_storage">Hapësira ruajtëse</string>
+    <string name="transcript_widget_restart">Rinis</string>
+    <string name="transcript_widget_older_runtime">Ky widget u ndërtua me një runtime widget-i më të vjetër; kërkoji agjentit ta postojë përsëri</string>
+    <string name="transcript_widget_newer_app">Ky widget kërkon një version më të ri të këtij aplikacioni</string>
+    <string name="transcript_widget_failed_on">Dështoi në %1$s: %2$s: %3$s</string>
+    <string name="transcript_widget_failed_on_at">Dështoi në %1$s: %2$s: %3$s (%4$s)</string>
+    <string name="transcript_widget_ask_agent">Kërkoji agjentit ta rregullojë</string>
+    <string name="transcript_widget_agent_told">Agjenti u njoftua për këtë gabim.</string>
+    <string name="transcript_widget_superseded">Përditësuar më poshtë</string>
+    <!-- One-line widget_template tool calls. "Widget template" is one term, a widget's reusable program: translate both words (e.g. German "Widget-Vorlage"), never a bare "template". -->
+    <string name="transcript_widget_template_saved_revision">Ruajti shabllonin e widget-it %1$s v%2$d</string>
+    <string name="transcript_widget_template_saved">Ruajti shabllonin e widget-it %1$s</string>
+    <string name="transcript_widget_template_edited_revision">Redaktoi shabllonin e widget-it %1$s v%2$d</string>
+    <string name="transcript_widget_template_edited">Redaktoi shabllonin e widget-it %1$s</string>
+    <string name="transcript_widget_template_read">Lexoi shabllonin e widget-it %1$s</string>
+    <plurals name="transcript_widget_template_listed">
+        <item quantity="one">Renditi %d shabllon widget-i</item>
+        <item quantity="other">Renditi %d shabllone widget-i</item>
+    </plurals>
+    <!-- Widgets -->
+    <string name="transcript_widget_keyboard_description">Tastet shkojnë te ky widget. Shtyp Esc për t\'i kthyer.</string>
 </resources>

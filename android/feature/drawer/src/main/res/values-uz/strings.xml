@@ -180,4 +180,24 @@
     <string name="drawer_appearance_preview_change_scroll">Matn kelayotganda aylantirish o‘rnini saqlab qolish.</string>
     <string name="drawer_appearance_preview_change_tools">**Vosita jarayonini** ko‘zdan kechirishni osonlashtirish.</string>
     <string name="drawer_notifications_change_error">Bildirishnomalarni o‘zgartirib bo‘lmadi. Qayta urinib ko‘ring.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Mini ilovalar</string>
+    <string name="drawer_mini_apps_dashboard">Boshqaruv paneli</string>
+    <string name="drawer_mini_apps_all_widgets">Barcha vidjetlar</string>
+    <string name="drawer_mini_apps_add">Boshqaruv paneliga qo‘shish</string>
+    <string name="drawer_mini_apps_on_dashboard">Boshqaruv panelida</string>
+    <string name="drawer_mini_apps_empty_title">Hali mini ilovalar yo‘q</string>
+    <string name="drawer_mini_apps_empty_message">Sessiyalaringizdagi vidjetlarni «Barcha vidjetlar» bo‘limidan qo‘shing, so‘ng shu yerda joylashtiring.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Vidjetlar yo‘q</string>
+    <string name="drawer_mini_apps_no_widgets_message">Agentlar bu server sessiyalarida ko‘rsatgan vidjetlar shu yerda ko‘rinadi.</string>
+    <string name="drawer_mini_apps_load_failed">Vidjetlarni yuklab bo‘lmadi</string>
+    <string name="drawer_mini_apps_missing">Bu vidjet endi serverda yo‘q.</string>
+    <string name="drawer_mini_apps_remove">%1$s ni olib tashlash</string>
+    <string name="drawer_mini_apps_resize">%1$s o‘lchamini o‘zgartirish</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Ochiq</string>
+    <string name="drawer_mini_apps_status_submitted">Yuborildi</string>
+    <string name="drawer_mini_apps_status_dismissed">Bekor qilindi</string>
+    <string name="drawer_mini_apps_status_failed">Muvaffaqiyatsiz</string>
 </resources>

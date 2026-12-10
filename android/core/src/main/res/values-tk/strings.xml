@@ -25,6 +25,8 @@
     <string name="core_experiment_session_live_activity_title">Sessiýanyň janly täzelenmeleri</string>
     <string name="core_experiment_sound_effects_title">Ses effektleri</string>
     <string name="core_experiment_server_address_links_title">Serwer salgysy boýunça baglanyşyklary açyň</string>
+    <string name="core_experiment_sync_pinned_sessions_title">Berkidilen sessiýalary sinhronla</string>
+    <string name="core_experiment_mini_apps_title">Mini programmalar</string>
     <string name="core_experiment_in_app_browser_title">Programmadaky brauzer</string>
     <string name="core_experiment_since_you_left_title">Siz gideniňizden bäri</string>
     <string name="core_experiment_session_switcher_title">Sessiýa çalşyjy</string>

@@ -170,4 +170,24 @@
     <string name="drawer_appearance_preview_change_scroll">Giữ nguyên vị trí cuộn khi văn bản xuất hiện.</string>
     <string name="drawer_appearance_preview_change_tools">Giúp **tiến trình công cụ** dễ theo dõi.</string>
     <string name="drawer_notifications_change_error">Không thể thay đổi thông báo. Hãy thử lại.</string>
+
+    <!-- Mini Apps -->
+    <string name="drawer_mini_apps_title">Ứng dụng nhỏ</string>
+    <string name="drawer_mini_apps_dashboard">Bảng điều khiển</string>
+    <string name="drawer_mini_apps_all_widgets">Tất cả widget</string>
+    <string name="drawer_mini_apps_add">Thêm vào bảng điều khiển</string>
+    <string name="drawer_mini_apps_on_dashboard">Trên bảng điều khiển</string>
+    <string name="drawer_mini_apps_empty_title">Chưa có ứng dụng nhỏ nào</string>
+    <string name="drawer_mini_apps_empty_message">Thêm widget từ các phiên của bạn trong Tất cả widget, rồi sắp xếp ở đây.</string>
+    <string name="drawer_mini_apps_no_widgets_title">Chưa có widget</string>
+    <string name="drawer_mini_apps_no_widgets_message">Các widget mà tác nhân hiển thị trong các phiên của máy chủ này sẽ xuất hiện ở đây.</string>
+    <string name="drawer_mini_apps_load_failed">Không thể tải widget</string>
+    <string name="drawer_mini_apps_missing">Widget này không còn trên máy chủ nữa.</string>
+    <string name="drawer_mini_apps_remove">Xóa %1$s</string>
+    <string name="drawer_mini_apps_resize">Đổi kích thước %1$s</string>
+    <string name="drawer_mini_apps_details">%1$s · %2$s · %3$s</string>
+    <string name="drawer_mini_apps_status_open">Đang mở</string>
+    <string name="drawer_mini_apps_status_submitted">Đã gửi</string>
+    <string name="drawer_mini_apps_status_dismissed">Đã bỏ qua</string>
+    <string name="drawer_mini_apps_status_failed">Thất bại</string>
 </resources>
