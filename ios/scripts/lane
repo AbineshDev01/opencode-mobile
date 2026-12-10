@@ -22,14 +22,15 @@ setopt pipe_fail
 die() { print -u2 "lane: $*"; exit 1 }
 say() { print -u2 "lane: $*" }
 
-top=$(git rev-parse --show-toplevel 2>/dev/null) || die "run from an opencode-ios checkout"
+checkout=$(git rev-parse --show-toplevel 2>/dev/null) || die "run from an opencode-mobile checkout"
+top=$checkout/ios
 state=$(git rev-parse --path-format=absolute --git-dir)/devbox-lane
 IPAD=()
 if [[ ${1:-} == --ipad ]]; then
   IPAD=(--ipad); state=$state-ipad; shift
 fi
 HOST=${LANE_HOST:-ios-devbox}
-WHO=${LANE_WHO:-$(whoami)@$(hostname -s):${top:t}}
+WHO=${LANE_WHO:-$(whoami)@$(hostname -s):${checkout:t}}
 SSH=(ssh -o ControlMaster=auto -o "ControlPath=$HOME/.ssh/lane-%C" -o ControlPersist=15m -o ServerAliveInterval=30)
 
 if [[ -f $HOME/lanes/config ]] && command -v lane >/dev/null; then

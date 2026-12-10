@@ -260,9 +260,9 @@ docs/voice.md; `HapticsAuditTests` pins it.
   (docs/drawer-and-settings.md#whats-new).
   What's New top entries are user-facing features only; developer tooling entries are
   marked developer and shown only in Developer Mode.
-- **How `main` ships:** pushing `main` doesn't build. `.github/workflows/scheduled-release.yml`
-  cuts a GitHub Release of `main` at noon and 6 p.m. Central when it has new commits; its
-  `v*` tag starts Xcode Cloud, which builds and sends it to TestFlight. Keep `main`
+- **How `dev` ships:** pushing `dev` doesn't build. `.github/workflows/ios-release.yml` (repo root)
+  cuts a GitHub Release of `dev` at noon and 6 p.m. Central when `ios/` has new commits; its
+  `ios/v*` tag starts Xcode Cloud, which builds and sends it to TestFlight. Keep `dev`
   shippable, and tell Kit which scheduled release his change rides.
 - **Never cut a release by hand** (Ryan and Kit, Nov 2026; agents cut eight in one day).
   Every GitHub Release pings external testers. No `gh release create`, release scripts or
