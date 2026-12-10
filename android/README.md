@@ -52,4 +52,4 @@ Needs JDK 17 and the Android SDK with platform 37.
 
 ## License
 
-OpenCode Android is licensed under the [MIT License](LICENSE).
+OpenCode Android is licensed under the [MIT License](../LICENSE).
