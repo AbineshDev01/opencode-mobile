@@ -34,8 +34,9 @@ import ai.opencode.core.diagnostics.LabMarks
 import ai.opencode.server.model.PageShareRequest
 import ai.opencode.feature.transcript.SessionLinkTarget
 import ai.opencode.feature.composer.SharedComposerDraft
+import ai.opencode.feature.composer.isConnectText
 import ai.opencode.feature.composer.sideQuestionCommand
-import ai.opencode.feature.composer.withSideQuestion
+import ai.opencode.feature.composer.withAppCommands
 import ai.opencode.feature.composer.SharedDraftTarget
 import ai.opencode.server.OpenCodeClientError
 import ai.opencode.server.OpenCodeServer
@@ -312,6 +313,18 @@ internal fun SessionFeature.sendComposer(
     // A recorded message finalizing on its own (`sendingDictation`) was sent before the request
     // arrived: it goes as the message it was.
     if (next.hasPendingRequests && !keepsDictation) return Reduced(next)
+    if (isConnectText(next.draft)) {
+        next = forgetSharedSend(next).withSendAfterUploads(null).withDictationError(null)
+        next = next.copy(autocomplete = next.autocomplete.clearForSend()).withDraft("")
+        if (!isDeferred) haptics.play(Haptic.tap)
+        var stopDictating: Effect<Action> = Effect.none()
+        if (!keepsDictation) {
+            val stopped = stopDictation(next)
+            next = stopped.state
+            stopDictating = stopped.effect
+        }
+        return Reduced(next, Effect.merge(stopDictating, Effect.send(Action.Delegate(SessionFeature.Delegate.OpenConnections))))
+    }
     LabMarks.mark("send_tap", sessionID = next.session?.id)
     // Both delivery modes are admitted to the inbox. Steering promotes at the next step; an explicit
     // queue waits until the response completes.
@@ -328,7 +341,7 @@ internal fun SessionFeature.sendComposer(
     var resolvedChips = sentChips
     val typedHead = typed.takeWhile { !it.isWhitespace() }
     if (typedHead.startsWith("/")) {
-        for (command in next.autocomplete.commands.withSideQuestion()) {
+        for (command in next.autocomplete.commands.withAppCommands()) {
             val item = AutocompleteItem.command(command)
             if (item.draftToken == typedHead) {
                 resolvedChips = listOf(ComposerAutocompleteChip(item)) + sentChips
