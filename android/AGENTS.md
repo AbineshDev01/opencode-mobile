@@ -3,12 +3,12 @@
 <!-- tallow -->
 
 The OpenCode app for Android (Kotlin, Jetpack Compose, Material 3 Expressive).
-Lives at github.com/anomalyco/opencode-android. Work goes on a feature branch → squash-merged PR
+Lives in `android/` of github.com/anomalyco/opencode-mobile. Work goes on a feature branch → squash-merged PR
 into `dev`, the default branch.
-CI (`.github/workflows/ci.yml`) runs `scripts/check.sh` on every PR and push to `dev`; a push to
-`dev` also publishes the debug APK as the `dev-latest` pre-release.
-`.github/workflows/release.yml` releases `dev` to Google Play at noon and 6 p.m. Central; run it
-by hand to release sooner (`gh workflow run release.yml --ref dev -f bump=patch`).
+CI (`.github/workflows/ci.yml` at the repo root) runs `scripts/check.sh` on every PR and push to `dev` that changes `android/`; such a push to
+`dev` also publishes the debug APK as the `android/dev-latest` pre-release.
+`.github/workflows/android-release.yml` releases `dev` to Google Play at noon and 6 p.m. Central; run it
+by hand to release sooner (`gh workflow run android-release.yml --ref dev -f bump=patch`).
 
 ## The iOS app is a reference
 

@@ -20,13 +20,15 @@ internal class ResonanceFieldFrame {
     var over = 0f
     var visible = 0f
 
-    /** One vertex and colour array per [CHUNK] of needles, each drawn from offset 0. */
-    var vertChunks: Array<FloatArray> = emptyArray()
+    /** Every needle in one triangle strip, [vertexCount] vertices long. */
+    var verts = FloatArray(0)
         private set
-    var colorChunks: Array<IntArray> = emptyArray()
+    var colors = IntArray(0)
         private set
-    var needleCount = 0
+    var vertexCount = 0
         private set
+    private val across = FloatArray(6)
+    private val shades = IntArray(6)
     var hasContent = false
 
     val emberR: Float get() = mix(EMBER_LIGHT_R, EMBER_DARK_R, dark)
@@ -46,17 +48,22 @@ internal class ResonanceFieldFrame {
 
     /**
      * Each needle is a capsule's body as two rows of six vertices across it: the glow's edge, the
-     * antialiased edge, and the solid core. Light themes leave the glow's quads out.
+     * antialiased edge, and the solid core. Light themes leave the glow's quads out. The strip
+     * zigzags between the rows and repeats its first and last vertex, so the triangles joining one
+     * needle to the next have no area.
      */
     private fun fillMesh() {
         val count = cells.count
-        needleCount = count
-        if (vertChunks.size * CHUNK < count) {
-            val capacity = max(count, cells.columns * cells.rows)
-            val chunks = (capacity + CHUNK - 1) / CHUNK
+        val glowing = isGlowing
+        val first = if (glowing) 0 else 1
+        val last = if (glowing) 5 else 4
+        val perNeedle = 2 * (last - first + 1) + 2
+        vertexCount = count * perNeedle
+        val capacity = max(count, cells.columns * cells.rows) * MAX_VERTS_PER_NEEDLE
+        if (verts.size < capacity * 2) {
+            verts = FloatArray(capacity * 2)
             // The canvas reads as many colours as vertex floats.
-            vertChunks = Array(chunks) { FloatArray(CHUNK * FLOATS_PER_NEEDLE) }
-            colorChunks = Array(chunks) { IntArray(CHUNK * FLOATS_PER_NEEDLE) }
+            colors = IntArray(capacity * 2)
         }
         val k = density
         val emberR = emberR
@@ -65,18 +72,13 @@ internal class ResonanceFieldFrame {
         val inkR = mix(INK_LIGHT[0], INK_DARK[0], dark)
         val inkG = mix(INK_LIGHT[1], INK_DARK[1], dark)
         val inkB = mix(INK_LIGHT[2], INK_DARK[2], dark)
-        val glowing = isGlowing
         val glowScale = 0.16f * dark
         val overAmount = over
         val hw = 0.5f / k
         val needles = cells.needles
-        val vertChunks = vertChunks
-        val colorChunks = colorChunks
+        val across = across
+        val shades = shades
         for (n in 0 until count) {
-            val chunk = n / CHUNK
-            val local = n - chunk * CHUNK
-            val verts = vertChunks[chunk]
-            val colors = colorChunks[chunk]
             val o = n * ResonanceFieldCells.STRIDE
             val cx = needles[o]
             val cy = needles[o + 1]
@@ -108,43 +110,42 @@ internal class ResonanceFieldFrame {
             val length = hl + rad
             val nx = -dy
             val ny = dx
-            var v = local * FLOATS_PER_NEEDLE
-            var c = local * VERTS_PER_NEEDLE
-            for (row in 0 until 2) {
-                val along = if (row == 0) -length else length
-                val px = cx + dx * along
-                val py = cy + dy * along
-                verts[v] = (px - nx * outer) * k
-                verts[v + 1] = (py - ny * outer) * k
-                verts[v + 2] = (px - nx * edge) * k
-                verts[v + 3] = (py - ny * edge) * k
-                verts[v + 4] = (px - nx * inner) * k
-                verts[v + 5] = (py - ny * inner) * k
-                verts[v + 6] = (px + nx * inner) * k
-                verts[v + 7] = (py + ny * inner) * k
-                verts[v + 8] = (px + nx * edge) * k
-                verts[v + 9] = (py + ny * edge) * k
-                verts[v + 10] = (px + nx * outer) * k
-                verts[v + 11] = (py + ny * outer) * k
-                colors[c] = rgb
-                colors[c + 1] = edgeColor
-                colors[c + 2] = coreColor
-                colors[c + 3] = coreColor
-                colors[c + 4] = edgeColor
-                colors[c + 5] = rgb
-                v += 12
-                c += 6
+            across[0] = -outer
+            across[1] = -edge
+            across[2] = -inner
+            across[3] = inner
+            across[4] = edge
+            across[5] = outer
+            shades[0] = rgb
+            shades[1] = edgeColor
+            shades[2] = coreColor
+            shades[3] = coreColor
+            shades[4] = edgeColor
+            shades[5] = rgb
+            val startX = cx - dx * length
+            val startY = cy - dy * length
+            val endX = cx + dx * length
+            val endY = cy + dy * length
+            var i = n * perNeedle
+            putVertex(i, startX + nx * across[first], startY + ny * across[first], shades[first])
+            i++
+            for (col in first..last) {
+                putVertex(i, startX + nx * across[col], startY + ny * across[col], shades[col])
+                putVertex(i + 1, endX + nx * across[col], endY + ny * across[col], shades[col])
+                i += 2
             }
+            putVertex(i, endX + nx * across[last], endY + ny * across[last], shades[last])
         }
     }
 
+    private fun putVertex(index: Int, x: Float, y: Float, color: Int) {
+        verts[2 * index] = x * density
+        verts[2 * index + 1] = y * density
+        colors[index] = color
+    }
+
     companion object {
-        const val VERTS_PER_NEEDLE = 12
-        const val FLOATS_PER_NEEDLE = VERTS_PER_NEEDLE * 2
-        /** Needles per draw: vertex indices are 16-bit. */
-        const val CHUNK = 32767 / VERTS_PER_NEEDLE
-        const val GLOW_INDEX_COUNT = 30
-        const val PLAIN_INDEX_COUNT = 18
+        private const val MAX_VERTS_PER_NEEDLE = 14
         private const val GLOW_REACH = 2.2f
 
         private const val EMBER_LIGHT_R = 0.72f
@@ -159,37 +160,11 @@ internal class ResonanceFieldFrame {
         private val INK_LIGHT = rgb(ResonancePalette.make(dark = false).fg.toArgb())
         private val INK_DARK = rgb(ResonancePalette.make(dark = true).fg.toArgb())
 
-        val GLOW_INDICES = needleIndices(0, 5)
-        val PLAIN_INDICES = needleIndices(1, 4)
-
         private fun rgb(argb: Int) = floatArrayOf(
             ((argb shr 16) and 0xFF) / 255f,
             ((argb shr 8) and 0xFF) / 255f,
             (argb and 0xFF) / 255f,
         )
-
-        /** Quads between columns [from] … [to] of each needle's two rows, for [CHUNK] needles. */
-        private fun needleIndices(from: Int, to: Int): ShortArray {
-            val quads = to - from
-            val indices = ShortArray(CHUNK * quads * 6)
-            var i = 0
-            for (n in 0 until CHUNK) {
-                val base = n * VERTS_PER_NEEDLE
-                for (col in from until to) {
-                    val a = (base + col).toShort()
-                    val b = (base + col + 1).toShort()
-                    val c = (base + 6 + col + 1).toShort()
-                    val d = (base + 6 + col).toShort()
-                    indices[i++] = a
-                    indices[i++] = b
-                    indices[i++] = c
-                    indices[i++] = a
-                    indices[i++] = c
-                    indices[i++] = d
-                }
-            }
-            return indices
-        }
 
         private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
 

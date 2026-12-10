@@ -15,7 +15,7 @@ issue automatically and the team picks up the work.
 
 **From Google Play (Anomaly team):** open
 https://play.google.com/apps/internaltest/4698009188042349382 with your @anoma.ly Google
-account, tap **Become a tester**, then install OpenCode from Play. Every release (a `v*` GitHub
+account, tap **Become a tester**, then install OpenCode from Play. Every release (an `android/v*` GitHub
 Release) arrives as a Play update. Details in [docs/releasing.md](docs/releasing.md).
 
 **Sideload instead:** every release has an APK on its
@@ -35,8 +35,8 @@ with different keys, so to switch from one to the other, uninstall first.
 
 To install from a computer instead: `adb install -r opencode-android.apk`.
 
-Every push to `dev` also publishes a debug build as the rolling
-[`dev-latest` pre-release](https://github.com/anomalyco/opencode-mobile/releases/tag/android/dev-latest).
+Every push to `dev` that changes `android/` also publishes a debug build as the rolling
+[`android/dev-latest` pre-release](https://github.com/anomalyco/opencode-mobile/releases/tag/android/dev-latest).
 It installs beside the release app, and its version (Settings, at the bottom) ends with the
 commit it was built from (for example `0.1.0-6be3053`). Each one is signed with a new debug key,
 so uninstall the previous debug build before installing the next.

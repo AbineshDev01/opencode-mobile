@@ -434,29 +434,21 @@ internal class ResonanceFieldRenderer {
             canvas.drawRect(0f, 0f, width, height, groundPaint)
         }
 
-        val count = frame.needleCount
-        val indices = if (frame.isGlowing) ResonanceFieldFrame.GLOW_INDICES else ResonanceFieldFrame.PLAIN_INDICES
-        val perNeedle = if (frame.isGlowing) ResonanceFieldFrame.GLOW_INDEX_COUNT else ResonanceFieldFrame.PLAIN_INDEX_COUNT
-        var start = 0
-        var index = 0
-        while (start < count) {
-            val chunk = min(ResonanceFieldFrame.CHUNK, count - start)
+        if (frame.vertexCount > 0) {
             canvas.drawVertices(
-                Canvas.VertexMode.TRIANGLES,
-                chunk * ResonanceFieldFrame.FLOATS_PER_NEEDLE,
-                frame.vertChunks[index],
+                Canvas.VertexMode.TRIANGLE_STRIP,
+                frame.vertexCount * 2,
+                frame.verts,
                 0,
                 null,
                 0,
-                frame.colorChunks[index],
+                frame.colors,
                 0,
-                indices,
+                null,
                 0,
-                chunk * perNeedle,
+                0,
                 needlePaint,
             )
-            start += chunk
-            index++
         }
 
         val markAlpha = frame.visible * (1f - frame.over)

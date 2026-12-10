@@ -201,13 +201,14 @@ sealed interface OpenCodeTranscriptItem {
         val name: String? = null,
     ) : OpenCodeTranscriptItem
 
-    /** [kind] is set for a shell's or subagent's notice. */
+    /** [kind] is set for a shell's or subagent's notice; [goal] is the objective a goal was set with, which reads as the user's message. */
     @Serializable @SerialName("notice")
     data class Notice(
         override val id: String,
         val text: String,
         val isError: Boolean = false,
         val kind: TranscriptNoticeKind? = null,
+        val goal: String? = null,
     ) : OpenCodeTranscriptItem
 
     /** Kept so the item set matches. Nothing makes it. */

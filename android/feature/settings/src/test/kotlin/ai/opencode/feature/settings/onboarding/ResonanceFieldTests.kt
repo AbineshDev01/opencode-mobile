@@ -284,6 +284,36 @@ class ResonanceFieldTests {
     }
 
     @Test
+    fun frameJoinsItsNeedlesInOneStripWithFlatSeams() {
+        for (dark in listOf(1f, 0f)) {
+            val frame = ResonanceFieldFrame()
+            frame.cells.markX = 206f
+            frame.cells.markY = 262f
+            frame.width = 412f
+            frame.height = 915f
+            frame.density = 2.625f
+            frame.dark = dark
+            frame.build()
+            val count = frame.cells.count
+            assertTrue(count > 0)
+            val perNeedle = if (dark > 0f) 14 else 10
+            assertEquals(count * perNeedle, frame.vertexCount)
+            for (n in 0 until count) {
+                val first = n * perNeedle
+                val last = first + perNeedle - 1
+                assertSameVertex(frame, first, first + 1)
+                assertSameVertex(frame, last - 1, last)
+            }
+        }
+    }
+
+    private fun assertSameVertex(frame: ResonanceFieldFrame, a: Int, b: Int) {
+        assertEquals(frame.verts[2 * a], frame.verts[2 * b], 0f)
+        assertEquals(frame.verts[2 * a + 1], frame.verts[2 * b + 1], 0f)
+        assertEquals(frame.colors[a], frame.colors[b])
+    }
+
+    @Test
     fun fieldMathTablesTrackTheExactFunctions() {
         var x = -40f
         while (x < 40f) {

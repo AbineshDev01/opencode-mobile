@@ -22,7 +22,7 @@ android {
             ?: ("0.1.0" + (providers.environmentVariable("OC_VERSION_SUFFIX").orNull?.let { "-$it" } ?: ""))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    // The release bundle is built unsigned; release.yml signs it with the Play upload key.
+    // The release bundle is built unsigned; android-release.yml signs it with the Play upload key.
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"

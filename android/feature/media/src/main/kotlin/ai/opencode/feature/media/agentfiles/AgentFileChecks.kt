@@ -6,6 +6,7 @@ import ai.opencode.core.log.AppLog
 import ai.opencode.server.OpenCodeClient
 import ai.opencode.server.OpenCodeServer
 import ai.opencode.server.model.AgentFileReference
+import ai.opencode.server.model.MachinePath
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -251,11 +252,14 @@ class AgentFileChecks(
             return Result.Found(reference.copy(path = match))
         }
 
-        /** Whether the folder of [target], a file outside [directory], lists it. */
+        /** Whether the folder of [target], a file outside [directory] or on a machine, lists it. */
         private suspend fun isListed(server: OpenCodeServer, directory: String, target: AgentFileReference.Target, client: OkHttpClient): Boolean {
-            val query = listOf("location[directory]" to directory, "path" to target.location)
-            val url = server.endpoint("/api/fs/list", query) ?: return true
-            val request = server.authorize(Request.Builder().url(url)).build()
+            val request = if (target.machinePath != null) {
+                MachinePath.parse(target.location)?.let(server::machineFileListRequest) ?: return true
+            } else {
+                val url = server.endpoint("/api/fs/list", listOf("location[directory]" to directory, "path" to target.location)) ?: return true
+                server.authorize(Request.Builder().url(url)).build()
+            }
             val body = withContext(Dispatchers.IO) {
                 client.newCall(request).await().use { response ->
                     AgentFileError.from(response.code)?.let { throw it }
@@ -265,7 +269,7 @@ class AgentFileChecks(
             val entries = Json.parseToJsonElement(body).jsonObject.getValue("data").jsonArray
             for (entry in entries) {
                 val path = entry.jsonObject.getValue("path").jsonPrimitive.content
-                if (path.substringAfterLast('/') == target.relativePath) return true
+                if (path.substringAfterLast('/').substringAfterLast('\\') == target.relativePath) return true
             }
             return false
         }
