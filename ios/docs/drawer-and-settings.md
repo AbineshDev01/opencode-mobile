@@ -28,9 +28,12 @@ only retargeting a call reads it to timestamp the move.
   have OpenCode yet? (the curl install) and Or run this in a terminal
   (`opencode pair --remote`, “It works from any network.”; no setup-time promise, it
   measured 69 s to 5 min) with Paste. The TUI's `/pair` QR is
-  loopback-only until desktop fixes it (OC-81). A failed Paste never shows the error card: the
+  loopback-only until desktop fixes it (OC-81). A loopback-only code is still redeemed — the
+  server may run on this phone (Termux), where loopback is reachable — and when nothing
+  answers there, the connection failure card shows the localhost advice. A failed Paste never
+  shows the error card: the
   reason replaces the prompt beside Paste (“Your clipboard is empty”, “That isn’t a
-  pairing link”, or the localhost advice), and Paste stays where it was. Real pairing
+  pairing link”), and Paste stays where it was. Real pairing
   and connection failures keep the card and Copy Error Report.
 
 - Failed connections name the server and show each failed candidate’s scheme, host,

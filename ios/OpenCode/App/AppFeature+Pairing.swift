@@ -45,11 +45,10 @@ extension AppFeature {
     guard let link = OpenCodePairingLink.decode(text) else {
       return .failure(OpenCodeClientError(message: invalidPairingCodeMessage))
     }
-    // `opencode pair` reports whatever the service is bound to. If that's
-    // only loopback, no amount of retrying will help — say so precisely.
-    guard !link.isLoopback else {
-      return .failure(OpenCodeClientError(message: loopbackPairingMessage))
-    }
+    // A loopback-only code is redeemed like any other: the server may run on
+    // this phone (Termux), where loopback is reachable. When nothing answers
+    // there instead, `pairingRedeemed` says so with the localhost advice
+    // rather than the bare unreachable message.
     return .success(link.normalizedForRedemption)
   }
 

@@ -21,10 +21,6 @@ struct PairingPasteTests {
     await store.send(.pastePairingCodeTapped) {
       $0.pasteError = "That isn’t a pairing link"
     }
-    clipboard.setValue("http://127.0.0.1:4096/auth/connect/abc")
-    await store.send(.pastePairingCodeTapped) {
-      $0.pasteError = loopbackPairingMessage
-    }
     #expect(store.state.errorMessage == nil)
     await store.send(.scanPairingCodeTapped) {
       $0.pasteError = nil

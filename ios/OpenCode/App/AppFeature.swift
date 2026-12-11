@@ -841,8 +841,13 @@ struct AppFeature {
         guard let attempt = state.connectionAttempt,
               attempt.id == attemptID, state.connection == .pairing else { return .none }
         state.connectionAttempt = nil
+        // A loopback-only pairing nothing answered (the server may run on this
+        // phone, in Termux) reads as the localhost advice, not the bare
+        // unreachable message.
+        let message = (error.transport != nil && attempt.server.candidateURLs.allSatisfy(OpenCodeServer.isLoopback))
+          ? loopbackPairingMessage : error.message
         state.connection = .failed(
-          message: error.message,
+          message: message,
           context: .init(server: attempt.server, phase: .pair, attempt: attemptID, details: error.connectionFailures)
         )
         return .none

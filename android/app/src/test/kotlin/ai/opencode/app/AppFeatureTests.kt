@@ -29,6 +29,7 @@ import ai.opencode.server.OpenCodeClientError
 import ai.opencode.server.OpenCodePairingLink
 import ai.opencode.server.OpenCodeServer
 import ai.opencode.server.ServerSharedKeys
+import ai.opencode.server.retry.TransportFailure
 import ai.opencode.server.model.OpenCodeHomeSnapshot
 import ai.opencode.server.model.OpenCodeProject
 import ai.opencode.server.model.OpenCodeSession
@@ -582,11 +583,27 @@ class AppFeatureTests {
     }
 
     @Test
-    fun loopbackPairingLinkFailsWithoutSpendingTheCode() = runTest {
-        val store = store(shared.appState())
+    fun loopbackPairingLinkRedeemsAndAnUnansweredLoopbackReadsAsLocalhost() = runTest {
+        val store = store(
+            shared.appState(),
+            OpenCodeClient.testValue.copy(
+                redeemPairing = { throw OpenCodeClientError.unreachable(TransportFailure.NotSent) },
+            ),
+        )
         store.exhaustive = false
         store.send(AppFeature.Action.PairingCodeScanned("http://127.0.0.1:4096/auth/connect/abc"))
-        assertEquals(true, store.state.errorMessage?.contains("only listens on localhost"))
+        store.receiveCase<AppFeature.Action.PairingRedeemed> {
+            it.copy(
+                connectionAttempt = null,
+                connection = AppFeature.State.Connection.Failed(
+                    message = loopbackPairingMessage,
+                    context = AppFeature.FailureContext.of(
+                        OpenCodeServer(url = "http://127.0.0.1:4096", username = "opencode", password = ""),
+                        AppFeature.FailureContext.Phase.Pair, 1,
+                    ),
+                ),
+            )
+        }
         assertEquals(false, store.state.errorMessage?.contains("`"))
         effects.skipInFlightEffects()
     }
@@ -806,6 +823,7 @@ class AppFeatureTests {
         )
 
         val store = store(initial, gatedClient) {
+            this[UuidClient] = UuidClient.incrementing()
             this[VoiceLiveActivityClient] = VoiceLiveActivityClient(
                 update = { state, _ -> if (state == null) voiceEnded.set(true) }, endAll = {}, commands = { emptyFlow() },
             )
@@ -816,11 +834,10 @@ class AppFeatureTests {
         }
         store.exhaustive = false
 
-        // 1. Active voice call and dictation on Home are untouched by invalid or loopback unsolicited pairing links.
+        // 1. Active voice call and dictation on Home are untouched by invalid unsolicited pairing links.
         val malformedLinks = listOf(
             "opencode-ios://connect?url=https://mini-trial.taila8e7c7.ts.net:4196&username=opencode&password=synthetic-pw",
             "https://opencode.abc123.opentunnel.xyz/auth/connect/Ab3_x-9Q?extra=1#frag",
-            "http://127.0.0.1:4096/auth/connect/Ab3_x-9Q",
         )
         for (raw in malformedLinks) {
             store.send(AppFeature.Action.PairingURLOpened(raw))
@@ -846,6 +863,11 @@ class AppFeatureTests {
             AppFeature.Action.Home(HomeFeature.Action.detail(SessionFeature.Action.Browser(BrowserFeature.Action.PairingLinkTapped(brokenTap)))),
         ) { it.copy(pairingError = expectedInvalidMessage) }
         store.send(AppFeature.Action.PairingErrorDismissed) { it.copy(pairingError = null) }
+        // A loopback unsolicited link (the server may run on this phone, in Termux) waits for
+        // confirmation like any other, instead of reading as an error.
+        store.send(AppFeature.Action.PairingURLOpened("http://127.0.0.1:4096/auth/connect/Ab3_x-9Q"))
+        assertNull(store.state.pairingError)
+        assertNotNull(store.state.pendingPairing)
         assertFalse(voiceEnded.value)
         assertFalse(dictationEnded.value)
         assertFalse(awakeStates.value.contains(false))

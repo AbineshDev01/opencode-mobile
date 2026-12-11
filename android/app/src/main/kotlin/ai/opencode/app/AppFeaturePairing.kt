@@ -76,9 +76,9 @@ internal fun validatePairing(text: String): Result<OpenCodePairingLink> {
             ?: return Result.failure(OpenCodeClientError(invalidPairingCodeMessage))
         return Result.failure(OpenCodeClientError(unusableAddressMessage(unusable)))
     }
-    // `opencode pair` reports whatever the service is bound to. If that's only loopback, no
-    // amount of retrying will help — say so precisely.
-    if (link.isLoopback) return Result.failure(OpenCodeClientError(loopbackPairingMessage))
+    // A loopback-only code is redeemed like any other: the server may run on this phone (Termux),
+    // where loopback is reachable. When nothing answers there instead, `failed` says so with the
+    // localhost advice rather than the bare unreachable message.
     return Result.success(link.normalizedForRedemption)
 }
 

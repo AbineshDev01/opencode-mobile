@@ -575,12 +575,23 @@ struct AppFeatureTests {
   }
 
   @Test
-  func loopbackPairingLinkFailsWithoutSpendingTheCode() async {
-    let store = TestStore(initialState: AppFeature.State()) { AppFeature() }
+  func loopbackPairingLinkRedeemsAndAnUnansweredLoopbackReadsAsLocalhost() async {
+    let store = TestStore(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+      $0.openCodeClient.redeemPairing = { _ throws(OpenCodeClientError) in
+        throw OpenCodeClientError.unreachable(.notSent)
+      }
+    }
     store.exhaustivity = .off
-    await store.send(.pairingCodeScanned("http://127.0.0.1:4096/auth/connect/abc")) {
-      #expect($0.errorMessage?.contains("only listens on localhost") == true)
-      #expect($0.errorMessage?.contains("`") == false)
+    await store.send(.pairingCodeScanned("http://127.0.0.1:4096/auth/connect/abc"))
+    await store.receive(\.pairingRedeemed) {
+      $0.connectionAttempt = nil
+      $0.connection = .failed(
+        message: loopbackPairingMessage,
+        context: .init(
+          server: OpenCodeServer(url: "http://127.0.0.1:4096", username: "opencode", password: ""),
+          phase: .pair, attempt: 1
+        )
+      )
     }
   }
 
@@ -982,6 +993,7 @@ struct AppFeatureTests {
     let switchGate = AsyncStream<Void>.makeStream()
 
     let store = TestStore(initialState: initial) { AppFeature() } withDependencies: {
+      $0.uuid = .incrementing
       $0.openCodeClient.health = { _ throws(OpenCodeClientError) in
         for await _ in switchGate.stream { break }
       }
@@ -1000,11 +1012,10 @@ struct AppFeatureTests {
     }
     store.exhaustivity = .off
 
-    // 1. Active voice call and dictation on Home are untouched by invalid or loopback unsolicited pairing links.
+    // 1. Active voice call and dictation on Home are untouched by invalid unsolicited pairing links.
     let malformedLinks = [
       "opencode-ios://connect?url=https://mini-trial.taila8e7c7.ts.net:4196&username=opencode&password=synthetic-pw",
       "https://opencode.abc123.opentunnel.xyz/auth/connect/Ab3_x-9Q?extra=1#frag",
-      "http://127.0.0.1:4096/auth/connect/Ab3_x-9Q",
     ]
 
     for raw in malformedLinks {
@@ -1038,6 +1049,12 @@ struct AppFeatureTests {
     await store.send(.pairingErrorDismissed) {
       $0.pairingError = nil
     }
+    // A loopback unsolicited link (the server may run on this phone, in Termux) waits for
+    // confirmation like any other, instead of reading as an error.
+    let loopbackTap = try #require(URL(string: "http://127.0.0.1:4096/auth/connect/Ab3_x-9Q"))
+    await store.send(.pairingURLOpened(loopbackTap))
+    #expect(store.state.pairingError == nil)
+    #expect(store.state.pendingPairing != nil)
     #expect(!voiceEnded.value)
     #expect(!dictationEnded.value)
     #expect(!awakeStates.value.contains(false))

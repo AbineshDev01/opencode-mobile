@@ -1169,6 +1169,11 @@ class AppFeature : Reducer<AppFeature.State, AppFeature.Action> {
 
     /** A failure while local network access is off says so, instead of the bare timeout. */
     private fun failed(error: OpenCodeClientError, server: OpenCodeServer, context: FailureContext): State.Connection.Failed {
+        // A loopback-only pairing nothing answered (the server may run on this phone, in Termux)
+        // reads as the localhost advice, not the bare unreachable message.
+        if (context.phase == FailureContext.Phase.Pair && error.transport != null && server.candidateURLs.all(OpenCodeServer::isLoopback)) {
+            return State.Connection.Failed(message = loopbackPairingMessage, context = context)
+        }
         if (!dependency(LocalNetworkPermission).blocks(server)) return State.Connection.Failed(message = error.message, context = context)
         return State.Connection.Failed(message = LocalNetworkPermission.DENIED_MESSAGE, context = context, localNetworkDenied = true)
     }
